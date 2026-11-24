@@ -24,6 +24,10 @@ $space-between-elements: 16px;
             transition: background 0.25s ease-in-out;
         }
     }
+
+    .footer {
+        background-color: var(--mantine-color-gray-0);
+    }
 }
 
 .table-header {

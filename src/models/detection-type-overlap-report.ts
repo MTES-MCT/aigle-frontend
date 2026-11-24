@@ -24,3 +24,20 @@ export interface DetectionTypeOverlapReport extends Uuided, Timestamped {
     customZonesOverlappingPrescribableCount: number;
     objectTypes: DetectionTypeOverlapReportObjectType[];
 }
+
+// Prescribable detections of the commune's latest year in zones à enjeux, and those
+// overlapping a detection of another object type of an older year.
+export interface CommuneTypeChange {
+    uuid: string;
+    // null: no BACKGROUND tile set with detections covers the commune
+    year: number | null;
+    detectionsCount: number;
+    typeChangingCount: number;
+}
+
+// `communes` is null when the filtered list holds more than `maxCommunes` communes
+export interface CommuneTypeChangeRates {
+    communesCount: number;
+    maxCommunes: number;
+    communes: CommuneTypeChange[] | null;
+}

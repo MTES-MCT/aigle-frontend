@@ -28,6 +28,7 @@ export const geoEndpoints = {
         list: BASE_GEO_COMMUNE,
         create: BASE_GEO_COMMUNE,
         detail: (uuid: string) => `${BASE_GEO_COMMUNE}${uuid}/`,
+        typeChangeRates: `${BASE_GEO_COMMUNE}type-change-rates/`,
     },
 };
 

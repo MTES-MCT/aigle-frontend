@@ -82,6 +82,8 @@ interface ComponentProps<T_DATA extends Uuided, T_FILTER extends object | undefi
     SoloAccordion?: ReactElement<typeof SoloAccordion>;
     tableHeader: ReactElement<typeof Table.Th>[];
     tableBodyRenderFns: ((item: T_DATA) => React.ReactNode)[];
+    // The cells of a footer row under the results (the copy-uuid column excluded).
+    tableFooter?: React.ReactNode;
     onItemClick?: (item: T_DATA) => void;
     queryEnabled?: boolean;
     paginated?: boolean;
@@ -105,6 +107,7 @@ const Component = <T_DATA extends Uuided, T_FILTER extends object | undefined>({
     SoloAccordion,
     tableHeader,
     tableBodyRenderFns,
+    tableFooter,
     onItemClick,
     getExpandedContent,
     queryEnabled = true,
@@ -305,6 +308,14 @@ const Component = <T_DATA extends Uuided, T_FILTER extends object | undefined>({
                                         </React.Fragment>
                                     ))}
                                 </Table.Tbody>
+                                {tableFooter && data?.length ? (
+                                    <Table.Tfoot className={classes.footer}>
+                                        <Table.Tr>
+                                            {showCopyUuidCol ? <Table.Td /> : null}
+                                            {tableFooter}
+                                        </Table.Tr>
+                                    </Table.Tfoot>
+                                ) : null}
                             </Table>
                         </>
                     )}
