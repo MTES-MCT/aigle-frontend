@@ -130,7 +130,7 @@ const Component: React.FC = () => {
                     SoloAccordion={
                         <SoloAccordion indicatorShown={filterActive}>
                             <Input
-                                placeholder={`Rechercher ${COLLECTIVITY_TYPES_NAMES_MAP[type]}`}
+                                placeholder={`Rechercher ${COLLECTIVITY_TYPES_NAMES_MAP[type]} (plusieurs : séparer par des virgules)`}
                                 leftSection={<IconSearch size={16} />}
                                 value={filter.q}
                                 onChange={(event) => {
