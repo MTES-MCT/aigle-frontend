@@ -7,6 +7,20 @@
     margin-top: 32px;
 }
 
+.proconnect {
+    margin-top: var(--mantine-spacing-lg);
+    text-align: center;
+
+    .proconnect-notice {
+        margin-bottom: var(--mantine-spacing-md);
+    }
+
+    .proconnect-error-card {
+        margin-bottom: var(--mantine-spacing-md);
+        text-align: left;
+    }
+}
+
 .reset-password-link-container {
     display: flex;
     justify-content: flex-end;

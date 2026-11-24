@@ -12,12 +12,17 @@ interface AuthState {
     accessToken?: string;
     refreshToken?: string;
     userMe?: User;
+    // Set by a ProConnect login: ends the ProConnect session too, which would otherwise log the next
+    // click on its button straight back in.
+    proConnectLogoutUrl?: string;
 
     setAccessToken: (accessToken?: string) => void;
     setRefreshToken: (refreshToken: string) => void;
+    setProConnectLogoutUrl: (proConnectLogoutUrl?: string) => void;
     setUser: (userMe?: User) => void;
-    // reloads the page, or loads `redirectTo` when given
-    logout: (redirectTo?: string) => Promise<void>;
+    // Reloads the page, or loads `redirectTo` when given. A deliberate logout (`endProConnectSession`)
+    // of a ProConnect session goes through ProConnect, which comes back to /login.
+    logout: (options?: LogoutOptions) => Promise<void>;
     getUserGroupType: () => UserGroupType;
     hasFeatureFlag: (featureFlag: FeatureFlag) => boolean;
     // internal users have it whatever their groups hold, as long as they belong to one: a plan is a group's
@@ -25,6 +30,11 @@ interface AuthState {
     getAccessibleGeozones: (geoZoneType?: GeoZoneType) => GeoZone[];
 
     isAuthenticated: () => boolean;
+}
+
+interface LogoutOptions {
+    redirectTo?: string;
+    endProConnectSession?: boolean;
 }
 
 // fetch nu plutôt que le client `api` : celui-ci importe ce store, et la révocation
@@ -59,13 +69,20 @@ const useAuth = create<AuthState>()(
                     refreshToken,
                 }));
             },
+            setProConnectLogoutUrl: (proConnectLogoutUrl) => {
+                set(() => ({
+                    proConnectLogoutUrl,
+                }));
+            },
             setUser: (userMe?: User) => {
                 set(() => ({
                     userMe,
                 }));
                 Sentry.setUser(userMe ? { id: userMe.uuid, email: userMe.email, userRole: userMe.userRole } : null);
             },
-            logout: async (redirectTo?: string) => {
+            logout: async ({ redirectTo, endProConnectSession = false }: LogoutOptions = {}) => {
+                const { proConnectLogoutUrl } = get();
+
                 // Attendu avant le reload, qui annulerait la requête : sans révocation
                 // serveur, une copie du refresh token resterait valable une semaine.
                 await revokeRefreshToken(get().refreshToken);
@@ -74,11 +91,15 @@ const useAuth = create<AuthState>()(
                     refreshToken: undefined,
                     accessToken: undefined,
                     userMe: undefined,
+                    proConnectLogoutUrl: undefined,
                 }));
                 clearStoredUserGroupUuid();
                 resetBrevo();
 
-                if (redirectTo) {
+                // Not on an expired session: ProConnect may refuse the expired id token it carries.
+                if (endProConnectSession && proConnectLogoutUrl) {
+                    window.location.assign(proConnectLogoutUrl);
+                } else if (redirectTo) {
                     window.location.assign(redirectTo);
                 } else {
                     window.location.reload();

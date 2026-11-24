@@ -271,6 +271,7 @@ const handleRefreshFailure = (refreshError: unknown) => {
         accessToken: undefined,
         refreshToken: undefined,
         userMe: undefined,
+        proConnectLogoutUrl: undefined,
     });
     clearStoredUserGroupUuid();
     // ponytail: clears the persisted visitor; this soft-logout doesn't reload, so a

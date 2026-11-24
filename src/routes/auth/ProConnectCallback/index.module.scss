@@ -1,0 +1,12 @@
+.content {
+    width: 100%;
+    max-width: var(--mantine-breakpoint-sm);
+    margin-top: 32px;
+}
+
+.pending {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mantine-spacing-md);
+}

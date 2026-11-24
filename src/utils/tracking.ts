@@ -56,6 +56,7 @@ export const getFilterTrackingName = (objectsFilter: ObjectsFilter): string =>
 // Page titles sent with the page views, keyed by route pattern (the tracked url is the pattern too).
 export const PAGE_TRACKING_TITLES: Record<string, string> = {
     '/login': 'Connexion',
+    '/login/proconnect': 'Connexion ProConnect',
     '/reset-password': 'Mot de passe oublié',
     '/reset-password/:uid/:token': 'Nouveau mot de passe',
     '/map': 'Carte',

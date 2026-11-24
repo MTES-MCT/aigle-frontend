@@ -151,7 +151,7 @@ const UserMenu: React.FC = () => {
                             onClick={() => {
                                 trackEvent(TRACKING_CATEGORIES.account, 'Session fermée', 'Déconnexion');
                                 // like the former `href="/"` link: the next login does not land on this session's page
-                                logout('/');
+                                logout({ redirectTo: '/', endProConnectSession: true });
                             }}
                         >
                             Se déconnecter
