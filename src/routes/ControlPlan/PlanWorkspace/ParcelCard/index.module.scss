@@ -1,5 +1,10 @@
+@use '@/constants.scss' as constants;
+
+/* scrolled to from the map: clear of the fixed header above and of the validation bar below */
 .item {
     padding: 0;
+
+    scroll-margin: calc(constants.$header-height + 1rem) 0 5.5rem;
 }
 
 /* located on the map, or open in the sheet: the DSFR active border around the card */
@@ -49,16 +54,62 @@
 /* DSFR's card leaves room for a link arrow: a list of fifty wants them tighter (DSFR loads after the modules,
    hence the extra class) */
 .item [class~='fr-card'] [class~='fr-card__content'] {
-    padding-top: 1rem;
+    padding-top: 0.75rem;
     padding-bottom: 0.75rem;
 }
 
-.item [class~='fr-card'] [class~='fr-card__end'] {
-    margin-top: 0.5rem;
-    padding-top: 0;
+/* the rank, then what is left to do on the parcel: one line above its name */
+.item [class~='fr-card'] [class~='fr-card__start'] {
+    margin-bottom: 0.25rem;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+
+    > [class~='fr-card__detail'] {
+        order: -1;
+
+        margin: 0;
+    }
+
+    > [class~='fr-badges-group'] {
+        margin-bottom: 0;
+
+        > li > [class~='fr-badge'] {
+            margin-bottom: 0;
+        }
+    }
 }
 
-.item [class~='fr-card'] [class~='fr-card__footer'] {
+.item [class~='fr-card'] [class~='fr-card__desc'] {
+    margin-top: 0.25rem;
+}
+
+/* the zones and the actions close the card on one line, the buttons under the zones when both do not fit */
+.item [class~='fr-card'] .end {
+    margin-top: 0.25rem;
     padding-top: 0;
-    padding-bottom: 1rem;
+
+    display: flex;
+    /* DSFR stacks the end of a card */
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+
+    > [class~='fr-card__detail'] {
+        flex: 1 1 12rem;
+        min-width: 0;
+        margin: 0;
+        /* level with the labels of the buttons */
+        padding-bottom: 0.25rem;
+    }
+
+    > [class~='fr-btns-group'] {
+        flex: 0 0 auto;
+        /* the group's own margins, which would space a footer */
+        margin: 0 -0.5rem -1rem auto;
+    }
 }

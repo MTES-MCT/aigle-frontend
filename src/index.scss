@@ -634,8 +634,11 @@ $brevo-button-offset-right: 100px;
 
 // The support/report buttons are irrelevant in the admin section — hide both
 // there. Toggled by SupportWidgetsVisibility in App.tsx on the /admin boundary.
+// `support-widgets-covered` is set by the views they would sit on (useHideSupportWidgets).
 body.hide-support-widgets #brevo-conversations,
-body.hide-support-widgets #sentry-feedback {
+body.hide-support-widgets #sentry-feedback,
+body.support-widgets-covered #brevo-conversations,
+body.support-widgets-covered #sentry-feedback {
     display: none;
 }
 

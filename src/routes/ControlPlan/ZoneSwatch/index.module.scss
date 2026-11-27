@@ -1,0 +1,10 @@
+.square {
+    flex: 0 0 auto;
+
+    width: 1rem;
+    height: 1rem;
+    /* centred on the first 24px line of the label, which may wrap */
+    margin-top: 0.25rem;
+
+    border: 2px dashed;
+}

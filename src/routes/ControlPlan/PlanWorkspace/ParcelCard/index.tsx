@@ -178,22 +178,22 @@ const Component: React.FC<ComponentProps> = ({
                                     .join(' · ')}
                             </p>
                         </div>
-                        {parcel.zoneNames.length ? (
-                            <div className="fr-card__end">
-                                <p className="fr-card__detail fr-icon-map-pin-2-line">
-                                    <span className="fr-sr-only">Zones à enjeux : </span>
-                                    {parcel.zoneNames.join(', ')}
-                                </p>
+                        {parcel.zoneNames.length || action ? (
+                            <div className={clsx('fr-card__end', classes.end)}>
+                                {parcel.zoneNames.length ? (
+                                    <p className="fr-card__detail fr-icon-map-pin-2-line">
+                                        <span className="fr-sr-only">Zones à enjeux : </span>
+                                        {parcel.zoneNames.join(', ')}
+                                    </p>
+                                ) : null}
+                                {action ? (
+                                    <ul className="fr-btns-group fr-btns-group--inline-reverse fr-btns-group--inline fr-btns-group--sm fr-btns-group--right">
+                                        {action}
+                                    </ul>
+                                ) : null}
                             </div>
                         ) : null}
                     </div>
-                    {action ? (
-                        <div className="fr-card__footer">
-                            <ul className="fr-btns-group fr-btns-group--inline-reverse fr-btns-group--inline fr-btns-group--sm fr-btns-group--right">
-                                {action}
-                            </ul>
-                        </div>
-                    ) : null}
                 </div>
             </div>
         </li>

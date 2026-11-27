@@ -17,21 +17,15 @@ import {
 } from '@/routes/ControlPlan/criteria';
 import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
+import ZoneSwatch from '@/routes/ControlPlan/ZoneSwatch';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
-import { getCustomZoneOpacities, withAlpha } from '@/utils/colors';
-import {
-    DEFAULT_CUSTOM_ZONE_LAYER_OPACITY,
-    DETECTION_VALIDATION_STATUSES_NAMES_MAP,
-    OTHER_OBJECT_TYPE,
-} from '@/utils/constants';
+import { DETECTION_VALIDATION_STATUSES_NAMES_MAP, OTHER_OBJECT_TYPE } from '@/utils/constants';
 import { GeoValues } from '@/utils/geojson';
 import { useForm } from '@mantine/form';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
 const formatScore = (score: number) => String(Math.round(score));
-
-const ZONE_SWATCH_OPACITIES = getCustomZoneOpacities(DEFAULT_CUSTOM_ZONE_LAYER_OPACITY);
 
 const VALIDATION_STATUSES: { status: ControlPlanValidationStatus; hint?: string }[] = [
     { status: 'SUSPECT' },
@@ -79,18 +73,6 @@ const PerimeterField: React.FC<PerimeterFieldProps> = ({
         />
     );
 };
-
-const ZoneSwatch: React.FC<{ color: string | null }> = ({ color }) =>
-    color ? (
-        <span
-            className={classes['zone-square']}
-            style={{
-                borderColor: withAlpha(color, ZONE_SWATCH_OPACITIES.line),
-                backgroundColor: withAlpha(color, ZONE_SWATCH_OPACITIES.fill),
-            }}
-            aria-hidden="true"
-        />
-    ) : null;
 
 interface ComponentProps {
     // prefixes the ids of the field containers (`${id}-zoneGroups`…), which the error summary links to

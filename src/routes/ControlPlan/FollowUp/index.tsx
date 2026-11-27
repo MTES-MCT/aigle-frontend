@@ -4,6 +4,7 @@ import { controlPlanEndpoints } from '@/api/endpoints';
 import Tabs, { TabsItem } from '@/components/dsfr/Tabs';
 import { ControlPlan, ControlPlanValidationReport, OutOfPlanParcel } from '@/models/control-plan';
 import { Paginated } from '@/models/data';
+import Progress from '@/routes/ControlPlan/FollowUp/Progress';
 import OutOfPlanTable from '@/routes/ControlPlan/OutOfPlanTable';
 import PlanParcelsTable from '@/routes/ControlPlan/PlanParcelsTable';
 import {
@@ -204,18 +205,7 @@ const Component: React.FC<ComponentProps> = ({
                     <h2 id={`progress-${plan.uuid}`} ref={progressTitleRef} tabIndex={-1} className={classes.title}>
                         Avancement
                     </h2>
-                    {counters.planned ? (
-                        <p className={classes.progress}>
-                            <b>{formatBigInt(counters.controlled)}</b>{' '}
-                            {counters.controlled > 1 ? 'parcelles contrôlées' : 'parcelle contrôlée'} sur{' '}
-                            <b>{formatBigInt(counters.planned)}</b>, <b>{formatBigInt(counters.toControl)}</b>{' '}
-                            {counters.toControl > 1 ? 'restent à contrôler' : 'reste à contrôler'}
-                            {counters.released
-                                ? `, ${formatCount(counters.released, 'sortie', 'sorties')} du plan`
-                                : ''}
-                            .
-                        </p>
-                    ) : null}
+                    {counters.planned ? <Progress counters={counters} /> : null}
                     {counters.planned || addShown ? (
                         <ul
                             className={clsx(

@@ -183,7 +183,7 @@ const Component: React.FC<ComponentProps> = ({
     const paginated = !!paginationPage && paginationPage.totalPages > 1;
     const ranked = RANKED_SECTIONS.includes(section);
     const datedSection = section === 'EXCLUDED' || section === 'REMOVED';
-    const columnsCount = 5 + (ranked ? 1 : 0) + (section === 'PLANNED' ? 1 : 0) + (datedSection ? 1 : 0);
+    const columnsCount = 6 + (ranked ? 1 : 0) + (section === 'PLANNED' ? 1 : 0) + (datedSection ? 1 : 0);
 
     const renderActions = (parcel: ControlPlanParcel) => {
         const pending = pendingUuids.has(parcel.uuid);
@@ -348,6 +348,9 @@ const Component: React.FC<ComponentProps> = ({
                             <th scope="col">
                                 <span className="fr-sr-only">Actions</span>
                             </th>
+                            <th scope="col" className={classes['cell-toggle']}>
+                                <span className="fr-sr-only">Aperçu</span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -459,27 +462,25 @@ const Component: React.FC<ComponentProps> = ({
                                             </td>
                                         ) : null}
                                         <td className={clsx('fr-cell--right', classes['cell-wide'])}>
-                                            <div className={classes['row-end']}>
-                                                {renderActions(parcel)}
-                                                <button
-                                                    type="button"
-                                                    className={clsx(
-                                                        'fr-btn fr-btn--tertiary-no-outline fr-btn--sm',
-                                                        expanded
-                                                            ? 'fr-icon-arrow-up-s-line'
-                                                            : 'fr-icon-arrow-down-s-line',
-                                                    )}
-                                                    title={toggleLabel}
-                                                    aria-expanded={expanded}
-                                                    aria-controls={expanded ? detailsId : undefined}
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
-                                                        toggleRow(parcel);
-                                                    }}
-                                                >
-                                                    {toggleLabel}
-                                                </button>
-                                            </div>
+                                            {renderActions(parcel)}
+                                        </td>
+                                        <td className={classes['cell-toggle']}>
+                                            <button
+                                                type="button"
+                                                className={clsx(
+                                                    'fr-btn fr-btn--tertiary-no-outline fr-btn--sm',
+                                                    expanded ? 'fr-icon-arrow-up-s-line' : 'fr-icon-arrow-down-s-line',
+                                                )}
+                                                title={toggleLabel}
+                                                aria-expanded={expanded}
+                                                aria-controls={expanded ? detailsId : undefined}
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    toggleRow(parcel);
+                                                }}
+                                            >
+                                                {toggleLabel}
+                                            </button>
                                         </td>
                                     </tr>
                                     {expanded ? (

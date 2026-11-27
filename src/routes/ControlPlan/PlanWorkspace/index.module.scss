@@ -1,39 +1,75 @@
+@use '@/constants.scss' as constants;
+
+/* under the fixed header and the page's own padding: where the map pins, and what a card scrolled to clears */
+$pin-top: constants.$header-height + constants.$content-padding;
+/* what the screen leaves under it */
+$pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
+
+/* The plan as a page that scrolls (its head, then the parcels) beside a map that stays: scrolling the head
+   away leaves the whole screen to the list. */
 .container {
+    display: grid;
+    grid-template-columns: minmax(0, min(43.75rem, 56%)) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+
+    /* the bar of the list ends on the edge of the screen, scrolled or not: the page's padding is taken back */
+    margin-bottom: calc(-1 * #{constants.$content-padding});
+}
+
+.main {
+    min-width: 0;
+    /* a short list still ends at the bottom of the screen, where its bar is */
+    min-height: calc(100dvh - #{$pin-top});
+
     display: flex;
     flex-direction: column;
     gap: 1rem;
 }
 
-/* the page's gap spaces it: the DSFR stepper keeps its own bottom margin otherwise */
+/* the icon on the edge of the content, not the button's padding */
+.back {
+    align-self: flex-start;
+
+    margin-left: -0.75rem;
+}
+
+/* the column's gap spaces it: the DSFR stepper keeps its own bottom margin otherwise */
 .container .stepper[class~='fr-stepper'] {
     margin-bottom: 0;
 }
 
-/* what the plan was built on, and what to do with it (ENT): stays above the list and the map */
+/* what the plan was built on, the ways back from it beside */
 .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.5rem 2rem;
-
-    /* the groups' own bottom margins */
-    > [class~='fr-btns-group'] {
-        margin-bottom: -0.75rem;
-    }
+    gap: 0.75rem 1.5rem;
 }
 
 .criteria {
+    flex: 1 1 20rem;
     min-width: 0;
+}
+
+/* one under the other, on the column's edge */
+.head-actions {
+    flex: 0 0 auto;
 
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 0.5rem;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
 
-    > [class~='fr-tags-group'] {
-        margin-bottom: -0.5rem;
+    > [class~='fr-btn'] {
+        white-space: nowrap;
     }
+}
+
+/* the frame of the tabs is no card: the parcels keep the width */
+.main [class~='fr-tabs__panel'] {
+    padding: 1rem;
 }
 
 .mention {
@@ -44,35 +80,14 @@
     color: var(--text-mention-grey);
 }
 
-/* the list scrolls by itself beside the map (LST-5) */
-.body {
-    min-height: 0;
-
-    display: grid;
-    grid-template-columns: minmax(0, 43.75rem) minmax(0, 1fr);
-    gap: 1.5rem;
-}
-
-.list {
-    min-width: 0;
-}
-
-/* inside the DSFR tab panel: the sort, the notices, then the cards that scroll */
+/* inside the DSFR tab panel: the sort, the notices, then the cards */
 .panel {
-    min-height: 0;
-
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-
-    > [class~='fr-alert'] {
-        margin: 0;
-    }
 }
 
 .sort {
-    flex: 0 0 auto;
-
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -83,23 +98,32 @@
     }
 }
 
+/* a failed action is said where the agent is in the list */
+.notices {
+    position: sticky;
+    top: calc($pin-top - 0.5rem);
+    z-index: 2;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    > [class~='fr-alert'] {
+        margin: 0;
+
+        background-color: var(--background-default-grey);
+    }
+}
+
 .scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    /* the active card's outline is drawn outside it */
-    padding: 3px;
-
     position: relative;
-
-    overflow-y: auto;
-    overscroll-behavior: contain;
 }
 
 .pending {
     margin-bottom: 0.75rem;
 
     position: sticky;
-    top: 0;
+    top: calc($pin-top - 0.5rem);
     z-index: 1;
 
     background-color: var(--background-default-grey);
@@ -109,6 +133,8 @@
     --ol-type: none;
     --ol-start: 0;
     --ol-content: none;
+    --ul-type: none;
+    --ul-start: 0;
 
     margin: 0;
     padding: 0;
@@ -127,12 +153,25 @@
     opacity: 0.6;
 }
 
+.undo {
+    padding: 0;
+
+    > [class~='fr-alert'] {
+        margin: 0;
+    }
+}
+
 .state {
     margin: 0;
 
     p {
         margin: 0 0 1rem;
     }
+}
+
+/* the notice of the last parcel excluded, above the empty list */
+.undo-only {
+    margin-bottom: 1rem;
 }
 
 .scroll > .state {
@@ -145,12 +184,46 @@
     display: flex;
 }
 
-/* the map or the sheet, never both (MAP) */
+/* what the plan holds and the button that validates it: at the bottom of the screen while the list scrolls,
+   as the criteria's bar */
+.bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+
+    margin-top: auto;
+    padding: 0.75rem 0;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+
+    background-color: var(--background-default-grey);
+    box-shadow: 0 -1px 0 0 var(--border-default-grey);
+
+    > [class~='fr-btn'] {
+        flex: 0 0 auto;
+    }
+}
+
+.bar-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+
+    > p {
+        margin: 0;
+    }
+}
+
+/* the map or the sheet, never both (MAP): pinned under the header, the height of the screen left */
 .side {
     min-width: 0;
-    min-height: 0;
+    height: $pinned-height;
 
-    position: relative;
+    position: sticky;
+    top: $pin-top;
 
     overflow: hidden;
 
@@ -167,23 +240,38 @@
     visibility: hidden;
 }
 
-/* below a desktop the two columns stack: the list, then the map at a fixed height */
+/* below a desktop the two columns stack: the list in a box of its own, then the map at a fixed height */
 @media (max-width: 61.99em) {
-    .body {
-        height: auto !important;
-
+    .container {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .panel {
-        height: auto !important;
+    .main {
+        min-height: 0;
     }
 
     .scroll {
         max-height: 36rem;
+        /* the active card's outline is drawn outside it */
+        padding: 3px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .pending {
+        top: 0;
+    }
+
+    .head-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
     }
 
     .side {
         height: 32rem;
+
+        position: relative;
+        top: auto;
     }
 }

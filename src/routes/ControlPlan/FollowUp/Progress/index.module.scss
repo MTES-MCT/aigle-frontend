@@ -1,0 +1,104 @@
+.container {
+    width: 100%;
+    max-width: var(--control-plan-measure);
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* doubled: DSFR, loaded after the modules, indents every dl, dt and dd */
+.figures.figures {
+    margin: 0;
+    padding: 0;
+
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 3rem;
+}
+
+/* the figure over its name, the name beside its colour in the bar */
+.figures .figure {
+    display: flex;
+    flex-direction: column-reverse;
+
+    > dt,
+    > dd {
+        margin: 0;
+        padding: 0;
+    }
+
+    > dt {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        font-size: 0.875rem;
+        line-height: 1.5rem;
+        color: var(--text-mention-grey);
+    }
+
+    > dd {
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 2.5rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-title-grey);
+    }
+}
+
+/* its share of the plan, told apart from the name */
+.share {
+    font-variant-numeric: tabular-nums;
+
+    &::before {
+        content: '·';
+
+        margin-right: 0.5rem;
+    }
+}
+
+.swatch {
+    flex: 0 0 auto;
+
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+/* widths in proportion to the counts, the surface showing between two parts */
+.bar {
+    height: 0.75rem;
+
+    display: flex;
+    gap: 2px;
+}
+
+.segment {
+    flex: 0 1 0;
+    /* a single parcel out of five hundred still shows */
+    min-width: 0.25rem;
+}
+
+/* the hues of the follow-up badges: what is left reads as the track, what is done fills it */
+.controlled {
+    background-color: var(--background-flat-success);
+}
+
+.released {
+    background-color: var(--border-contrast-grey);
+}
+
+.to-control {
+    background-color: var(--background-action-low-green-archipel);
+}
+
+@media (forced-colors: active) {
+    .swatch,
+    .segment {
+        border: 1px solid CanvasText;
+    }
+
+    .controlled {
+        background-color: CanvasText;
+    }
+}

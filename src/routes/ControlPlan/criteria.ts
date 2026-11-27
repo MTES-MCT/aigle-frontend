@@ -214,30 +214,36 @@ export const describeAdvancedCriteria = (state: CriteriaFormState) => {
     ].join(' · ');
 };
 
-/**
- * The criteria a plan was built on, one pill each, for the head of its second step: the zones, then the
- * perimeter and the object types when narrowed.
- */
-export const getCriteriaPills = (
+export interface CriteriaSummary {
+    zones: Pick<ZoneGroupRow, 'key' | 'name' | 'color'>[];
+    // the names without their code; empty for a single commune or the whole territory of the group
+    perimeter: string[];
+    // null when every type is picked
+    objectTypes: { uuid: string; name: string; color: string }[] | null;
+}
+
+/** What a plan was built on, for the head of its second step. */
+export const getCriteriaSummary = (
     state: CriteriaFormState,
     options: ControlPlanCriteriaOptions,
     perimeterLabels: Record<string, string>,
-): string[] => {
+): CriteriaSummary => {
     const displayedTypes = [
         ...options.objectTypes.filter(({ status }) => status !== 'OTHER_CATEGORY'),
         ...(options.objectTypes.some(({ status }) => status === 'OTHER_CATEGORY') ? [OTHER_OBJECT_TYPE] : []),
     ];
     const selectedTypes = displayedTypes.filter(({ uuid }) => state.objectTypesUuids.includes(uuid));
-    // the names without their INSEE / SIREN code
-    const perimeterNames = options.singleCommune
-        ? []
-        : [...state.epcisUuids, ...state.communesUuids]
-              .map((uuid) => perimeterLabels[uuid]?.replace(/\s\([^)]*\)$/, ''))
-              .filter((name): name is string => !!name);
 
-    return [
-        ...state.zoneGroups.filter(({ selected }) => selected).map(({ name }) => name),
-        ...perimeterNames,
-        ...(selectedTypes.length < displayedTypes.length ? selectedTypes.map(({ name }) => name) : []),
-    ];
+    return {
+        zones: state.zoneGroups.filter(({ selected }) => selected),
+        perimeter: options.singleCommune
+            ? []
+            : [...state.epcisUuids, ...state.communesUuids]
+                  .map((uuid) => perimeterLabels[uuid]?.replace(/\s\([^)]*\)$/, ''))
+                  .filter((name): name is string => !!name),
+        objectTypes:
+            selectedTypes.length < displayedTypes.length
+                ? selectedTypes.map(({ uuid, name, color }) => ({ uuid, name, color }))
+                : null,
+    };
 };

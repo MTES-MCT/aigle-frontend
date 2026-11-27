@@ -39,11 +39,6 @@
     cursor: pointer;
 }
 
-/* the whole row unfolds: hovering any cell says so */
-.table .row:hover > td {
-    background-color: var(--background-default-grey-hover);
-}
-
 .block {
     display: block;
 }
@@ -56,20 +51,63 @@
     color: var(--text-mention-grey);
 }
 
-.row-end {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
+/* the toggle stays on the right edge of the frame when long names make the table scroll under it */
+.table .cell-toggle {
+    --toggle-ground: var(--background-default-grey);
+
+    width: 1%;
+    padding-right: 0.5rem;
+    padding-left: 0;
+
+    position: sticky;
+    right: 0;
+    z-index: 1;
 }
 
+.table th.cell-toggle {
+    --toggle-ground: var(--background-alt-grey);
+}
+
+.table td.cell-toggle {
+    background-color: var(--toggle-ground);
+}
+
+.table .row:hover > .cell-toggle {
+    --toggle-ground: var(--background-default-grey-hover);
+}
+
+/* what scrolls under it fades out instead of being cut */
+.table .cell-toggle::before {
+    content: '';
+
+    position: absolute;
+    top: 0;
+    right: 100%;
+    /* the rule under the row stays whole */
+    bottom: 1px;
+
+    width: 1rem;
+
+    background-image: linear-gradient(to right, transparent, var(--toggle-ground));
+    pointer-events: none;
+}
+
+/* the whole row unfolds: hovering any cell says so */
+.table .row:hover > td {
+    background-color: var(--background-default-grey-hover);
+}
+
+/* side by side while the table has room, one under the other before it has to scroll */
 .actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.25rem 0.5rem;
 
-    white-space: nowrap;
+    > [class~='fr-btn'] {
+        white-space: nowrap;
+    }
 }
 
 /* sized by the parcel columns, never by the previews */
@@ -112,6 +150,9 @@
 
         .row {
             padding: 0.75rem 0;
+
+            /* the toggle sits in its corner */
+            position: relative;
 
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -157,15 +198,21 @@
         }
     }
 
-    .row-end {
-        justify-content: space-between;
+    /* the toggle in the corner of the block, its values beside it */
+    .table .row > .cell-toggle {
+        width: auto;
+        padding: 0;
+
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
     }
 
-    /* the buttons wrap, the toggle stays on the right of the first line */
+    .table .cell-toggle::before {
+        content: none;
+    }
+
     .actions {
-        flex: 1 1 auto;
-        flex-wrap: wrap;
         justify-content: flex-start;
-        min-width: 0;
     }
 }

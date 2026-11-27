@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { controlPlanEndpoints, controlPlanWaveEndpoints, geoEndpoints } from '@/api/endpoints';
 import Stepper from '@/components/dsfr/Stepper';
 import Loader from '@/components/ui/Loader';
+import { useHideSupportWidgets } from '@/hooks/useHideSupportWidgets';
 import {
     ControlPlan,
     ControlPlanCriteriaOptions,
@@ -24,7 +25,7 @@ import {
     CriteriaFormState,
     criteriaFormStateToInput,
     DEFAULT_SCORE_MIN,
-    getCriteriaPills,
+    getCriteriaSummary,
     getDefaultPerimeterLabels,
     getInitialCriteriaFormState,
     isAdvancedDefault,
@@ -212,6 +213,8 @@ const Component: React.FC<ComponentProps> = ({
     onDeletePlan,
     onValidated,
 }: ComponentProps) => {
+    // both steps keep their main action at the bottom of the screen
+    useHideSupportWidgets();
     const queryClient = useQueryClient();
     const formRef = useRef<HTMLFormElement>(null);
     const [step, setStep] = useState<Step>(() => getInitialStep(plan));
@@ -404,6 +407,12 @@ const Component: React.FC<ComponentProps> = ({
         generateMutation.mutate(criteriaFormStateToInput(formState, options, sort));
     };
 
+    const workspaceShown = step === 2 && !!wave;
+    const backToFollowUp = () => {
+        trackControlPlanEvent('Retour au suivi', STEP_TRACKING_NAMES[step - 1]);
+        onClose?.();
+    };
+
     const renderCriteriaStep = () => {
         if (optionsError) {
             return <ErrorAlert error={optionsError} fallback="Les critères n’ont pas pu être chargés." />;
@@ -536,14 +545,14 @@ const Component: React.FC<ComponentProps> = ({
                 plan={plan}
                 wave={wave}
                 steps={steps}
-                criteriaPills={
+                criteria={
                     options
-                        ? getCriteriaPills(
+                        ? getCriteriaSummary(
                               getInitialCriteriaFormState(options, wave.criteria, wave.parcelsCount),
                               options,
                               labels,
                           )
-                        : []
+                        : undefined
                 }
                 sortPending={sortMutation.isPending}
                 sortError={sortMutation.isError ? sortMutation.error : null}
@@ -562,6 +571,7 @@ const Component: React.FC<ComponentProps> = ({
                         : undefined
                 }
                 onDeletePlan={onDeletePlan}
+                onBack={onClose ? backToFollowUp : undefined}
                 focusOnMount={arrivedFromCriteria || focusOnMount}
                 onValidated={(report) => onValidated(report, wave.number)}
             />
@@ -573,14 +583,12 @@ const Component: React.FC<ComponentProps> = ({
             className={classes.container}
             aria-label={firstWave ? 'Préparation du plan' : `Préparation de la vague ${waveNumber}`}
         >
-            {onClose ? (
+            {/* the workspace carries it in its own column, beside the map */}
+            {onClose && !workspaceShown ? (
                 <button
                     type="button"
                     className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-left-line fr-btn--icon-left"
-                    onClick={() => {
-                        trackControlPlanEvent('Retour au suivi', STEP_TRACKING_NAMES[step - 1]);
-                        onClose();
-                    }}
+                    onClick={backToFollowUp}
                 >
                     Retour au suivi du plan
                 </button>
