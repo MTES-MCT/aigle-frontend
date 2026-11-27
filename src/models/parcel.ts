@@ -1,5 +1,5 @@
 import { Timestamped, Uuided } from '@/models/data';
-import { DetectionWithTile } from '@/models/detection';
+import { DetectionControlStatus, DetectionWithTile } from '@/models/detection';
 import { DetectionObjectDetailTilesetPreview, DetectionObjectMinimal } from '@/models/detection-object';
 import { GeoCommune } from '@/models/geo/geo-commune';
 import { GeoCustomZoneWithSubZones } from '@/models/geo/geo-custom-zone';
@@ -35,6 +35,8 @@ export interface ParcelListItem extends ParcelWithCommuneSerializer {
     zoneNames: string[];
     detectionsCount: number;
     detectionsCountByObjectType: ParcelListItemDetectionCountByObjectType[];
+    // the control statuses of the listed objects, in the order of the workflow
+    controlStatuses: { status: DetectionControlStatus; count: number }[];
 }
 
 export interface ParcelDetail extends Parcel, ParcelWithCommuneSerializer {

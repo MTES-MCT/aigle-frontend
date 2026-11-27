@@ -1,77 +1,27 @@
-.container {
-    margin-bottom: 1.5rem;
+/* One line above the table, at the size of the plan's own summary. */
+.summary {
+    margin: 0;
 
-    box-shadow: inset 0 0 0 1px var(--border-default-grey);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.25rem;
+
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    font-variant-numeric: tabular-nums;
 
     transition: opacity 0.2s ease;
-
-    p {
-        margin: 0;
-    }
 }
 
 .busy {
     opacity: 0.6;
 }
 
-.items {
-    display: flex;
-}
+.definition {
+    display: block;
 
-.item {
-    flex: 1 1 0;
-    min-width: 0;
-
-    padding: 1rem;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-
-    text-align: center;
-}
-
-.item + .item {
-    box-shadow: inset 1px 0 0 0 var(--border-default-grey);
-}
-
-.item-success .item-percentage {
-    color: var(--text-default-success);
-}
-
-.item-error .item-percentage {
-    color: var(--text-default-error);
-}
-
-.container .item-percentage {
-    font-size: 2rem;
-    line-height: 2.5rem;
-    font-weight: 700;
-}
-
-.container .item-label {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-
-    font-size: 1rem;
-    line-height: 1.5rem;
-}
-
-.container .total {
-    padding: 0.75rem 1rem;
-
-    box-shadow: inset 0 1px 0 0 var(--border-default-grey);
-
-    text-align: center;
-    font-size: 1rem;
-    line-height: 1.5rem;
-    color: var(--text-default-grey);
-}
-
-.total-number {
-    margin-right: 0.25rem;
-
-    font-weight: 700;
+    & + & {
+        margin-top: 0.5rem;
+    }
 }

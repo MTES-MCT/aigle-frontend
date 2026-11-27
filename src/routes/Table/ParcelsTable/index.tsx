@@ -10,6 +10,7 @@ import DetectionCountCell from '@/routes/Table/DetectionCountCell';
 import TagsCell from '@/routes/Table/TagsCell';
 import { usePaginatedList } from '@/routes/Table/usePaginatedList';
 import { TableOrder } from '@/routes/Table/utils';
+import { DETECTION_CONTROL_STATUSES_BADGE_CLASSES, DETECTION_CONTROL_STATUSES_NAMES_MAP } from '@/utils/constants';
 import { formatBigInt, formatParcel } from '@/utils/format';
 import { scrollBelowHeader } from '@/utils/html';
 import { getPaginationPage } from '@/utils/pagination';
@@ -26,6 +27,8 @@ interface ComponentProps<T_FILTER extends object> {
     endpoint: string;
     filter: T_FILTER;
     queryEnabled: boolean;
+    // shown in place of the table while the list has nothing to query
+    placeholder: React.ReactNode;
     initialLimit: number;
     order?: ParcelsOrder;
     onOrderChange: (field: ParcelsSortField, sortOrder?: SortOrder) => void;
@@ -35,12 +38,13 @@ interface ComponentProps<T_FILTER extends object> {
     onDataSettled: (items: ParcelListItem[]) => void;
 }
 
-const COLS_COUNT = 5;
+const COLS_COUNT = 6;
 
 const Component = <T_FILTER extends object>({
     endpoint,
     filter,
     queryEnabled,
+    placeholder,
     initialLimit,
     order,
     onOrderChange,
@@ -50,10 +54,10 @@ const Component = <T_FILTER extends object>({
 }: ComponentProps<T_FILTER>) => {
     const tableRef = useRef<HTMLTableElement>(null);
     const [rowsExpanded, setRowsExpanded] = useState<Set<string>>(new Set());
-    const { data, isLoading, isFetching, error, refetch, pagination, setPagination } = usePaginatedList<
+    const { data, isLoading, isFetching, error, pagination, setPagination } = usePaginatedList<
         ParcelListItem,
         T_FILTER
-    >(endpoint, filter, { initialLimit, enabled: queryEnabled, onDataSettled });
+    >(endpoint, filter, { initialLimit, enabled: queryEnabled, onDataSettled, refetchOnWindowFocus: true });
 
     const paginationPage = getPaginationPage(pagination);
 
@@ -74,15 +78,15 @@ const Component = <T_FILTER extends object>({
     };
 
     if (!queryEnabled) {
-        return <p className={classes.placeholder}>Vos données vont s&apos;afficher ici.</p>;
+        return placeholder;
     }
 
     if (isLoading) {
         return <Loader className={classes.loader} />;
     }
 
-    const shownCount =
-        pagination.total != null ? Math.min(pagination.limit + pagination.offset, pagination.total) : undefined;
+    // nothing to page through while every row fits on the smallest page
+    const paginated = (pagination.total ?? 0) > LIMITS[0];
 
     return (
         <>
@@ -98,34 +102,29 @@ const Component = <T_FILTER extends object>({
                 busy={isFetching}
                 className={classes.table}
                 header={
-                    <>
-                        <p className="fr-table__detail">
-                            {pagination.total != null && shownCount != null
-                                ? `Nombre de résultats : ${formatBigInt(shownCount)}/${formatBigInt(pagination.total)} (${pagination.limit} par page)`
-                                : null}
-                        </p>
-                        <button
-                            type="button"
-                            className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line"
-                            title="Rafraîchir la liste"
-                            onClick={() => refetch()}
-                        >
-                            Rafraîchir la liste
-                        </button>
-                    </>
+                    <p className="fr-table__detail">
+                        {pagination.total != null
+                            ? `${formatBigInt(pagination.total)} ${pagination.total > 1 ? 'parcelles' : 'parcelle'}`
+                            : null}
+                    </p>
                 }
                 footerStart={
-                    <Select
-                        label="Nombre de lignes par page"
-                        labelHidden
-                        className={classes['limit-select']}
-                        value={String(pagination.limit)}
-                        options={LIMITS.map((limit) => ({ value: String(limit), label: `${limit} lignes par page` }))}
-                        onChange={(limit) => setPagination((prev) => ({ ...prev, limit: Number(limit) }))}
-                    />
+                    paginated ? (
+                        <Select
+                            label="Nombre de lignes par page"
+                            labelHidden
+                            className={classes['limit-select']}
+                            value={String(pagination.limit)}
+                            options={LIMITS.map((limit) => ({
+                                value: String(limit),
+                                label: `${limit} lignes par page`,
+                            }))}
+                            onChange={(limit) => setPagination((prev) => ({ ...prev, limit: Number(limit) }))}
+                        />
+                    ) : null
                 }
                 footerMiddle={
-                    paginationPage ? (
+                    paginationPage && paginationPage.totalPages > 1 ? (
                         <Pagination
                             page={paginationPage.currentPage}
                             totalPages={paginationPage.totalPages}
@@ -140,13 +139,6 @@ const Component = <T_FILTER extends object>({
                 <thead>
                     <tr>
                         <th scope="col">Commune</th>
-                        <th scope="col">Zones à enjeux</th>
-                        <TableSortHeader
-                            sortOrder={order?.field === 'detectionsCount' ? order.sortOrder : undefined}
-                            onOrderChange={(sortOrder) => onOrderChange('detectionsCount', sortOrder)}
-                        >
-                            Nombre de détections
-                        </TableSortHeader>
                         <TableSortHeader
                             sortOrder={order?.field === 'parcel' ? order.sortOrder : undefined}
                             onOrderChange={(sortOrder) => onOrderChange('parcel', sortOrder)}
@@ -154,22 +146,32 @@ const Component = <T_FILTER extends object>({
                             Parcelle
                         </TableSortHeader>
                         <th scope="col">
-                            <span className="fr-sr-only">Détections de la parcelle</span>
+                            <span className={classes.nowrap}>Zones à enjeux</span>
+                        </th>
+                        <TableSortHeader
+                            sortOrder={order?.field === 'detectionsCount' ? order.sortOrder : undefined}
+                            onOrderChange={(sortOrder) => onOrderChange('detectionsCount', sortOrder)}
+                        >
+                            Objets
+                        </TableSortHeader>
+                        <th scope="col">Contrôle</th>
+                        <th scope="col">
+                            <span className="fr-sr-only">Objets de la parcelle</span>
                         </th>
                     </tr>
                 </thead>
                 <tbody>
                     {data?.length === 0 ? (
                         <tr>
-                            <td colSpan={COLS_COUNT}>Aucun résultat</td>
+                            <td colSpan={COLS_COUNT}>Aucune parcelle ne correspond à ces filtres.</td>
                         </tr>
                     ) : null}
                     {data?.map((item, index) => {
                         const expanded = rowsExpanded.has(item.uuid);
                         const parcelLabel = formatParcel(item, false);
                         const toggleLabel = expanded
-                            ? `Masquer les détections de la parcelle ${parcelLabel}`
-                            : `Afficher les détections de la parcelle ${parcelLabel}`;
+                            ? `Masquer les objets de la parcelle ${parcelLabel}`
+                            : `Afficher les objets de la parcelle ${parcelLabel}`;
                         const detailsId = `parcel-detections-${item.uuid}`;
 
                         return (
@@ -177,6 +179,12 @@ const Component = <T_FILTER extends object>({
                                 <tr className={classes.row} onClick={() => toggleRow(item, index)}>
                                     <td>
                                         <OptionalText text={`${item.commune.name} (${item.commune.code})`} />
+                                    </td>
+                                    <td>
+                                        <span className="fr-cell__title">{parcelLabel}</span>
+                                        <span className={clsx('fr-cell__desc', classes['parcel-id'])}>
+                                            {item.idParcellaire}
+                                        </span>
                                     </td>
                                     <td>
                                         <TagsCell labels={item.zoneNames} />
@@ -188,10 +196,23 @@ const Component = <T_FILTER extends object>({
                                         />
                                     </td>
                                     <td>
-                                        <span className="fr-cell__title">{parcelLabel}</span>
-                                        <span className={clsx('fr-cell__desc', classes['parcel-id'])}>
-                                            {item.idParcellaire}
-                                        </span>
+                                        {/* where the parcel stands: one badge per control status of its objects */}
+                                        <ul className={classes.statuses}>
+                                            {/* absent while the API is one deploy behind */}
+                                            {(item.controlStatuses ?? []).map(({ status, count }) => (
+                                                <li key={status}>
+                                                    <p
+                                                        className={clsx(
+                                                            'fr-badge fr-badge--sm fr-badge--no-icon',
+                                                            DETECTION_CONTROL_STATUSES_BADGE_CLASSES[status],
+                                                        )}
+                                                    >
+                                                        {DETECTION_CONTROL_STATUSES_NAMES_MAP[status]}
+                                                        {(item.controlStatuses ?? []).length > 1 ? ` · ${count}` : ''}
+                                                    </p>
+                                                </li>
+                                            ))}
+                                        </ul>
                                     </td>
                                     <td className="fr-cell--right">
                                         <button

@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 
 import Select from '@/components/dsfr/Select';
+import { ControlPlan } from '@/models/control-plan';
 import { ObjectsFilter } from '@/models/detection-filter';
 import { useActiveControlPlans, useClosedControlPlanReset } from '@/routes/ControlPlan/active-plans-query';
 import { formatCount, getPlanStatus, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
@@ -13,6 +14,8 @@ import classes from './index.module.scss';
 
 const ALL_PLANS = '';
 
+const getOnlyPlanUuid = (plans: ControlPlan[]) => (plans.length === 1 ? plans[0].uuid : null);
+
 interface ComponentProps {
     objectsFilter: ObjectsFilter;
     updateObjectsFilter: (objectsFilter: ObjectsFilter) => void;
@@ -20,8 +23,9 @@ interface ComponentProps {
 
 /**
  * The Suivi page follows the control plan first: it opens on it while one is running (unless the agent picked
- * « Toutes les parcelles »), and the plan page is one link away. An agent of several groups follows one plan per
- * group, and can pick one.
+ * « Toutes les parcelles »), and the plan page is one link away. With a single plan, « Mon plan de contrôle »
+ * lists the parcels of that plan and nothing else; an agent of several groups follows one plan per group, and
+ * can pick one.
  */
 const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilter }: ComponentProps) => {
     const id = useId();
@@ -38,13 +42,26 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
 
         defaultViewAppliedRef.current = true;
         if (plans.length && !objectsFilter.controlPlan && !isAllParcelsViewRequested() && !isAllParcelsViewChosen()) {
-            updateObjectsFilter({ ...objectsFilter, controlPlan: true, controlPlanUuid: null });
+            updateObjectsFilter({ ...objectsFilter, controlPlan: true, controlPlanUuid: getOnlyPlanUuid(plans) });
+        }
+    }, [plans, objectsFilter, updateObjectsFilter]);
+
+    // The plan view set elsewhere (the map, an old visit): no plan left turns it off, a single plan narrows it.
+    useEffect(() => {
+        if (!plans || !objectsFilter.controlPlan) {
+            return;
+        }
+
+        if (!plans.length) {
+            updateObjectsFilter({ ...objectsFilter, controlPlan: false, controlPlanUuid: null });
+        } else if (plans.length === 1 && objectsFilter.controlPlanUuid !== plans[0].uuid) {
+            updateObjectsFilter({ ...objectsFilter, controlPlanUuid: plans[0].uuid });
         }
     }, [plans, objectsFilter, updateObjectsFilter]);
 
     useClosedControlPlanReset();
 
-    if (!hasAccess || !plans || (!plans.length && !objectsFilter.controlPlan)) {
+    if (!hasAccess || !plans?.length) {
         return null;
     }
 
@@ -65,7 +82,11 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
     const setPlanView = (controlPlan: boolean) => {
         trackControlPlanEvent('Vue du suivi', controlPlan ? 'Plans' : 'Toutes les parcelles');
         rememberControlPlanView(controlPlan);
-        updateObjectsFilter({ ...objectsFilter, controlPlan, controlPlanUuid: null });
+        updateObjectsFilter({
+            ...objectsFilter,
+            controlPlan,
+            controlPlanUuid: controlPlan ? getOnlyPlanUuid(plans) : null,
+        });
     };
 
     const openPlanPage = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -131,7 +152,7 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
                 />
             ) : null}
 
-            {planView && plans.length ? (
+            {planView ? (
                 <p className={classes.summary}>
                     {progress}
                     {selectedPlan ? null : '. La liste compte aussi les autres objets « À contrôler » du territoire.'}

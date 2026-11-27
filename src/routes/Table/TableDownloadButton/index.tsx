@@ -14,6 +14,7 @@ import { TRACKING_CATEGORIES, getErrorTrackingName, getFilterTrackingName } from
 import { notifications } from '@mantine/notifications';
 import { UseMutationResult, useMutation } from '@tanstack/react-query';
 import { format } from 'date-fns';
+import classes from './index.module.scss';
 
 // Set by the API on every export (aigle-api core/views/detection/detection_list.py), which caps the rows.
 const EXPORT_ROW_COUNT_HEADER = 'X-Export-Row-Count';
@@ -77,8 +78,6 @@ const download = async (
 const getElapsedSeconds = (context?: ExportContext) =>
     context ? Math.round((Date.now() - context.startedAt) / 1000) : undefined;
 
-const DOWNLOAD_FORMATS: DownloadOutputFormat[] = ['csv', 'xlsx'];
-
 interface ComponentProps extends FormValues {
     ordering?: string;
 }
@@ -129,24 +128,32 @@ const Component: React.FC<ComponentProps> = ({ ordering, ...collectivities }: Co
 
     const pendingFormat = mutation.isPending ? mutation.variables : undefined;
 
+    const disabled = !objectsFilter || mutation.isPending;
+
+    // one export, in the spreadsheet format agents open; the csv stays a click away
     return (
-        <ul className="fr-btns-group fr-btns-group--inline-sm fr-btns-group--icon-left" aria-live="polite">
-            {DOWNLOAD_FORMATS.map((outputFormat) => (
-                <li key={outputFormat}>
-                    <button
-                        type="button"
-                        className="fr-btn fr-btn--secondary fr-btn--sm fr-icon-download-line"
-                        disabled={!objectsFilter || mutation.isPending}
-                        aria-busy={pendingFormat === outputFormat || undefined}
-                        onClick={() => mutation.mutate(outputFormat)}
-                    >
-                        {pendingFormat === outputFormat
-                            ? `Génération du ${outputFormat}…`
-                            : `Télécharger ${outputFormat}`}
-                    </button>
-                </li>
-            ))}
-        </ul>
+        <div className={classes.container} aria-live="polite">
+            <button
+                type="button"
+                className="fr-btn fr-btn--secondary fr-btn--sm fr-btn--icon-left fr-icon-download-line"
+                disabled={disabled}
+                aria-busy={pendingFormat === 'xlsx' || undefined}
+                title="Télécharger la liste au format Excel (xlsx)"
+                onClick={() => mutation.mutate('xlsx')}
+            >
+                {pendingFormat === 'xlsx' ? 'Génération du fichier…' : 'Télécharger'}
+            </button>
+            <button
+                type="button"
+                className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm"
+                disabled={disabled}
+                aria-busy={pendingFormat === 'csv' || undefined}
+                title="Télécharger la liste au format CSV"
+                onClick={() => mutation.mutate('csv')}
+            >
+                {pendingFormat === 'csv' ? 'Génération…' : 'CSV'}
+            </button>
+        </div>
     );
 };
 

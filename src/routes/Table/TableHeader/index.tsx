@@ -15,16 +15,15 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
-const calculatePercentage = (count: number, total: number): string => {
-    if (total === 0) return '0.0%';
-    return `${((count / total) * 100).toFixed(1)}%`;
-};
+const calculatePercentage = (count: number, total: number): string =>
+    `${total === 0 ? 0 : Math.round((count / total) * 100)}\u00a0%`;
 
 interface ParcelOverviewItem {
     count: number;
     percentage: string;
-    label: string;
-    tone: 'success' | 'error';
+    // singular and plural, as read after the count
+    label: [string, string];
+    name: string;
     tooltip: string;
 }
 
@@ -59,16 +58,16 @@ const fetchData = async (
                 {
                     count: data.controlled,
                     percentage: calculatePercentage(data.controlled, data.total),
-                    label: 'Contrôlées',
-                    tone: 'success',
+                    label: ['contrôlée', 'contrôlées'],
+                    name: 'Contrôlées',
                     tooltip:
                         'Statut de contrôle modifié par un agent (contrôlé terrain, courrier préalable envoyé, PV dressé, astreinte administrative, rapport de constatations rédigé, remis en état).',
                 },
                 {
                     count: data.notControlled,
                     percentage: calculatePercentage(data.notControlled, data.total),
-                    label: 'Non-contrôlées',
-                    tone: 'error',
+                    label: ['non contrôlée', 'non contrôlées'],
+                    name: 'Non contrôlées',
                     tooltip: 'Statut de contrôle encore "Non contrôlé", sans action d\'un agent.',
                 },
             ],
@@ -81,42 +80,20 @@ const fetchData = async (
             {
                 count: data.verified,
                 percentage: calculatePercentage(data.verified, data.total),
-                label: 'Vérifiées',
-                tone: 'success',
+                label: ['vérifiée', 'vérifiées'],
+                name: 'Vérifiées',
                 tooltip: 'Statut de validation modifié par un agent (suspect, légal ou invalidé).',
             },
             {
                 count: data.notVerified,
                 percentage: calculatePercentage(data.notVerified, data.total),
-                label: 'Non-vérifiées',
-                tone: 'error',
+                label: ['non vérifiée', 'non vérifiées'],
+                name: 'Non vérifiées',
                 tooltip: 'Statut de validation encore "Non vérifié", sans action d\'un agent.',
             },
         ],
         total: data.total,
     };
-};
-
-const DetectionListOverviewItem: React.FC<ParcelOverviewItem> = ({
-    count,
-    percentage,
-    label,
-    tone,
-    tooltip,
-}: ParcelOverviewItem) => {
-    return (
-        <div className={clsx(classes.item, classes[`item-${tone}`])}>
-            <p className={classes['item-percentage']}>{percentage}</p>
-            <p className={classes['item-label']}>
-                {label} ({formatBigInt(count)})
-                <Tooltip label={tooltip}>
-                    <button type="button" className="fr-btn--tooltip fr-btn">
-                        {`Définition : ${label}`}
-                    </button>
-                </Tooltip>
-            </p>
-        </div>
-    );
 };
 
 interface ComponentInnerProps extends FormValues {
@@ -151,7 +128,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
 
     if (!data) {
         return error ? (
-            <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+            <div className="fr-alert fr-alert--error fr-alert--sm" role="alert">
                 <p>Le décompte des parcelles n&apos;a pas pu être chargé.</p>
                 <button
                     type="button"
@@ -162,22 +139,35 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                 </button>
             </div>
         ) : (
-            <Loader />
+            <p className={classes.summary}>Décompte des parcelles…</p>
         );
     }
 
     return (
-        <div className={clsx(classes.container, isFetching && classes.busy)} aria-busy={isFetching || undefined}>
-            <div className={classes.items}>
-                {data.items.map((item) => (
-                    <DetectionListOverviewItem key={item.label} {...item} />
-                ))}
-            </div>
-            <p className={classes.total}>
-                <span className={classes['total-number']}>{formatBigInt(data.total)}</span>
-                {data.total > 1 ? 'parcelles' : 'parcelle'}
-            </p>
-        </div>
+        // the share of the listed parcels an agent has dealt with, in one line
+        <p className={clsx(classes.summary, isFetching && classes.busy)} aria-busy={isFetching || undefined}>
+            {data.items.map(({ count, percentage, label, name }, index) => (
+                <React.Fragment key={name}>
+                    {index ? ' · ' : null}
+                    <b>{formatBigInt(count)}</b> {count > 1 ? label[1] : label[0]} ({percentage})
+                </React.Fragment>
+            ))}
+            <Tooltip
+                label={
+                    <>
+                        {data.items.map(({ name, tooltip }) => (
+                            <span key={name} className={classes.definition}>
+                                <b>{name}</b> : {tooltip}
+                            </span>
+                        ))}
+                    </>
+                }
+            >
+                <button type="button" className="fr-btn--tooltip fr-btn">
+                    Définitions
+                </button>
+            </Tooltip>
+        </p>
     );
 };
 

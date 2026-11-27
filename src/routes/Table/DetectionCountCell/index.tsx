@@ -11,10 +11,11 @@ interface ComponentProps {
     unit?: [string, string];
 }
 
+// The count, then its types side by side: a row stays two lines high whatever the number of types.
 const Component: React.FC<ComponentProps> = ({
     count,
     countsByObjectType,
-    unit = ['détection', 'détections'],
+    unit = ['objet', 'objets'],
 }: ComponentProps) => {
     return (
         <div>
@@ -25,7 +26,7 @@ const Component: React.FC<ComponentProps> = ({
                 {countsByObjectType.map(({ objectTypeName, objectTypeUuid, objectTypeColor, count }) => (
                     <li key={objectTypeUuid} className={classes['detection-count-list-item']}>
                         <ObjectTypeSquare color={objectTypeColor} />
-                        {objectTypeName} : {count}
+                        {objectTypeName}&nbsp;: {count}
                     </li>
                 ))}
             </ul>
