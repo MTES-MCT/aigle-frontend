@@ -15,7 +15,7 @@ import {
 } from '@/routes/ControlPlan/utils';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import api from '@/utils/api';
-import { formatBigInt, formatDateOnly } from '@/utils/format';
+import { formatBigInt } from '@/utils/format';
 import { scrollBelowHeader } from '@/utils/html';
 import { rememberControlPlanView } from '@/utils/objects-filter';
 import { useQuery } from '@tanstack/react-query';
@@ -41,9 +41,9 @@ const ValidationReport: React.FC<ValidationReportProps> = ({ report, onDismiss }
 
     return (
         <div className={clsx('fr-alert fr-alert--success', classes.alert)}>
-            <h3 ref={titleRef} tabIndex={-1} className="fr-alert__title">
+            <h2 ref={titleRef} tabIndex={-1} className="fr-alert__title">
                 Plan validé
-            </h3>
+            </h2>
             <p>
                 {formatCount(report.plannedParcelsCount, 'parcelle ajoutée', 'parcelles ajoutées')} au plan,{' '}
                 {formatCount(report.switchedObjectsCount, 'objet passé', 'objets passés')}{' '}
@@ -78,6 +78,8 @@ const ValidationReport: React.FC<ValidationReportProps> = ({ report, onDismiss }
 
 interface ComponentProps {
     plan: ControlPlan;
+    // back from the stepper: the progress title takes the focus it had
+    focusOnMount?: boolean;
     validationReport?: ControlPlanValidationReport;
     onDismissValidationReport: () => void;
     // opens the wave stepper: a new wave, or the draft in progress
@@ -86,6 +88,7 @@ interface ComponentProps {
 
 const Component: React.FC<ComponentProps> = ({
     plan,
+    focusOnMount = false,
     validationReport,
     onDismissValidationReport,
     onOpenWave,
@@ -94,6 +97,15 @@ const Component: React.FC<ComponentProps> = ({
     const { counters, draftWave, canEdit } = plan;
     const navigate = useNavigate();
     const { objectsFilter, updateObjectsFilter } = useObjectsFilter();
+    const progressTitleRef = useRef<HTMLHeadingElement>(null);
+
+    useEffect(() => {
+        if (focusOnMount && progressTitleRef.current) {
+            progressTitleRef.current.focus({ preventScroll: true });
+            scrollBelowHeader(progressTitleRef.current);
+        }
+        // on mount only
+    }, []);
     const treatedCount = counters.planned - counters.toControl;
     const progress = counters.planned ? Math.round((treatedCount / counters.planned) * 100) : 0;
 
@@ -134,19 +146,10 @@ const Component: React.FC<ComponentProps> = ({
                 <ValidationReport report={validationReport} onDismiss={onDismissValidationReport} />
             ) : null}
 
-            {plan.isExpired ? (
-                <div className={clsx('fr-alert fr-alert--warning fr-alert--sm', classes.alert)}>
-                    <p>
-                        La période de ce plan s’est terminée le {formatDateOnly(plan.endDate ?? '')}.
-                        {canEdit ? ' Clôturez-le, ou modifiez sa période pour le prolonger.' : ''}
-                    </p>
-                </div>
-            ) : null}
-
             {draftWave ? (
                 <div className={clsx('fr-alert fr-alert--info fr-alert--sm', classes.alert)}>
                     <p>
-                        Une proposition de parcelles (vague {draftWave.number}) est en cours de préparation
+                        Une proposition de nouvelles parcelles est en cours de préparation
                         {canEdit ? '.' : ' par les membres de votre groupe.'}
                     </p>
                     {canEdit ? (
@@ -169,7 +172,7 @@ const Component: React.FC<ComponentProps> = ({
 
             {counters.planned && !counters.toControl ? (
                 <div className={clsx('fr-callout fr-icon-checkbox-circle-line', classes.callout)}>
-                    <h3 className="fr-callout__title">Toutes les parcelles du plan sont traitées</h3>
+                    <h2 className="fr-callout__title">Toutes les parcelles du plan sont traitées</h2>
                     <p className="fr-callout__text">
                         {canEdit
                             ? 'Ajoutez des parcelles au plan pour poursuivre vos contrôles.'
@@ -184,9 +187,9 @@ const Component: React.FC<ComponentProps> = ({
             ) : null}
 
             <section className={classes.summary} aria-labelledby={`progress-${plan.uuid}`}>
-                <h3 id={`progress-${plan.uuid}`} className={classes.title}>
+                <h2 id={`progress-${plan.uuid}`} ref={progressTitleRef} tabIndex={-1} className={classes.title}>
                     Avancement
-                </h3>
+                </h2>
                 <div
                     className={classes.progress}
                     role="progressbar"
@@ -304,9 +307,9 @@ const Component: React.FC<ComponentProps> = ({
                 {tab === 'EXCLUDED_REMOVED' ? (
                     <div className={classes.sections}>
                         <section aria-labelledby={`excluded-${plan.uuid}`}>
-                            <h4 id={`excluded-${plan.uuid}`} className={classes.title}>
+                            <h3 id={`excluded-${plan.uuid}`} className={classes['section-title']}>
                                 Écartées
-                            </h4>
+                            </h3>
                             <p className={classes.hint}>
                                 Écartées lors d’une proposition : aucune vague ne les propose plus, sauf réintégration.
                             </p>
@@ -319,9 +322,9 @@ const Component: React.FC<ComponentProps> = ({
                             />
                         </section>
                         <section aria-labelledby={`removed-${plan.uuid}`}>
-                            <h4 id={`removed-${plan.uuid}`} className={classes.title}>
+                            <h3 id={`removed-${plan.uuid}`} className={classes['section-title']}>
                                 Retirées du plan
-                            </h4>
+                            </h3>
                             <p className={classes.hint}>
                                 Retirées après validation : leurs objets sont revenus à «&nbsp;Non contrôlé&nbsp;».
                             </p>

@@ -3,6 +3,7 @@ import React, { useEffect, useId, useMemo, useRef } from 'react';
 import Accordion from '@/components/dsfr/Accordion';
 import Checkbox from '@/components/dsfr/Checkbox';
 import Range from '@/components/dsfr/Range';
+import ControlPlanFilter from '@/components/FilterObjects/ControlPlanFilter';
 import { getZoneLayerTrackingName } from '@/components/Map/utils/tracking';
 import { useExpandedSections } from '@/hooks/useExpandedSections';
 import {
@@ -108,6 +109,8 @@ interface ComponentProps {
     trackingCategory?: string;
     // Called on every change the agent makes, never on a restored or programmatic one.
     onUserChange?: () => void;
+    // « Mon plan de contrôle » on top: the map's panel (the Suivi page has its own bar)
+    controlPlanShown?: boolean;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -118,6 +121,7 @@ const Component: React.FC<ComponentProps> = ({
     updateObjectsFilter,
     trackingCategory,
     onUserChange,
+    controlPlanShown = false,
 }: ComponentProps) => {
     const { isExpanded, toggleSection } = useExpandedSections(ALL_SECTIONS);
     const { settings } = useMap();
@@ -254,20 +258,9 @@ const Component: React.FC<ComponentProps> = ({
 
     return (
         <div className={classes.container}>
-            {canAccessControlPlan() ? (
-                <Checkbox
-                    className={classes['control-plan']}
-                    label={
-                        <>
-                            Uniquement mes plans de contrôle
-                            <span className="fr-hint-text">
-                                {objectsFilter.controlPlan && objectsFilter.controlPlanUuid
-                                    ? 'Les parcelles d’un seul plan, choisi dans le Suivi'
-                                    : 'Parcelles des plans en cours et objets « À contrôler » hors plan'}
-                            </span>
-                        </>
-                    }
-                    checked={!!objectsFilter.controlPlan}
+            {controlPlanShown && canAccessControlPlan() ? (
+                <ControlPlanFilter
+                    objectsFilter={objectsFilter}
                     onChange={(checked) => {
                         trackFilterEvent('Filtre modifié', `Plan de contrôle : ${checked ? '+' : '-'}`);
                         rememberControlPlanView(checked);

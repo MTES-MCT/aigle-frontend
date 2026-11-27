@@ -38,9 +38,8 @@ const Component: React.FC<ComponentProps> = ({ controlPlanUuid, wave, canEdit }:
                             : '.'}
                     </p>
                     <p className={classes.hint}>
-                        Écartez celles qui n’ont pas besoin d’un contrôle : la suivante de la liste d’attente prend leur
-                        place. Une parcelle de la liste d’attente vous intéresse ? Ajoutez-la au plan, en plus des
-                        parcelles demandées.
+                        Écartez les parcelles qui n’ont pas besoin d’un contrôle : la suivante de la liste d’attente
+                        prend leur place. Vous pouvez aussi ajouter au plan une parcelle de la liste d’attente.
                     </p>
                 </div>
             ) : (

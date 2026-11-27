@@ -21,15 +21,15 @@ import {
     CriteriaFormErrors,
     CriteriaFormState,
     criteriaFormStateToInput,
+    DEFAULT_SCORE_MIN,
     describeCriteria,
     getDefaultPerimeterLabels,
     getInitialCriteriaFormState,
+    isAdvancedDefault,
     validateCriteriaFormState,
 } from '@/routes/ControlPlan/criteria';
 import CriteriaForm from '@/routes/ControlPlan/CriteriaForm';
-import CriteriaSummary from '@/routes/ControlPlan/CriteriaSummary';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
-import Prerequisites from '@/routes/ControlPlan/Prerequisites';
 import { hasNoZone, usePrerequisites } from '@/routes/ControlPlan/prerequisites-query';
 import Proposal from '@/routes/ControlPlan/Proposal';
 import {
@@ -49,7 +49,6 @@ import clsx from 'clsx';
 import classes from './index.module.scss';
 
 const STEPS = [
-    { title: 'Prérequis', trackingName: 'PREREQUISITES' },
     { title: 'Critères', trackingName: 'CRITERIA' },
     { title: 'Proposition', trackingName: 'PROPOSAL' },
     { title: 'Validation', trackingName: 'VALIDATION' },
@@ -60,7 +59,7 @@ const FORM_ID = 'control-plan-criteria';
 // the count waits for the agent to stop changing the criteria: each one costs a few seconds of computation
 const ELIGIBLE_COUNT_DEBOUNCE_MS = 800;
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3;
 
 // The names of a perimeter only known by its uuids (a wave reloaded): the selects and the summaries show them.
 const fetchPerimeterLabels = async (communesUuids: string[], epcisUuids: string[]) => {
@@ -93,17 +92,25 @@ const getShownWave = (draftWave: ControlPlanWave | null, computedWave?: ControlP
     return (computedWave.computedAt ?? '') > (draftWave.computedAt ?? '') ? computedWave : draftWave;
 };
 
-// a draft reopens on its proposal; the waves after the first skip the reminder of the prerequisites
-const getInitialStep = (plan: ControlPlan): Step => {
-    if (plan.draftWave) {
-        return 3;
-    }
-
-    return plan.validatedWavesCount ? 2 : 1;
-};
+// a draft reopens on its proposal
+const getInitialStep = (plan: ControlPlan): Step => (plan.draftWave ? 2 : 1);
 
 const getRankingTrackingName = ({ criteria }: ControlPlanWaveInput) =>
     criteria.rankingCriteria.length ? criteria.rankingCriteria.join(' > ') : 'AUCUN';
+
+// What the agent changed from the defaults, e.g. « PRESCRITS_INCLUS, SCORE_50 »: the criteria nobody touches
+// can then be folded away for good.
+const getAdvancedTrackingName = (state: CriteriaFormState) =>
+    [
+        state.validationStatuses.length === 1 ? `ETAT_${state.validationStatuses[0]}` : null,
+        state.scoreMin !== DEFAULT_SCORE_MIN ? `SCORE_${Math.round(state.scoreMin * 100)}` : null,
+        state.includePrescribed ? 'PRESCRITS_INCLUS' : null,
+        state.excludeAuthorizedParcels ? null : 'AUTORISATIONS_INCLUSES',
+        state.excludeOfficialReportParcels ? null : 'PV_INCLUS',
+        state.minObjectsCount > 1 ? `MIN_OBJETS_${state.minObjectsCount}` : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
 
 const focusField = (form: HTMLFormElement | null, field: string) => {
     const container = form?.querySelector<HTMLElement>(`[${CRITERIA_FIELD_ATTRIBUTE}="${field}"]`);
@@ -278,7 +285,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                 body: JSON.parse(debouncedCountBody),
                 signal,
             }),
-        enabled: step === 2 && !!debouncedCountBody,
+        enabled: step === 1 && !!debouncedCountBody,
         placeholderData: keepPreviousData,
         staleTime: 60_000,
         retry: false,
@@ -298,9 +305,13 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                 getRankingTrackingName(input),
                 computed.eligibleParcelsCount,
             );
+            trackControlPlanEvent('Nombre de parcelles demandé', undefined, input.parcelsCount);
+            if (!computed.eligibleParcelsCount) {
+                trackControlPlanEvent('Aucune parcelle éligible', getRankingTrackingName(input));
+            }
             setComputedWave(computed);
             invalidateControlPlanQueries(queryClient);
-            setStep(3);
+            setStep(2);
         },
         onError: (error) =>
             trackControlPlanError(wave ? 'Recalcul de la proposition' : 'Calcul de la proposition', error),
@@ -335,6 +346,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
         setFormErrors(errors);
 
         if (Object.keys(errors).length) {
+            trackControlPlanEvent('Critères à corriger', Object.keys(errors).join(', '));
             if (ADVANCED_FIELDS.some((field) => errors[field])) {
                 setAdvancedExpanded(true);
             }
@@ -342,6 +354,9 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
             return;
         }
 
+        if (!isAdvancedDefault(formState)) {
+            trackControlPlanEvent('Critères avancés modifiés', getAdvancedTrackingName(formState));
+        }
         generateMutation.mutate(criteriaFormStateToInput(formState, options));
     };
 
@@ -381,10 +396,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
             >
                 {!wave && plan.lastValidatedWave ? (
                     <div className="fr-alert fr-alert--info fr-alert--sm">
-                        <p>
-                            Les critères de la vague {plan.lastValidatedWave.number} sont repris : ajustez-les, ou
-                            générez directement la proposition.
-                        </p>
+                        <p>Les critères de la vague précédente sont repris : ajustez-les si besoin.</p>
                     </div>
                 ) : null}
 
@@ -403,15 +415,13 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                     options={options}
                     errors={formErrors}
                     advancedExpanded={advancedExpanded}
-                    onAdvancedExpandedChange={setAdvancedExpanded}
+                    onAdvancedExpandedChange={(expanded) => {
+                        if (expanded) {
+                            trackControlPlanEvent('Critères avancés dépliés');
+                        }
+                        setAdvancedExpanded(expanded);
+                    }}
                 />
-
-                <section className={classes.recap} aria-labelledby={`${FORM_ID}-recap`}>
-                    <h4 id={`${FORM_ID}-recap`} className={classes['recap-title']}>
-                        Récapitulatif
-                    </h4>
-                    <CriteriaSummary summary={describeCriteria(formState, options, labels)} />
-                </section>
 
                 {errorFields.length ? (
                     <div className="fr-alert fr-alert--error fr-alert--sm" role="alert">
@@ -452,18 +462,13 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                         error={eligibleCountError}
                         pending={eligibleCountFetching || countBody !== debouncedCountBody}
                     />
-                    <ul className={clsx('fr-btns-group fr-btns-group--inline', classes['bar-buttons'])}>
-                        <li>
-                            <button type="button" className="fr-btn fr-btn--secondary" onClick={() => setStep(1)}>
-                                Retour
-                            </button>
-                        </li>
-                        <li>
-                            <button type="submit" className="fr-btn" disabled={generateMutation.isPending || noZone}>
-                                {generateMutation.isPending ? 'Calcul de la proposition…' : 'Générer la proposition'}
-                            </button>
-                        </li>
-                    </ul>
+                    <button
+                        type="submit"
+                        className={clsx('fr-btn', classes['bar-button'])}
+                        disabled={generateMutation.isPending || noZone}
+                    >
+                        {generateMutation.isPending ? 'Calcul de la proposition…' : 'Générer la proposition'}
+                    </button>
                 </div>
             </form>
         );
@@ -471,21 +476,6 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
 
     const renderStep = () => {
         if (step === 1) {
-            return (
-                <>
-                    <Prerequisites userGroupUuid={plan.userGroup.uuid} />
-                    <ul className="fr-btns-group fr-btns-group--inline-md">
-                        <li>
-                            <button type="button" className="fr-btn" disabled={noZone} onClick={() => setStep(2)}>
-                                Continuer
-                            </button>
-                        </li>
-                    </ul>
-                </>
-            );
-        }
-
-        if (step === 2) {
             return renderCriteriaStep();
         }
 
@@ -493,14 +483,14 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
             return (
                 <div className="fr-alert fr-alert--info fr-alert--sm">
                     <p>Aucune proposition en cours : générez-la depuis l’étape des critères.</p>
-                    <button type="button" className="fr-btn fr-btn--sm fr-mt-1w" onClick={() => setStep(2)}>
+                    <button type="button" className="fr-btn fr-btn--sm fr-mt-1w" onClick={() => setStep(1)}>
                         Définir les critères
                     </button>
                 </div>
             );
         }
 
-        if (step === 3) {
+        if (step === 2) {
             return (
                 <>
                     <Proposal controlPlanUuid={plan.uuid} wave={wave} canEdit={plan.canEdit} />
@@ -510,13 +500,13 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                                 type="button"
                                 className="fr-btn"
                                 disabled={!wave.proposal.proposedCount}
-                                onClick={() => setStep(4)}
+                                onClick={() => setStep(3)}
                             >
                                 Continuer vers la validation
                             </button>
                         </li>
                         <li>
-                            <button type="button" className="fr-btn fr-btn--secondary" onClick={() => setStep(2)}>
+                            <button type="button" className="fr-btn fr-btn--secondary" onClick={() => setStep(1)}>
                                 Modifier les critères
                             </button>
                         </li>
@@ -542,7 +532,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                 plan={plan}
                 wave={wave}
                 criteriaSummary={waveSummary}
-                onBack={() => setStep(3)}
+                onBack={() => setStep(2)}
                 onValidated={onValidated}
             />
         );
@@ -554,7 +544,10 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
                 <button
                     type="button"
                     className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-left-line fr-btn--icon-left"
-                    onClick={onClose}
+                    onClick={() => {
+                        trackControlPlanEvent('Retour au suivi', STEPS[step - 1].trackingName);
+                        onClose();
+                    }}
                 >
                     Retour au suivi du plan
                 </button>
@@ -562,8 +555,9 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
             <Stepper
                 steps={STEPS.map(({ title }) => title)}
                 currentStep={step}
-                titleAs="h3"
-                statePrefix={`Vague ${waveNumber}`}
+                titleAs="h2"
+                // the first wave is the plan itself: the word only helps once there are several
+                statePrefix={waveNumber > 1 ? `Vague ${waveNumber}` : undefined}
                 focusOnStepChange
                 focusOnMount={focusOnMount}
             />
@@ -581,7 +575,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false, onClo
             >
                 <p>
                     La proposition en cours est supprimée, aucun statut n’est modifié. Les parcelles que vous avez
-                    écartées restent écartées.
+                    écartées le restent.
                 </p>
             </ConfirmModal>
         </section>

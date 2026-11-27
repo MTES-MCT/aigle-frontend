@@ -19,14 +19,13 @@ import classes from './index.module.scss';
 const COLUMNS_COUNT = 6;
 
 const ORIGIN_LABELS: Record<OutOfPlanOrigin['type'], string> = {
-    PLAN: 'Plan en cours',
     CLOSED_PLAN: 'Plan clôturé',
     OTHER_GROUP_PLAN: 'Plan d’un autre groupe',
     NONE: 'Sans plan',
 };
 
 const renderOrigin = (origin: OutOfPlanOrigin) =>
-    origin.type === 'PLAN' || origin.type === 'CLOSED_PLAN' ? (
+    origin.type === 'CLOSED_PLAN' ? (
         <li key={origin.uuid}>
             <span className={classes['origin-name']}>{origin.name}</span>
             <span className={classes.secondary}>{ORIGIN_LABELS[origin.type]}</span>
@@ -57,10 +56,9 @@ const Component: React.FC<ComponentProps> = ({ controlPlanUuid }: ComponentProps
     return (
         <div className={classes.container}>
             <p className={classes.intro}>
-                Parcelles de votre territoire dont des objets sont «&nbsp;À&nbsp;contrôler&nbsp;» sans passer par ce
-                plan&nbsp;: par un autre plan de votre groupe, en cours ou clôturé, par le plan d’un autre groupe, ou
-                sans plan (depuis la carte, le suivi ou un import). La liste d’attente d’une proposition n’en fait pas
-                partie&nbsp;: ses parcelles reviennent à la vague suivante.
+                Parcelles de vos zones à enjeux dont des objets sont «&nbsp;À&nbsp;contrôler&nbsp;» hors de ce
+                plan&nbsp;: par un plan clôturé, par le plan d’un autre groupe, ou à la main depuis la carte, le suivi
+                ou un import.
             </p>
             {error ? (
                 <ErrorAlert

@@ -1,20 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 
 import { controlPlanEndpoints } from '@/api/endpoints';
-import { ControlPlan, ControlPlanGroup, ControlPlanValidationReport } from '@/models/control-plan';
+import { ControlPlan, ControlPlanValidationReport } from '@/models/control-plan';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
 import FollowUp from '@/routes/ControlPlan/FollowUp';
-import PlanFormModal from '@/routes/ControlPlan/PlanFormModal';
 import {
     formatCount,
-    formatPlanPeriod,
+    formatTimestampDay,
     invalidateControlPlanQueries,
     trackControlPlanError,
     trackControlPlanEvent,
 } from '@/routes/ControlPlan/utils';
 import WaveStepper from '@/routes/ControlPlan/WaveStepper';
 import api, { ApiError } from '@/utils/api';
-import { scrollBelowHeader } from '@/utils/html';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import classes from './index.module.scss';
 
@@ -22,31 +20,24 @@ type PlanAction = 'close' | 'delete';
 
 interface ComponentProps {
     plan: ControlPlan;
-    group: ControlPlanGroup;
+    // just created: its first step takes the focus
+    focusOnMount?: boolean;
 }
 
-const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) => {
+const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: ComponentProps) => {
     const queryClient = useQueryClient();
     // the stepper reopens on the draft left in progress
     const [waveOpened, setWaveOpened] = useState(() => !!plan.draftWave);
     const [validationReport, setValidationReport] = useState<ControlPlanValidationReport>();
-    const [editOpened, setEditOpened] = useState(false);
     const [pendingAction, setPendingAction] = useState<PlanAction>();
-    // the stepper opened from a button takes the focus; closing it gives it back to the plan's title
-    const [waveOpenedByUser, setWaveOpenedByUser] = useState(false);
-    const titleRef = useRef<HTMLHeadingElement>(null);
-    const [titleFocusRequest, setTitleFocusRequest] = useState(0);
-
-    useEffect(() => {
-        if (titleFocusRequest && titleRef.current) {
-            titleRef.current.focus({ preventScroll: true });
-            scrollBelowHeader(titleRef.current);
-        }
-    }, [titleFocusRequest]);
+    // the stepper opened from a button takes the focus; closing it gives it back to the follow-up
+    const [waveOpenedByUser, setWaveOpenedByUser] = useState(focusOnMount);
+    const [waveClosedByUser, setWaveClosedByUser] = useState(false);
 
     // nothing to follow before the first wave: the stepper is the plan
     const firstWave = plan.validatedWavesCount === 0;
     const stepperShown = plan.canEdit && !validationReport && (waveOpened || firstWave);
+    const planAction: PlanAction = firstWave ? 'delete' : 'close';
 
     const actionMutation = useMutation<unknown, ApiError, PlanAction>({
         mutationFn: (action) =>
@@ -60,7 +51,7 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
                 plan.counters.planned,
             );
             setPendingAction(undefined);
-            // a closed plan leaves the « Uniquement mon plan de contrôle » filter
+            // a closed plan leaves the « Mon plan de contrôle » filter
             invalidateControlPlanQueries(queryClient, { detections: action === 'close' });
         },
         onError: (error, action) =>
@@ -68,43 +59,20 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
     });
 
     return (
-        <section className={classes.container} aria-labelledby={`control-plan-${plan.uuid}`}>
-            <div className={classes.header}>
-                <div className={classes.heading}>
-                    <h2 id={`control-plan-${plan.uuid}`} ref={titleRef} tabIndex={-1} className={classes.title}>
-                        {plan.name}
-                    </h2>
-                    <p className={classes.period}>
-                        {formatPlanPeriod(plan)} · {group.name}
-                        {plan.isExpired ? (
-                            <span className="fr-badge fr-badge--sm fr-badge--warning fr-ml-1w">Période terminée</span>
-                        ) : null}
-                    </p>
-                </div>
+        <section className={classes.container} aria-label="Plan de contrôle en cours">
+            <div className={classes.meta}>
+                <p className={classes['meta-text']}>Plan créé le {formatTimestampDay(plan.createdAt)}</p>
                 {plan.canEdit ? (
-                    <ul className="fr-btns-group fr-btns-group--inline fr-btns-group--sm fr-btns-group--icon-left">
-                        <li>
-                            <button
-                                type="button"
-                                className="fr-btn fr-btn--tertiary fr-btn--icon-left fr-icon-edit-line"
-                                onClick={() => setEditOpened(true)}
-                            >
-                                Modifier
-                            </button>
-                        </li>
-                        <li>
-                            <button
-                                type="button"
-                                className="fr-btn fr-btn--tertiary fr-btn--icon-left fr-icon-close-circle-line"
-                                onClick={() => {
-                                    actionMutation.reset();
-                                    setPendingAction(firstWave ? 'delete' : 'close');
-                                }}
-                            >
-                                {firstWave ? 'Supprimer le plan' : 'Clôturer le plan'}
-                            </button>
-                        </li>
-                    </ul>
+                    <button
+                        type="button"
+                        className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-btn--icon-left fr-icon-close-circle-line"
+                        onClick={() => {
+                            actionMutation.reset();
+                            setPendingAction(planAction);
+                        }}
+                    >
+                        {firstWave ? 'Supprimer le plan' : 'Clôturer le plan'}
+                    </button>
                 ) : null}
             </div>
 
@@ -117,7 +85,7 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
                             ? undefined
                             : () => {
                                   setWaveOpened(false);
-                                  setTitleFocusRequest((request) => request + 1);
+                                  setWaveClosedByUser(true);
                               }
                     }
                     onValidated={(report) => {
@@ -128,23 +96,17 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
             ) : (
                 <FollowUp
                     plan={plan}
+                    focusOnMount={waveClosedByUser}
                     validationReport={validationReport}
                     onDismissValidationReport={() => setValidationReport(undefined)}
                     onOpenWave={() => {
                         setValidationReport(undefined);
                         setWaveOpenedByUser(true);
+                        setWaveClosedByUser(false);
                         setWaveOpened(true);
                     }}
                 />
             )}
-
-            <PlanFormModal
-                opened={editOpened}
-                plan={plan}
-                group={group}
-                onClose={() => setEditOpened(false)}
-                onSaved={() => setEditOpened(false)}
-            />
 
             <ConfirmModal
                 opened={!!pendingAction}
@@ -158,14 +120,15 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
             >
                 {pendingAction === 'delete' ? (
                     <p>
-                        Aucune parcelle n’a encore été validée dans ce plan : il est supprimé avec la proposition en
-                        cours, sans modifier aucun statut.
+                        Aucune parcelle n’a encore été validée : le plan est supprimé
+                        {plan.draftWave ? ' avec la proposition en cours' : ''}, sans modifier aucun statut.
                     </p>
                 ) : (
                     <>
                         <p>
-                            Le plan passe dans les plans clôturés et la proposition en cours est abandonnée. Ses
-                            parcelles redeviennent disponibles pour les autres plans du groupe.
+                            Le plan rejoint les plans clôturés
+                            {plan.draftWave ? ' et la proposition en cours est abandonnée' : ''}. Vous pourrez ensuite
+                            créer un nouveau plan.
                         </p>
                         {plan.counters.toControl ? (
                             <p>
@@ -174,7 +137,7 @@ const Component: React.FC<ComponentProps> = ({ plan, group }: ComponentProps) =>
                                 {plan.counters.toControl > 1
                                     ? 'elles gardent ce statut et apparaîtront'
                                     : 'elle garde ce statut et apparaîtra'}{' '}
-                                dans les «&nbsp;Autres parcelles à contrôler&nbsp;» des autres plans du groupe.
+                                dans les «&nbsp;Autres parcelles à contrôler&nbsp;» du prochain plan.
                             </p>
                         ) : null}
                     </>

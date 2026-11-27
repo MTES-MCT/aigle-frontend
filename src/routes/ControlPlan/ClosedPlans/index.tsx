@@ -3,7 +3,7 @@ import React from 'react';
 import Table from '@/components/dsfr/Table';
 import OptionalText from '@/components/ui/OptionalText';
 import { ControlPlan } from '@/models/control-plan';
-import { formatPlanPeriod, formatTimestampDay } from '@/routes/ControlPlan/utils';
+import { formatTimestampDay } from '@/routes/ControlPlan/utils';
 import { formatBigInt } from '@/utils/format';
 import classes from './index.module.scss';
 
@@ -21,10 +21,10 @@ const Component: React.FC<ComponentProps> = ({ plans }: ComponentProps) => (
             <thead>
                 <tr>
                     <th scope="col">Plan</th>
-                    <th scope="col">Période</th>
+                    <th scope="col">Créé le</th>
+                    <th scope="col">Clôturé le</th>
                     <th scope="col">Parcelles au plan</th>
                     <th scope="col">Contrôlées</th>
-                    <th scope="col">Clôturé le</th>
                 </tr>
             </thead>
             <tbody>
@@ -33,14 +33,12 @@ const Component: React.FC<ComponentProps> = ({ plans }: ComponentProps) => (
                         <td data-label="Plan" className={classes['cell-wide']}>
                             {plan.name}
                         </td>
-                        <td data-label="Période" className={classes['cell-wide']}>
-                            {formatPlanPeriod(plan)}
-                        </td>
-                        <td data-label="Parcelles au plan">{formatBigInt(plan.counters.planned)}</td>
-                        <td data-label="Contrôlées">{formatBigInt(plan.counters.controlled)}</td>
+                        <td data-label="Créé le">{formatTimestampDay(plan.createdAt)}</td>
                         <td data-label="Clôturé le">
                             <OptionalText text={plan.closedAt ? formatTimestampDay(plan.closedAt) : null} />
                         </td>
+                        <td data-label="Parcelles au plan">{formatBigInt(plan.counters.planned)}</td>
+                        <td data-label="Contrôlées">{formatBigInt(plan.counters.controlled)}</td>
                     </tr>
                 ))}
             </tbody>

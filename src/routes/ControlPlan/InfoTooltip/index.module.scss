@@ -1,0 +1,11 @@
+/* beside a checkbox label: on its first line, without the button's own height pushing the row */
+.button {
+    flex: 0 0 auto;
+
+    margin: -0.25rem 0;
+}
+
+/* a description keeps the line breaks it was written with */
+.content {
+    white-space: pre-line;
+}

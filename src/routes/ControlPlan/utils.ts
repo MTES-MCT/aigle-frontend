@@ -2,7 +2,6 @@ import { controlPlanEndpoints, controlPlanParcelEndpoints, detectionEndpoints, p
 import {
     ControlPlan,
     ControlPlanFollowUpStatus,
-    ControlPlanInput,
     ControlPlanParcel,
     ControlPlanRankingCriterion,
 } from '@/models/control-plan';
@@ -114,17 +113,6 @@ export const FOLLOW_UP_BADGE_CLASSES: Record<ControlPlanFollowUpStatus, string> 
     CONTROLLED: 'fr-badge--success',
     RELEASED: '',
 };
-
-export const getDefaultPlanInput = (): ControlPlanInput => {
-    const year = new Date().getFullYear();
-
-    return { name: `Plan de contrôle ${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` };
-};
-
-export const formatPlanPeriod = ({ startDate, endDate }: Pick<ControlPlan, 'startDate' | 'endDate'>) =>
-    endDate
-        ? `du ${formatDateOnly(startDate)} au ${formatDateOnly(endDate)}`
-        : `depuis le ${formatDateOnly(startDate)}, sans date de fin`;
 
 /** Where a plan stands, in a few words. */
 export const getPlanStatus = ({

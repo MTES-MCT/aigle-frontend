@@ -12,10 +12,13 @@
     gap: 2.5rem;
 }
 
+/* the group beside the title: the plan starts right under them */
 .header {
     display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
 
     h1 {
         margin: 0;
@@ -23,24 +26,6 @@
         font-size: 2rem;
         line-height: 2.5rem;
     }
-}
-
-.lead {
-    max-width: var(--control-plan-measure);
-    margin: 0;
-
-    font-size: 1.125rem;
-    line-height: 1.75rem;
-    text-wrap: pretty;
-}
-
-/* the group beside the title: the plans start right under them */
-.header-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.75rem 2rem;
 }
 
 .group-select {
@@ -56,26 +41,79 @@
     margin: 0;
 }
 
-.section {
+.measure {
+    max-width: var(--control-plan-measure);
+}
+
+/* the page before the plan: what it does in three steps, then the button that starts it */
+.intro {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 2rem;
 }
 
-.section-title {
-    margin: 0;
-
-    font-size: 1.75rem;
-    line-height: 2.25rem;
-}
-
-.steps {
+.lead {
     max-width: var(--control-plan-measure);
     margin: 0;
 
-    /* each step reads as one item, not as a wall of text */
-    > li + li {
-        margin-top: 0.5rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 2rem;
+    text-wrap: pretty;
+}
+
+.steps {
+    /* DSFR's own markers off: the discs below number the steps */
+    --ol-type: none;
+    --ol-start: 0;
+    --ol-content: none;
+
+    max-width: var(--control-plan-measure);
+    margin: 0;
+    padding: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+
+    list-style: none;
+    counter-reset: control-plan-step;
+
+    > li {
+        min-height: 2rem;
+        padding: 0.25rem 0 0 3rem;
+
+        position: relative;
+
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+        text-wrap: pretty;
+
+        counter-increment: control-plan-step;
+    }
+
+    /* the number in a disc, as the DSFR stepper marks its steps */
+    > li::before {
+        content: counter(control-plan-step);
+
+        width: 2rem;
+        height: 2rem;
+
+        position: absolute;
+        top: 0;
+        left: 0;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--text-inverted-blue-france);
+
+        background-color: var(--background-action-high-blue-france);
+        border-radius: 50%;
     }
 }
 

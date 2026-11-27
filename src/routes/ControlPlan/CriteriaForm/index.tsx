@@ -18,6 +18,7 @@ import {
     moveItem,
     toggleZoneGroup,
 } from '@/routes/ControlPlan/criteria';
+import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
 import SortableCheckboxRow from '@/routes/ControlPlan/SortableCheckboxRow';
 import {
@@ -139,6 +140,16 @@ const Component: React.FC<ComponentProps> = ({
             : types;
     }, [options]);
 
+    // what « Autres » stands for
+    const otherTypeNames = useMemo(
+        () =>
+            options.objectTypes
+                .filter(({ status }) => status === 'OTHER_CATEGORY')
+                .map(({ name }) => name)
+                .sort((a, b) => a.localeCompare(b, 'fr')),
+        [options],
+    );
+
     const toggle = <T,>(values: T[], value: T, checked: boolean): T[] =>
         checked ? [...values, value] : values.filter((item) => item !== value);
 
@@ -193,9 +204,9 @@ const Component: React.FC<ComponentProps> = ({
     return (
         <div className={classes.container}>
             <section className={classes.section} aria-labelledby={`${id}-where`}>
-                <h4 id={`${id}-where`} className={classes.title}>
+                <h3 id={`${id}-where`} className={classes.title}>
                     Où chercher
-                </h4>
+                </h3>
                 {options.singleCommune ? (
                     <div>
                         <p className={classes.legend}>Périmètre</p>
@@ -233,25 +244,36 @@ const Component: React.FC<ComponentProps> = ({
                 >
                     <legend className={classes.legend}>Zones à enjeux</legend>
                     <p id={`${id}-zones-hint`} className={classes.hint}>
-                        Seuls les objets situés dans les zones cochées sont retenus, même ceux dessinés par un agent.
+                        Seuls les objets situés dans les zones cochées sont retenus.
                     </p>
                     {state.zoneGroups.length ? (
                         <div className={classes.options}>
                             {state.zoneGroups.map((group) => (
-                                <Checkbox
-                                    key={group.key}
-                                    className={classes.checkbox}
-                                    label={
-                                        <span className={classes['zone-label']}>
-                                            {group.name}
-                                            <ZoneSwatch color={group.color} />
-                                        </span>
-                                    }
-                                    checked={group.selected}
-                                    onChange={(selected) =>
-                                        update({ zoneGroups: toggleZoneGroup(state.zoneGroups, group.key, selected) })
-                                    }
-                                />
+                                <div key={group.key} className={classes['option-row']}>
+                                    <Checkbox
+                                        className={classes.checkbox}
+                                        label={
+                                            <span className={classes['zone-label']}>
+                                                {group.name}
+                                                <ZoneSwatch color={group.color} />
+                                            </span>
+                                        }
+                                        checked={group.selected}
+                                        onChange={(selected) =>
+                                            update({
+                                                zoneGroups: toggleZoneGroup(state.zoneGroups, group.key, selected),
+                                            })
+                                        }
+                                    />
+                                    {group.description ? (
+                                        <InfoTooltip
+                                            label={`Définition : ${group.name}`}
+                                            trackingName="Description de zone à enjeux"
+                                        >
+                                            {group.description}
+                                        </InfoTooltip>
+                                    ) : null}
+                                </div>
                             ))}
                         </div>
                     ) : (
@@ -262,9 +284,9 @@ const Component: React.FC<ComponentProps> = ({
             </section>
 
             <section className={classes.section} aria-labelledby={`${id}-objects`}>
-                <h4 id={`${id}-objects`} className={classes.title}>
+                <h3 id={`${id}-objects`} className={classes.title}>
                     Quels objets
-                </h4>
+                </h3>
                 <fieldset
                     className={classes.fieldset}
                     aria-describedby={errors.objectTypesUuids ? `${id}-objectTypesUuids-error` : undefined}
@@ -286,20 +308,29 @@ const Component: React.FC<ComponentProps> = ({
                     </button>
                     <div className={classes.options}>
                         {objectTypesToDisplay.map(({ uuid, name, color }) => (
-                            <Checkbox
-                                key={uuid}
-                                className={classes.checkbox}
-                                label={
-                                    <span className={classes['type-label']}>
-                                        {name}
-                                        <ObjectTypeSquare color={color} />
-                                    </span>
-                                }
-                                checked={state.objectTypesUuids.includes(uuid)}
-                                onChange={(checked) =>
-                                    update({ objectTypesUuids: toggle(state.objectTypesUuids, uuid, checked) })
-                                }
-                            />
+                            <div key={uuid} className={classes['option-row']}>
+                                <Checkbox
+                                    className={classes.checkbox}
+                                    label={
+                                        <span className={classes['type-label']}>
+                                            {name}
+                                            <ObjectTypeSquare color={color} />
+                                        </span>
+                                    }
+                                    checked={state.objectTypesUuids.includes(uuid)}
+                                    onChange={(checked) =>
+                                        update({ objectTypesUuids: toggle(state.objectTypesUuids, uuid, checked) })
+                                    }
+                                />
+                                {uuid === OTHER_OBJECT_TYPE.uuid && otherTypeNames.length ? (
+                                    <InfoTooltip
+                                        label={`Types regroupés sous « ${OTHER_OBJECT_TYPE.name} »`}
+                                        trackingName="Autres types d’objets"
+                                    >
+                                        {`${OTHER_OBJECT_TYPE.name} regroupe : ${otherTypeNames.join(', ')}.`}
+                                    </InfoTooltip>
+                                ) : null}
+                            </div>
                         ))}
                     </div>
                     {renderError('objectTypesUuids')}
@@ -307,9 +338,9 @@ const Component: React.FC<ComponentProps> = ({
             </section>
 
             <section className={classes.section} aria-labelledby={`${id}-ranking`} {...fieldProps('rankingCriteria')}>
-                <h4 id={`${id}-ranking`} className={classes.title}>
+                <h3 id={`${id}-ranking`} className={classes.title}>
                     Dans quel ordre
-                </h4>
+                </h3>
                 <p className={classes.hint}>
                     Aigle classe les parcelles par le premier critère coché, puis départage les égalités avec le
                     suivant. Sans critère, elles sont classées par commune puis par parcelle.
@@ -357,9 +388,9 @@ const Component: React.FC<ComponentProps> = ({
             </section>
 
             <section className={classes.section} aria-labelledby={`${id}-count`}>
-                <h4 id={`${id}-count`} className={classes.title}>
+                <h3 id={`${id}-count`} className={classes.title}>
                     Combien de parcelles
-                </h4>
+                </h3>
                 <div
                     className={clsx(
                         'fr-input-group',
@@ -371,7 +402,7 @@ const Component: React.FC<ComponentProps> = ({
                     <label className="fr-label" htmlFor={`${id}-parcels-count`}>
                         Nombre de parcelles à proposer
                         <span className="fr-hint-text">
-                            Choisissez-le selon vos capacités de contrôle sur la période.
+                            Selon vos capacités de contrôle. Vous pourrez en ajouter plus tard.
                         </span>
                     </label>
                     <input
@@ -392,7 +423,7 @@ const Component: React.FC<ComponentProps> = ({
             <div className={classes.advanced}>
                 <Accordion
                     flush
-                    titleAs="h4"
+                    titleAs="h3"
                     expanded={advancedExpanded}
                     onToggle={onAdvancedExpandedChange}
                     title={
@@ -464,16 +495,20 @@ const Component: React.FC<ComponentProps> = ({
                         </div>
 
                         <fieldset className={classes.fieldset}>
-                            <legend className={classes.legend}>Objets et parcelles à écarter</legend>
+                            <legend className={classes.legend}>
+                                Objets et parcelles à écarter
+                                <span className="fr-hint-text">Décochez une case pour les inclure dans le plan.</span>
+                            </legend>
+                            {/* every box reads as an exclusion: the prescribed objects are stored the other way */}
                             <Checkbox
                                 className={classes.checkbox}
-                                label="Inclure les objets prescrits"
-                                checked={state.includePrescribed}
-                                onChange={(includePrescribed) => update({ includePrescribed })}
+                                label="Objets prescrits"
+                                checked={!state.includePrescribed}
+                                onChange={(excluded) => update({ includePrescribed: !excluded })}
                             />
                             <Checkbox
                                 className={classes.checkbox}
-                                label="Exclure les parcelles ayant une autorisation d’urbanisme"
+                                label="Parcelles ayant une autorisation d’urbanisme"
                                 checked={state.excludeAuthorizedParcels}
                                 onChange={(excludeAuthorizedParcels) => update({ excludeAuthorizedParcels })}
                             />
@@ -481,7 +516,7 @@ const Component: React.FC<ComponentProps> = ({
                                 className={classes.checkbox}
                                 label={
                                     <>
-                                        Exclure les parcelles ayant déjà un PV
+                                        Parcelles ayant déjà un PV
                                         <span className="fr-hint-text">
                                             Un objet de la parcelle est ou a été «&nbsp;PV dressé&nbsp;»,
                                             «&nbsp;Astreinte administrative&nbsp;» ou «&nbsp;En jugement&nbsp;».

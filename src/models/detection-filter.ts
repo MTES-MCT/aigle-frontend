@@ -10,7 +10,7 @@ export interface ObjectsFilter {
     prescripted: boolean | null;
     interfaceDrawn: InterfaceDrawnFilter;
     customZonesUuids: string[];
-    // « Uniquement mes plans de contrôle »: the parcels of the active plans of the user's groups and the
+    // « Mon plan de contrôle »: the parcels of the active plans of the user's groups (one per group) and the
     // objects « À contrôler »
     controlPlan?: boolean;
     // with `controlPlan`, only the parcels of this active plan

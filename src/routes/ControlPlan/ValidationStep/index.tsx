@@ -44,9 +44,7 @@ const Component: React.FC<ComponentProps> = ({ plan, wave, criteriaSummary, onBa
     return (
         <div className={classes.container}>
             <p className={classes.lead}>
-                {wave.number > 1
-                    ? `Cette vague ajoutera au plan «\u00a0${plan.name}\u00a0» `
-                    : `Le plan «\u00a0${plan.name}\u00a0» comptera `}
+                {wave.number > 1 ? 'Cette vague ajoutera à votre plan ' : 'Votre plan comptera '}
                 <b>{formatCount(proposal.proposedCount, 'parcelle')}</b> : leurs{' '}
                 <b>{formatCount(proposal.objectsCount, 'objet')}</b> passeront «&nbsp;À&nbsp;contrôler&nbsp;».
             </p>
@@ -62,7 +60,9 @@ const Component: React.FC<ComponentProps> = ({ plan, wave, criteriaSummary, onBa
                     </li>
                 ) : null}
                 <li>Les objets déjà en cours de contrôle ou de procédure gardent leur statut.</li>
-                <li>Le plan est partagé avec tous les membres du groupe {plan.userGroup.name}.</li>
+                {wave.number > 1 ? null : (
+                    <li>Le plan est partagé avec tous les membres du groupe {plan.userGroup.name}.</li>
+                )}
                 {proposal.excludedCount ? (
                     <li>
                         Les parcelles écartées ({formatBigInt(proposal.excludedCount)}) ne seront plus proposées dans ce
@@ -77,9 +77,9 @@ const Component: React.FC<ComponentProps> = ({ plan, wave, criteriaSummary, onBa
 
             {criteriaSummary ? (
                 <section className={classes.recap} aria-labelledby={`validation-recap-${wave.uuid}`}>
-                    <h4 id={`validation-recap-${wave.uuid}`} className={classes['recap-title']}>
+                    <h3 id={`validation-recap-${wave.uuid}`} className={classes['recap-title']}>
                         Critères de la proposition
-                    </h4>
+                    </h3>
                     <CriteriaSummary summary={criteriaSummary} />
                 </section>
             ) : null}

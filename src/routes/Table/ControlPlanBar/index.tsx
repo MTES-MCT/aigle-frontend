@@ -19,8 +19,9 @@ interface ComponentProps {
 }
 
 /**
- * The Suivi page follows the control plans first: it opens on them while one is running (unless the agent
- * picked « Toutes les parcelles »), one of them can be picked, and the plan page is one link away.
+ * The Suivi page follows the control plan first: it opens on it while one is running (unless the agent picked
+ * « Toutes les parcelles »), and the plan page is one link away. An agent of several groups follows one plan per
+ * group, and can pick one.
  */
 const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilter }: ComponentProps) => {
     const id = useId();
@@ -119,8 +120,9 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
                     className={classes.select}
                     value={selectedPlan?.uuid ?? ALL_PLANS}
                     options={[
-                        { value: ALL_PLANS, label: 'Tous les plans en cours' },
-                        ...plans.map(({ uuid, name }) => ({ value: uuid, label: name })),
+                        { value: ALL_PLANS, label: 'Tous mes plans' },
+                        // the plans are named after their year: the group tells them apart
+                        ...plans.map(({ uuid, userGroup }) => ({ value: uuid, label: userGroup.name })),
                     ]}
                     onChange={(planUuid) => {
                         trackControlPlanEvent('Plan suivi choisi', undefined, plans.length);
@@ -131,7 +133,6 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
 
             {planView && plans.length ? (
                 <p className={classes.summary}>
-                    {linkedPlan && !selectedPlan ? <b>{linkedPlan.name}&nbsp;: </b> : null}
                     {progress}
                     {selectedPlan ? null : '. La liste compte aussi les autres objets « À contrôler » du territoire.'}
                     <a

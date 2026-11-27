@@ -42,6 +42,12 @@
     padding: 0;
 
     font-weight: 700;
+
+    [class~='fr-hint-text'] {
+        margin-top: 0.25rem;
+
+        font-weight: 400;
+    }
 }
 
 .select-all {
@@ -61,6 +67,13 @@
 
 .checkbox {
     margin: 0;
+}
+
+/* a checkbox and its « ? »: the button stays on the label's first line */
+.option-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
 }
 
 /* the swatch follows the name: on its left it read as a second checkbox */

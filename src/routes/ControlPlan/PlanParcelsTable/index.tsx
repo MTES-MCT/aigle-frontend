@@ -295,7 +295,10 @@ const Component: React.FC<ComponentProps> = ({
                             label: FOLLOW_UP_LABELS[status],
                         })),
                     ]}
-                    onChange={(value) => setFollowUpStatus(value as ControlPlanFollowUpStatus | '')}
+                    onChange={(value) => {
+                        trackControlPlanEvent('Filtre de suivi modifié', value || 'ALL');
+                        setFollowUpStatus(value as ControlPlanFollowUpStatus | '');
+                    }}
                 />
             ) : null}
 
@@ -354,6 +357,7 @@ const Component: React.FC<ComponentProps> = ({
                                 page={paginationPage.currentPage}
                                 totalPages={paginationPage.totalPages}
                                 onChange={(page) => {
+                                    trackControlPlanEvent('Page changée', section, page);
                                     setPagination((previous) => ({ ...previous, offset: (page - 1) * previous.limit }));
                                     scrollBelowHeader(tableRef.current);
                                 }}

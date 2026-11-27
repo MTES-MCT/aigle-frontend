@@ -42,7 +42,8 @@ export interface ControlPlanGroup {
     name: string;
     userGroupType: UserGroupType;
     canEdit: boolean;
-    activeControlPlansCount: number;
+    // a group runs one plan at a time
+    activeControlPlanUuid: string | null;
 }
 
 export interface ControlPlanPrerequisites {
@@ -108,26 +109,17 @@ export interface ControlPlanCounters {
 }
 
 export interface ControlPlan extends Uuided, Timestamped {
+    // « Plan de contrôle <year> » unless named otherwise: tells the closed plans apart
     name: string;
-    startDate: string;
-    // null: a follow-up with no end
-    endDate: string | null;
     controlPlanStatus: ControlPlanStatus;
     userGroup: { uuid: string; name: string };
     closedAt: string | null;
-    isExpired: boolean;
     canEdit: boolean;
     validatedWavesCount: number;
     draftWave: ControlPlanWave | null;
     // its criteria prefill the next wave
     lastValidatedWave: ControlPlanWave | null;
     counters: ControlPlanCounters;
-}
-
-export interface ControlPlanInput {
-    name: string;
-    startDate: string;
-    endDate: string | null;
 }
 
 export interface ControlPlanCriteriaOptionObjectType {
@@ -141,6 +133,8 @@ export interface ControlPlanCriteriaOptionZoneGroup {
     key: string;
     name: string;
     color: string | null;
+    // the category's, or the zone's when alone
+    description: string | null;
     customZoneUuids: string[];
 }
 
@@ -201,7 +195,7 @@ export interface ControlPlanParcel extends Uuided {
 
 // Where the objects « À contrôler » of a parcel outside the plan come from.
 export type OutOfPlanOrigin =
-    | { type: 'PLAN' | 'CLOSED_PLAN'; uuid: string; name: string }
+    | { type: 'CLOSED_PLAN'; uuid: string; name: string }
     | { type: 'OTHER_GROUP_PLAN' }
     | { type: 'NONE' };
 
