@@ -41,3 +41,22 @@ export interface CommuneTypeChangeRates {
     maxCommunes: number;
     communes: CommuneTypeChange[] | null;
 }
+
+// An EPCI or a department: the counts stored for its communes by the « Superpositions » report, added up.
+export interface CollectivityTypeChange {
+    uuid: string;
+    communesCount: number;
+    // its communes the report ran on: the others count for nothing
+    computedCommunesCount: number;
+    // the latest years of its communes
+    firstYear: number | null;
+    lastYear: number | null;
+    detectionsCount: number;
+    typeChangingCount: number;
+    // the most recent computation of its communes
+    computedAt: string | null;
+}
+
+export interface CollectivityTypeChangeRates {
+    collectivities: CollectivityTypeChange[];
+}

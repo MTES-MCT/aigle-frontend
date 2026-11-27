@@ -18,11 +18,13 @@ export const geoEndpoints = {
         list: BASE_GEO_DEPARTMENT,
         create: BASE_GEO_DEPARTMENT,
         detail: (uuid: string) => `${BASE_GEO_DEPARTMENT}${uuid}/`,
+        typeChangeRates: `${BASE_GEO_DEPARTMENT}type-change-rates/`,
     },
     epci: {
         list: BASE_GEO_EPCI,
         create: BASE_GEO_EPCI,
         detail: (uuid: string) => `${BASE_GEO_EPCI}${uuid}/`,
+        typeChangeRates: `${BASE_GEO_EPCI}type-change-rates/`,
     },
     commune: {
         list: BASE_GEO_COMMUNE,

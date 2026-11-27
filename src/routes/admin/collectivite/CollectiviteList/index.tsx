@@ -13,7 +13,11 @@ import {
     TypeChangeRateFooter,
     TypeChangeRateHeader,
 } from '@/routes/admin/collectivite/CollectiviteList/TypeChangeRate';
-import { useTypeChangeRates } from '@/routes/admin/collectivite/CollectiviteList/useTypeChangeRates';
+import {
+    TYPE_CHANGE_COLLECTIVITY_TYPES,
+    TypeChangeCollectivityType,
+    useTypeChangeRates,
+} from '@/routes/admin/collectivite/CollectiviteList/useTypeChangeRates';
 import { COLLECTIVITY_TYPES_ENDPOINTS_MAP, COLLECTIVITY_TYPES_NAMES_MAP } from '@/utils/constants';
 import { ActionIcon, Group, Input, Table, Tooltip } from '@mantine/core';
 import { IconBuildingCommunity, IconBuildingEstate, IconMap2, IconSearch } from '@tabler/icons-react';
@@ -111,8 +115,9 @@ const Component: React.FC = () => {
         return params;
     }, [filter, parentTypes]);
 
-    // the communes tab only: the API computes it for a short list of communes
-    const typeChangeRates = useTypeChangeRates(apiFilter, collectivityTypeSelected === 'commune');
+    // communes computed on request (a short list), EPCIs and departments stored by the « Superpositions » report
+    const typeChangeType = TYPE_CHANGE_COLLECTIVITY_TYPES.find((type) => type === collectivityTypeSelected);
+    const typeChangeRates = useTypeChangeRates(typeChangeType ?? 'commune', apiFilter, !!typeChangeType);
 
     const filterActive =
         filter.q !== '' || parentTypes.some((parent) => filter[PARENT_FILTER_CONFIG[parent].key].length);
@@ -127,7 +132,7 @@ const Component: React.FC = () => {
     // one tab per collectivity type: the same table on another endpoint
     const tabs: AdminTab[] = collectivityTypes.map((type) => {
         const drillDowns = DRILL_DOWNS[type];
-        const typeChangeShown = type === 'commune';
+        const typeChangeShown = TYPE_CHANGE_COLLECTIVITY_TYPES.includes(type as TypeChangeCollectivityType);
 
         return {
             value: type,
@@ -181,7 +186,7 @@ const Component: React.FC = () => {
                         ...(typeChangeShown
                             ? [
                                   <Table.Th key="type-change" w={260}>
-                                      <TypeChangeRateHeader />
+                                      <TypeChangeRateHeader collectivityType={type as TypeChangeCollectivityType} />
                                   </Table.Th>,
                               ]
                             : []),
@@ -222,7 +227,12 @@ const Component: React.FC = () => {
                             : []),
                     ]}
                     tableFooter={
-                        typeChangeShown ? <TypeChangeRateFooter typeChangeRates={typeChangeRates} /> : undefined
+                        typeChangeShown ? (
+                            <TypeChangeRateFooter
+                                typeChangeRates={typeChangeRates}
+                                labelColSpan={drillDowns.length ? 3 : 2}
+                            />
+                        ) : undefined
                     }
                     onItemClick={({ uuid }) => navigate(`/admin/collectivites/${type}/form/${uuid}`)}
                 />
