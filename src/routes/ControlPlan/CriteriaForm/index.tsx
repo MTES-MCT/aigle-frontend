@@ -4,7 +4,6 @@ import Accordion from '@/components/dsfr/Accordion';
 import Checkbox from '@/components/dsfr/Checkbox';
 import Range from '@/components/dsfr/Range';
 import GeoCollectivitiesMultiSelects from '@/components/FormFields/GeoCollectivitiesMultiSelects';
-import SortableRows from '@/components/SortableRows';
 import { ControlPlanCriteriaOptions, ControlPlanValidationStatus } from '@/models/control-plan';
 import { ObjectTypeMinimal } from '@/models/object-type';
 import {
@@ -12,20 +11,12 @@ import {
     CriteriaFormErrors,
     CriteriaFormState,
     describeAdvancedCriteria,
-    getPrioritizedObjectTypes,
     isAdvancedDefault,
     MAX_PARCELS_COUNT,
-    moveItem,
     toggleZoneGroup,
 } from '@/routes/ControlPlan/criteria';
 import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
-import SortableCheckboxRow from '@/routes/ControlPlan/SortableCheckboxRow';
-import {
-    PRESCRIPTION_ESTIMATE_TEXT,
-    PRESCRIPTION_ESTIMATE_TITLE,
-    RANKING_CRITERIA_LABELS,
-} from '@/routes/ControlPlan/utils';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
 import { getCustomZoneOpacities, withAlpha } from '@/utils/colors';
 import {
@@ -44,7 +35,7 @@ const ZONE_SWATCH_OPACITIES = getCustomZoneOpacities(DEFAULT_CUSTOM_ZONE_LAYER_O
 
 const VALIDATION_STATUSES: { status: ControlPlanValidationStatus; hint?: string }[] = [
     { status: 'SUSPECT' },
-    { status: 'DETECTED_NOT_VERIFIED', hint: 'ils passeront «\u00a0Suspect\u00a0» à la validation du plan' },
+    { status: 'DETECTED_NOT_VERIFIED', hint: 'Ils passeront «\u00a0Suspect\u00a0» à la validation.' },
 ];
 
 type PerimeterLabels = Record<string, string>;
@@ -153,38 +144,6 @@ const Component: React.FC<ComponentProps> = ({
     const toggle = <T,>(values: T[], value: T, checked: boolean): T[] =>
         checked ? [...values, value] : values.filter((item) => item !== value);
 
-    const renderObjectTypeOrder = () => (
-        <div className={classes.nested} role="group" aria-labelledby={`${id}-object-type-order`}>
-            <p id={`${id}-object-type-order`} className={classes['nested-title']}>
-                Ordre des types d’objets
-            </p>
-            <div className={classes.list}>
-                <SortableRows
-                    items={prioritizedTypes}
-                    hint="Flèches haut et bas pour changer la priorité du type d’objet"
-                    getKey={({ uuid }) => uuid}
-                    getName={({ name }) => name}
-                    onMove={(type, target) =>
-                        update({ objectTypesUuids: moveItem(state.objectTypesUuids, type.uuid, target.uuid) })
-                    }
-                    renderRow={(type, sortable) => (
-                        <SortableCheckboxRow
-                            name={type.name}
-                            label={
-                                <span className={classes['type-label']}>
-                                    {type.name}
-                                    <ObjectTypeSquare color={type.color} />
-                                </span>
-                            }
-                            position={prioritizedTypes.indexOf(type) + 1}
-                            sortable={sortable}
-                        />
-                    )}
-                />
-            </div>
-        </div>
-    );
-
     const renderError = (field: keyof CriteriaFormState) =>
         errors[field] ? (
             <p className={clsx('fr-message fr-message--error', classes.error)} id={`${id}-${field}-error`}>
@@ -197,8 +156,6 @@ const Component: React.FC<ComponentProps> = ({
         [CRITERIA_FIELD_ATTRIBUTE]: field,
     });
 
-    const activeRankingCriteria = state.rankingCriteria.filter(({ active }) => active);
-    const prioritizedTypes = getPrioritizedObjectTypes(state, objectTypesToDisplay);
     const advancedDefault = isAdvancedDefault(state);
 
     return (
@@ -217,10 +174,12 @@ const Component: React.FC<ComponentProps> = ({
                     </div>
                 ) : (
                     <fieldset className={classes.fieldset}>
-                        <legend className={classes.legend}>Périmètre</legend>
-                        <p className={classes.hint}>
-                            Sans commune ni EPCI, le plan couvre tout le territoire du groupe.
-                        </p>
+                        <legend className={classes.legend}>
+                            Périmètre
+                            <span className="fr-hint-text">
+                                Sans commune ni EPCI, la recherche couvre tout le territoire du groupe.
+                            </span>
+                        </legend>
                         {perimeterLabelsLoading ? (
                             <p className={classes.hint}>Chargement du périmètre…</p>
                         ) : (
@@ -239,13 +198,15 @@ const Component: React.FC<ComponentProps> = ({
 
                 <fieldset
                     className={classes.fieldset}
-                    aria-describedby={`${id}-zones-hint${errors.zoneGroups ? ` ${id}-zoneGroups-error` : ''}`}
+                    aria-describedby={errors.zoneGroups ? `${id}-zoneGroups-error` : undefined}
                     {...fieldProps('zoneGroups')}
                 >
-                    <legend className={classes.legend}>Zones à enjeux</legend>
-                    <p id={`${id}-zones-hint`} className={classes.hint}>
-                        Seuls les objets situés dans les zones cochées sont retenus.
-                    </p>
+                    <legend className={classes.legend}>
+                        Zones à enjeux
+                        <span className="fr-hint-text">
+                            Seuls les objets situés dans les zones cochées sont retenus.
+                        </span>
+                    </legend>
                     {state.zoneGroups.length ? (
                         <div className={classes.options}>
                             {state.zoneGroups.map((group) => (
@@ -337,56 +298,6 @@ const Component: React.FC<ComponentProps> = ({
                 </fieldset>
             </section>
 
-            <section className={classes.section} aria-labelledby={`${id}-ranking`} {...fieldProps('rankingCriteria')}>
-                <h3 id={`${id}-ranking`} className={classes.title}>
-                    Dans quel ordre
-                </h3>
-                <p className={classes.hint}>
-                    Aigle classe les parcelles par le premier critère coché, puis départage les égalités avec le
-                    suivant. Sans critère, elles sont classées par commune puis par parcelle.
-                </p>
-                <div className={classes.list}>
-                    <SortableRows
-                        items={state.rankingCriteria}
-                        hint="Flèches haut et bas pour changer l’ordre du critère"
-                        getKey={({ criterion }) => criterion}
-                        getName={({ criterion }) => RANKING_CRITERIA_LABELS[criterion].label}
-                        onMove={(row, target) =>
-                            update({ rankingCriteria: moveItem(state.rankingCriteria, row, target) })
-                        }
-                        renderRow={(row, sortable) => (
-                            <>
-                                <SortableCheckboxRow
-                                    name={RANKING_CRITERIA_LABELS[row.criterion].label}
-                                    label={RANKING_CRITERIA_LABELS[row.criterion].label}
-                                    hint={RANKING_CRITERIA_LABELS[row.criterion].hint}
-                                    position={activeRankingCriteria.indexOf(row) + 1}
-                                    checked={row.active}
-                                    onCheckedChange={(active) =>
-                                        update({
-                                            rankingCriteria: state.rankingCriteria.map((item) =>
-                                                item.criterion === row.criterion ? { ...item, active } : item,
-                                            ),
-                                        })
-                                    }
-                                    sortable={sortable}
-                                />
-                                {/* a sibling of the row, not a child: its own drags never reach the outer list */}
-                                {row.criterion === 'OBJECT_TYPE_PRIORITY' && row.active && prioritizedTypes.length > 1
-                                    ? renderObjectTypeOrder()
-                                    : null}
-                                {row.criterion === 'PRESCRIPTION_SOON' && row.active ? (
-                                    <div className={classes.nested}>
-                                        <p className={classes['nested-title']}>{PRESCRIPTION_ESTIMATE_TITLE}</p>
-                                        <p className={classes['nested-text']}>{PRESCRIPTION_ESTIMATE_TEXT}</p>
-                                    </div>
-                                ) : null}
-                            </>
-                        )}
-                    />
-                </div>
-            </section>
-
             <section className={classes.section} aria-labelledby={`${id}-count`}>
                 <h3 id={`${id}-count`} className={classes.title}>
                     Combien de parcelles
@@ -400,7 +311,7 @@ const Component: React.FC<ComponentProps> = ({
                     {...fieldProps('parcelsCount')}
                 >
                     <label className="fr-label" htmlFor={`${id}-parcels-count`}>
-                        Nombre de parcelles à proposer
+                        Nombre maximum de parcelles
                         <span className="fr-hint-text">
                             Selon vos capacités de contrôle. Vous pourrez en ajouter plus tard.
                         </span>
@@ -446,7 +357,12 @@ const Component: React.FC<ComponentProps> = ({
                             aria-describedby={errors.validationStatuses ? `${id}-validationStatuses-error` : undefined}
                             {...fieldProps('validationStatuses')}
                         >
-                            <legend className={classes.legend}>États de conformité</legend>
+                            <legend className={classes.legend}>
+                                États de conformité
+                                <span className="fr-hint-text">
+                                    Seuls les objets «&nbsp;Non contrôlé&nbsp;» peuvent entrer dans le plan.
+                                </span>
+                            </legend>
                             {VALIDATION_STATUSES.map(({ status, hint }) => (
                                 <Checkbox
                                     key={status}
@@ -466,9 +382,6 @@ const Component: React.FC<ComponentProps> = ({
                                 />
                             ))}
                             {renderError('validationStatuses')}
-                            <p className={classes.hint}>
-                                Seuls les objets «&nbsp;Non contrôlé&nbsp;» peuvent entrer dans le plan.
-                            </p>
                         </fieldset>
 
                         <div className={classes.fieldset} {...fieldProps('scoreMin')}>

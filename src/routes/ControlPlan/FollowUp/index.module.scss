@@ -51,63 +51,10 @@
 }
 
 .progress {
-    width: 100%;
-    max-width: 40rem;
-    height: 0.75rem;
-
-    overflow: hidden;
-
-    border-radius: 0.375rem;
-
-    background-color: var(--background-contrast-grey);
-}
-
-.progress-bar {
-    height: 100%;
-
-    background-color: var(--background-action-high-blue-france);
-}
-
-.counters {
-    --ul-type: none;
-
     margin: 0;
-    padding: 0;
 
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 2rem;
-
-    list-style: none;
-
-    > li {
-        padding: 0;
-
-        display: flex;
-        align-items: baseline;
-        gap: 0.5rem;
-    }
-}
-
-@media (max-width: 35.99em) {
-    .counters {
-        width: 100%;
-
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.75rem 1rem;
-
-        > li {
-            flex-direction: column;
-            gap: 0;
-        }
-    }
-}
-
-.counter-value {
-    font-size: 1.5rem;
-    line-height: 2rem;
-    font-weight: 700;
+    font-size: 1.125rem;
+    line-height: 1.75rem;
 }
 
 .sections {

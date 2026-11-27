@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 
 import { controlPlanEndpoints } from '@/api/endpoints';
-import { ControlPlan, ControlPlanValidationReport } from '@/models/control-plan';
+import { ControlPlan, ControlPlanValidationReport, ControlPlanWave } from '@/models/control-plan';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
 import FollowUp from '@/routes/ControlPlan/FollowUp';
+import { useControlPlanLayout } from '@/routes/ControlPlan/layout-context';
 import {
     formatCount,
     formatTimestampDay,
@@ -18,17 +19,36 @@ import classes from './index.module.scss';
 
 type PlanAction = 'close' | 'delete';
 
-interface ComponentProps {
-    plan: ControlPlan;
-    // just created: its first step takes the focus
-    focusOnMount?: boolean;
+// What the page says once the plan is gone.
+export interface EndedPlan {
+    action: PlanAction;
+    name: string;
+    toControl: number;
 }
 
-const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: ComponentProps) => {
+interface ComponentProps {
+    plan: ControlPlan;
+    // the last wave of the group's previous plan: its criteria prefill this plan's first wave
+    previousPlanWave?: ControlPlanWave | null;
+    // just created: its first step takes the focus
+    focusOnMount?: boolean;
+    onEnded: (endedPlan: EndedPlan) => void;
+}
+
+const Component: React.FC<ComponentProps> = ({
+    plan,
+    previousPlanWave = null,
+    focusOnMount = false,
+    onEnded,
+}: ComponentProps) => {
     const queryClient = useQueryClient();
+    const { workspace } = useControlPlanLayout();
     // the stepper reopens on the draft left in progress
     const [waveOpened, setWaveOpened] = useState(() => !!plan.draftWave);
-    const [validationReport, setValidationReport] = useState<ControlPlanValidationReport>();
+    const [validationReport, setValidationReport] = useState<{
+        report: ControlPlanValidationReport;
+        waveNumber: number;
+    }>();
     const [pendingAction, setPendingAction] = useState<PlanAction>();
     // the stepper opened from a button takes the focus; closing it gives it back to the follow-up
     const [waveOpenedByUser, setWaveOpenedByUser] = useState(focusOnMount);
@@ -51,6 +71,7 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
                 plan.counters.planned,
             );
             setPendingAction(undefined);
+            onEnded({ action, name: plan.name, toControl: plan.counters.toControl });
             // a closed plan leaves the « Mon plan de contrôle » filter
             invalidateControlPlanQueries(queryClient, { detections: action === 'close' });
         },
@@ -58,18 +79,22 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
             trackControlPlanError(action === 'close' ? 'Clôture du plan' : 'Suppression du plan', error),
     });
 
+    const openPlanAction = () => {
+        actionMutation.reset();
+        setPendingAction(planAction);
+    };
+
     return (
         <section className={classes.container} aria-label="Plan de contrôle en cours">
-            <div className={classes.meta}>
-                <p className={classes['meta-text']}>Plan créé le {formatTimestampDay(plan.createdAt)}</p>
+            <div className={workspace ? 'fr-hidden' : classes.meta}>
+                <p className={classes['meta-text']}>
+                    {plan.name} · créé le {formatTimestampDay(plan.createdAt)}
+                </p>
                 {plan.canEdit ? (
                     <button
                         type="button"
                         className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-btn--icon-left fr-icon-close-circle-line"
-                        onClick={() => {
-                            actionMutation.reset();
-                            setPendingAction(planAction);
-                        }}
+                        onClick={openPlanAction}
                     >
                         {firstWave ? 'Supprimer le plan' : 'Clôturer le plan'}
                     </button>
@@ -79,7 +104,10 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
             {stepperShown ? (
                 <WaveStepper
                     plan={plan}
+                    previousPlanWave={previousPlanWave}
                     focusOnMount={waveOpenedByUser}
+                    // the first wave is the plan: leaving it is deleting the plan
+                    onDeletePlan={firstWave ? openPlanAction : undefined}
                     onClose={
                         firstWave
                             ? undefined
@@ -88,8 +116,8 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
                                   setWaveClosedByUser(true);
                               }
                     }
-                    onValidated={(report) => {
-                        setValidationReport(report);
+                    onValidated={(report, waveNumber) => {
+                        setValidationReport({ report, waveNumber });
                         setWaveOpened(false);
                     }}
                 />
@@ -97,7 +125,8 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
                 <FollowUp
                     plan={plan}
                     focusOnMount={waveClosedByUser}
-                    validationReport={validationReport}
+                    validationReport={validationReport?.report}
+                    validatedWaveNumber={validationReport?.waveNumber}
                     onDismissValidationReport={() => setValidationReport(undefined)}
                     onOpenWave={() => {
                         setValidationReport(undefined);
@@ -119,16 +148,15 @@ const Component: React.FC<ComponentProps> = ({ plan, focusOnMount = false }: Com
                 onClose={() => setPendingAction(undefined)}
             >
                 {pendingAction === 'delete' ? (
-                    <p>
-                        Aucune parcelle n’a encore été validée : le plan est supprimé
-                        {plan.draftWave ? ' avec la proposition en cours' : ''}, sans modifier aucun statut.
-                    </p>
+                    <p>Aucune parcelle n’a encore été validée : le plan est supprimé, sans modifier aucun statut.</p>
                 ) : (
                     <>
                         <p>
                             Le plan rejoint les plans clôturés
-                            {plan.draftWave ? ' et la proposition en cours est abandonnée' : ''}. Vous pourrez ensuite
-                            créer un nouveau plan.
+                            {plan.draftWave
+                                ? ` et la vague ${plan.draftWave.number} en préparation est abandonnée`
+                                : ''}
+                            . Vous pourrez ensuite créer un nouveau plan.
                         </p>
                         {plan.counters.toControl ? (
                             <p>

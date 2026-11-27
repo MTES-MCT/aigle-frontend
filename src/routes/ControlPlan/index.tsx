@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { controlPlanEndpoints } from '@/api/endpoints';
 import Select from '@/components/dsfr/Select';
@@ -6,19 +6,22 @@ import LayoutBase from '@/components/LayoutBase';
 import Loader from '@/components/ui/Loader';
 import { ControlPlan, ControlPlanGroup } from '@/models/control-plan';
 import { useActiveControlPlans } from '@/routes/ControlPlan/active-plans-query';
-import ActivePlan from '@/routes/ControlPlan/ActivePlan';
+import ActivePlan, { EndedPlan } from '@/routes/ControlPlan/ActivePlan';
 import ClosedPlans from '@/routes/ControlPlan/ClosedPlans';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
+import { ControlPlanLayoutContext, useControlPlanLayout } from '@/routes/ControlPlan/layout-context';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
 import Prerequisites from '@/routes/ControlPlan/Prerequisites';
 import { hasNoZone, usePrerequisites } from '@/routes/ControlPlan/prerequisites-query';
 import {
     CONTROL_PLAN_QUERY_KEY,
+    formatCount,
     invalidateControlPlanQueries,
     trackControlPlanError,
     trackControlPlanEvent,
 } from '@/routes/ControlPlan/utils';
 import api, { ApiError } from '@/utils/api';
+import { scrollBelowHeader } from '@/utils/html';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
@@ -57,10 +60,10 @@ const NoPlan: React.FC<{ group: ControlPlanGroup; onCreated: (plan: ControlPlan)
 
     return (
         <div className={classes.intro}>
-            <p className={classes.lead}>
+            <p className={clsx('fr-text--lead', classes.measure)}>
                 Identifiez les parcelles à contrôler en priorité pour optimiser votre action sur le terrain.
             </p>
-            <ol className={classes.steps}>
+            <ol className={classes.measure}>
                 {STEPS.map((step) => (
                     <li key={step}>{step}</li>
                 ))}
@@ -96,9 +99,43 @@ const NoPlan: React.FC<{ group: ControlPlanGroup; onCreated: (plan: ControlPlan)
     );
 };
 
+// The plan just closed or deleted: the page falls back on its introduction, this says why. It takes the focus
+// the plan's button had.
+const EndedPlanNotice: React.FC<{ endedPlan: EndedPlan; onDismiss: () => void }> = ({ endedPlan, onDismiss }) => {
+    const titleRef = useRef<HTMLHeadingElement>(null);
+
+    useEffect(() => {
+        titleRef.current?.focus({ preventScroll: true });
+        scrollBelowHeader(titleRef.current);
+    }, []);
+
+    return (
+        <div className={clsx('fr-alert fr-alert--success', classes.alert, classes.measure)}>
+            <h2 ref={titleRef} tabIndex={-1} className="fr-alert__title">
+                {endedPlan.action === 'close' ? 'Plan clôturé' : 'Plan supprimé'}
+            </h2>
+            {endedPlan.action === 'close' ? (
+                <p>
+                    «&nbsp;{endedPlan.name}&nbsp;» a rejoint les plans clôturés.
+                    {endedPlan.toControl
+                        ? ` ${formatCount(endedPlan.toControl, 'parcelle reste', 'parcelles restent')} « À contrôler » : vous les retrouverez dans les « Autres parcelles à contrôler » de votre prochain plan.`
+                        : ''}
+                </p>
+            ) : (
+                <p>Aucun statut n’a été modifié.</p>
+            )}
+            <button type="button" className="fr-btn--close fr-btn" title="Masquer le message" onClick={onDismiss}>
+                Masquer le message
+            </button>
+        </div>
+    );
+};
+
 const GroupPlans: React.FC<{ group: ControlPlanGroup }> = ({ group }) => {
+    const { workspace } = useControlPlanLayout();
     // the plan just created: its first step takes the focus
     const [createdPlanUuid, setCreatedPlanUuid] = useState<string>();
+    const [endedPlan, setEndedPlan] = useState<EndedPlan>();
     const {
         data: plans,
         isLoading,
@@ -122,22 +159,37 @@ const GroupPlans: React.FC<{ group: ControlPlanGroup }> = ({ group }) => {
 
     return (
         <>
+            {endedPlan && !activePlan ? (
+                <EndedPlanNotice endedPlan={endedPlan} onDismiss={() => setEndedPlan(undefined)} />
+            ) : null}
             {activePlan ? (
                 <ActivePlan
                     key={activePlan.uuid}
                     plan={activePlan}
+                    // the most recent closed plan: its criteria prefill the new one
+                    previousPlanWave={closedPlans[0]?.lastValidatedWave ?? null}
                     focusOnMount={activePlan.uuid === createdPlanUuid}
+                    onEnded={setEndedPlan}
                 />
             ) : (
-                <NoPlan group={group} onCreated={(plan) => setCreatedPlanUuid(plan.uuid)} />
+                <NoPlan
+                    group={group}
+                    onCreated={(plan) => {
+                        setEndedPlan(undefined);
+                        setCreatedPlanUuid(plan.uuid);
+                    }}
+                />
             )}
-            {closedPlans.length ? <ClosedPlans plans={closedPlans} /> : null}
+            {/* the workspace fills the screen: the history waits for the plan's own pages */}
+            {closedPlans.length && !workspace ? <ClosedPlans plans={closedPlans} /> : null}
         </>
     );
 };
 
 const Component: React.FC = () => {
     const [selectedGroupUuid, setSelectedGroupUuid] = useState<string>();
+    const [workspace, setWorkspace] = useState(false);
+    const layout = useMemo(() => ({ workspace, setWorkspace }), [workspace]);
     const {
         data: groups,
         isLoading,
@@ -159,10 +211,11 @@ const Component: React.FC = () => {
 
     return (
         <LayoutBase title="Plan de contrôle">
-            <div className={classes.container}>
-                <div className={classes.header}>
+            <div className={clsx(classes.container, workspace && classes.workspace)}>
+                {/* the workspace heads itself: the page keeps its title for screen readers */}
+                <div className={workspace ? 'fr-sr-only' : classes.header}>
                     <h1>Plan de contrôle</h1>
-                    {groups && groups.length > 1 && group ? (
+                    {groups && groups.length > 1 && group && !workspace ? (
                         <Select
                             label="Groupe"
                             className={classes['group-select']}
@@ -188,9 +241,11 @@ const Component: React.FC = () => {
                         </p>
                     </div>
                 ) : null}
-                {group && !(requestedPlanUuid && activePlansLoading) ? (
-                    <GroupPlans key={group.uuid} group={group} />
-                ) : null}
+                <ControlPlanLayoutContext.Provider value={layout}>
+                    {group && !(requestedPlanUuid && activePlansLoading) ? (
+                        <GroupPlans key={group.uuid} group={group} />
+                    ) : null}
+                </ControlPlanLayoutContext.Provider>
             </div>
         </LayoutBase>
     );

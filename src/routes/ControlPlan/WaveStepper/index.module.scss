@@ -11,8 +11,9 @@
         margin-left: -0.75rem;
     }
 
-    /* the container's gap spaces the stepper */
+    /* the container's gap spaces the stepper, which lines up with the criteria under it */
     > [class~='fr-stepper'] {
+        max-width: var(--control-plan-measure);
         margin-bottom: 0;
     }
 }

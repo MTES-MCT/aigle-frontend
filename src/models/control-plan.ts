@@ -20,16 +20,10 @@ export type ControlPlanParcelSection = (typeof controlPlanParcelSections)[number
 export const controlPlanFollowUpStatuses = ['TO_CONTROL', 'CONTROLLED', 'RELEASED'] as const;
 export type ControlPlanFollowUpStatus = (typeof controlPlanFollowUpStatuses)[number];
 
-export const controlPlanRankingCriteria = [
-    'OBJECTS_COUNT',
-    'NEW_OBJECTS_COUNT',
-    'OBJECT_TYPE_PRIORITY',
-    'SMALL_PARCELS',
-    'PRESCRIPTION_SOON',
-] as const;
-export type ControlPlanRankingCriterion = (typeof controlPlanRankingCriteria)[number];
-// the ones a first wave starts with
-export const defaultControlPlanRankingCriteria: ControlPlanRankingCriterion[] = ['OBJECTS_COUNT', 'NEW_OBJECTS_COUNT'];
+// The order of the proposal, picked at its second step: it also decides which parcels make it.
+export const controlPlanSorts = ['OBJECTS_COUNT', 'RECENT_DETECTION', 'PRESCRIPTION_SOON'] as const;
+export type ControlPlanSort = (typeof controlPlanSorts)[number];
+export const DEFAULT_CONTROL_PLAN_SORT: ControlPlanSort = 'OBJECTS_COUNT';
 
 export const controlPlanValidationStatuses = [
     'DETECTED_NOT_VERIFIED',
@@ -63,7 +57,6 @@ export interface ControlPlanCriteria {
     // perimeter: both empty means the whole territory of the group
     communesUuids: string[];
     epcisUuids: string[];
-    // by priority, for the OBJECT_TYPE_PRIORITY ranking
     objectTypesUuids: string[];
     scoreMin: number;
     validationStatuses: ControlPlanValidationStatus[];
@@ -73,8 +66,7 @@ export interface ControlPlanCriteria {
     excludeAuthorizedParcels: boolean;
     excludeOfficialReportParcels: boolean;
     minObjectsCount: number;
-    // the active ones, by priority
-    rankingCriteria: ControlPlanRankingCriterion[];
+    sort: ControlPlanSort;
 }
 
 export interface ControlPlanProposal {
@@ -166,6 +158,17 @@ export interface ControlPlanParcelObjectType {
     count: number;
 }
 
+// An object of a draft's parcel still to treat, as it is now.
+export interface ControlPlanParcelObject {
+    uuid: string;
+    detectionUuid: string;
+    objectType: { uuid: string; name: string; color: string };
+    validationStatus: DetectionValidationStatus;
+    // first seen on the last millésime
+    isNew: boolean;
+    geometry: Polygon | MultiPolygon | Point;
+}
+
 export interface ControlPlanParcel extends Uuided {
     controlPlanParcelStatus: ControlPlanParcelStatus;
     rank: number;
@@ -191,6 +194,15 @@ export interface ControlPlanParcel extends Uuided {
     prescriptionDate: string | null;
     followUpStatus: ControlPlanFollowUpStatus | null;
     statusChangedAt: string | null;
+    // proposed because a parcel ranked before it was excluded
+    fromWaitingList: boolean;
+    // live, on the draft's sections only (else empty)
+    objects: ControlPlanParcelObject[];
+}
+
+// The answer to an exclusion: the parcel, and the one of the waiting list that took its place.
+export interface ControlPlanParcelExclusion extends ControlPlanParcel {
+    replacement: ControlPlanParcel | null;
 }
 
 // Where the objects « À contrôler » of a parcel outside the plan come from.

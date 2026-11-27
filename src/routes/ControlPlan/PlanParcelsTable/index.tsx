@@ -37,46 +37,27 @@ import classes from './index.module.scss';
 
 const LIMITS = [10, 20, 50];
 
-type ParcelAction = 'exclude' | 'include' | 'putBack' | 'restore' | 'remove';
+// the follow-up's sections: the proposal's are the workspace's cards
+type ParcelAction = 'restore' | 'remove';
 
 const ACTION_ENDPOINTS: Record<ParcelAction, (uuid: string) => string> = {
-    exclude: controlPlanParcelEndpoints.exclude,
-    include: controlPlanParcelEndpoints.include,
-    putBack: controlPlanParcelEndpoints.putBack,
     restore: controlPlanParcelEndpoints.restore,
     remove: controlPlanParcelEndpoints.remove,
 };
 
 const ACTION_TRACKING_NAMES: Record<ParcelAction, string> = {
-    exclude: 'Parcelle écartée',
-    include: 'Parcelle ajoutée',
-    putBack: 'Parcelle remise en attente',
     restore: 'Parcelle réintégrée',
     remove: 'Parcelle retirée',
 };
 
-const RANKED_SECTIONS: ControlPlanParcelSection[] = ['PROPOSED', 'WAITING', 'PLANNED'];
+const RANKED_SECTIONS: ControlPlanParcelSection[] = ['PLANNED'];
 
 // « AB 12 (Montpellier) »: what an action button says it acts on, among twenty identical ones
 const getParcelName = (parcel: ControlPlanParcel) =>
     `${formatPlanParcel(parcel)}${parcel.commune ? ` (${parcel.commune.name})` : ''}`;
 
-const getActionAnnouncement = (parcel: ControlPlanParcel, action: ParcelAction, section: ControlPlanParcelSection) => {
+const getActionAnnouncement = (parcel: ControlPlanParcel, action: ParcelAction) => {
     const name = getParcelName(parcel);
-
-    if (action === 'exclude') {
-        return section === 'PROPOSED' && !parcel.addedByAgent
-            ? `Parcelle ${name} écartée : la suivante de la liste d’attente prend sa place.`
-            : `Parcelle ${name} écartée.`;
-    }
-
-    if (action === 'include') {
-        return `Parcelle ${name} ajoutée aux parcelles proposées.`;
-    }
-
-    if (action === 'putBack') {
-        return `Parcelle ${name} remise en liste d’attente.`;
-    }
 
     return action === 'restore' ? `Parcelle ${name} réintégrée.` : `Parcelle ${name} retirée du plan.`;
 };
@@ -147,7 +128,7 @@ const Component: React.FC<ComponentProps> = ({
                 RANKED_SECTIONS.includes(section) ? parcel.rank : undefined,
             );
             setParcelToRemove(undefined);
-            setAnnouncement(getActionAnnouncement(parcel, action, section));
+            setAnnouncement(getActionAnnouncement(parcel, action));
             focusAfterActionRef.current = {
                 uuid: parcel.uuid,
                 index: Math.max(data?.findIndex(({ uuid }) => uuid === parcel.uuid) ?? 0, 0),
@@ -197,7 +178,9 @@ const Component: React.FC<ComponentProps> = ({
         });
     };
 
+    // a single page needs no pagination
     const paginationPage = getPaginationPage(pagination);
+    const paginated = !!paginationPage && paginationPage.totalPages > 1;
     const ranked = RANKED_SECTIONS.includes(section);
     const datedSection = section === 'EXCLUDED' || section === 'REMOVED';
     const columnsCount = 5 + (ranked ? 1 : 0) + (section === 'PLANNED' ? 1 : 0) + (datedSection ? 1 : 0);
@@ -220,16 +203,11 @@ const Component: React.FC<ComponentProps> = ({
             </a>
         ) : null;
 
-        const renderButton = (
-            parcelAction: ParcelAction,
-            label: string,
-            ariaLabel: string,
-            className = 'fr-btn--secondary',
-        ) => (
+        const renderButton = (parcelAction: ParcelAction, label: string, ariaLabel: string) => (
             <button
                 key={parcelAction}
                 type="button"
-                className={clsx('fr-btn fr-btn--sm', className)}
+                className="fr-btn fr-btn--sm fr-btn--secondary"
                 disabled={pending}
                 data-row-action
                 aria-label={`${ariaLabel} ${getParcelName(parcel)}`}
@@ -243,16 +221,7 @@ const Component: React.FC<ComponentProps> = ({
         );
 
         let action: React.ReactNode = null;
-        if (canEdit && section === 'PROPOSED' && parcel.addedByAgent) {
-            action = renderButton('putBack', 'Remettre en attente', 'Remettre en liste d’attente la parcelle');
-        } else if (canEdit && section === 'WAITING') {
-            action = [
-                renderButton('include', 'Ajouter au plan', 'Ajouter au plan la parcelle'),
-                renderButton('exclude', 'Écarter', 'Écarter la parcelle', 'fr-btn--tertiary'),
-            ];
-        } else if (canEdit && section === 'PROPOSED') {
-            action = renderButton('exclude', 'Écarter', 'Écarter la parcelle');
-        } else if (canEdit && datedSection) {
+        if (canEdit && datedSection) {
             action = renderButton('restore', 'Réintégrer', 'Réintégrer la parcelle');
         } else if (canEdit && section === 'PLANNED' && parcel.followUpStatus !== 'CONTROLLED') {
             action = (
@@ -352,7 +321,7 @@ const Component: React.FC<ComponentProps> = ({
                         ) : null
                     }
                     footerMiddle={
-                        paginationPage ? (
+                        paginationPage && paginated ? (
                             <Pagination
                                 page={paginationPage.currentPage}
                                 totalPages={paginationPage.totalPages}
@@ -401,17 +370,6 @@ const Component: React.FC<ComponentProps> = ({
                                         {ranked ? (
                                             <td data-label="Rang">
                                                 <span className="fr-cell__title">{formatBigInt(parcel.rank)}</span>
-                                                {section === 'PROPOSED' && parcel.addedByAgent ? (
-                                                    <span
-                                                        className={clsx(
-                                                            'fr-cell__desc',
-                                                            classes.secondary,
-                                                            classes.nowrap,
-                                                        )}
-                                                    >
-                                                        Ajoutée
-                                                    </span>
-                                                ) : null}
                                                 {section === 'PLANNED' && waveShown && parcel.waveNumber ? (
                                                     <span
                                                         className={clsx(
@@ -442,11 +400,6 @@ const Component: React.FC<ComponentProps> = ({
                                             <span className={clsx('fr-cell__desc', classes.secondary)}>
                                                 {parcel.idParcellaire}
                                             </span>
-                                            {parcel.contenance !== null ? (
-                                                <span className={clsx('fr-cell__desc', classes.secondary)}>
-                                                    {formatBigInt(parcel.contenance)}&nbsp;m²
-                                                </span>
-                                            ) : null}
                                         </td>
                                         <td data-label="Zones à enjeux" className={classes['cell-wide']}>
                                             <TagsCell labels={parcel.zoneNames} />
@@ -568,9 +521,10 @@ const Component: React.FC<ComponentProps> = ({
                     ) : null}
                 </p>
                 <p>
-                    Ses objets encore «&nbsp;À&nbsp;contrôler&nbsp;» repassent «&nbsp;Non contrôlé&nbsp;», et ceux que
-                    le plan avait fait passer de «&nbsp;Non vérifié&nbsp;» à «&nbsp;Suspect&nbsp;» redeviennent
-                    «&nbsp;Non vérifié&nbsp;». Une vague suivante ne la proposera plus, sauf si vous la réintégrez.
+                    Ses objets encore «&nbsp;À&nbsp;contrôler&nbsp;» retrouvent le statut qu’ils avaient avant le plan
+                    («&nbsp;Non contrôlé&nbsp;» le plus souvent), et ceux que le plan avait fait passer de «&nbsp;Non
+                    vérifié&nbsp;» à «&nbsp;Suspect&nbsp;» redeviennent «&nbsp;Non vérifié&nbsp;». Elle ne sera plus
+                    proposée, sauf si vous la réintégrez.
                 </p>
             </ConfirmModal>
         </div>

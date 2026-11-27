@@ -2,14 +2,11 @@ import {
     ControlPlanCriteria,
     ControlPlanCriteriaOptions,
     ControlPlanCriteriaOptionZoneGroup,
-    controlPlanRankingCriteria,
-    ControlPlanRankingCriterion,
+    ControlPlanSort,
     ControlPlanValidationStatus,
     controlPlanValidationStatuses,
     ControlPlanWaveInput,
-    defaultControlPlanRankingCriteria,
 } from '@/models/control-plan';
-import { RANKING_CRITERIA_LABELS } from '@/routes/ControlPlan/utils';
 import { DETECTION_VALIDATION_STATUSES_NAMES_MAP, OTHER_OBJECT_TYPE } from '@/utils/constants';
 
 export const DEFAULT_SCORE_MIN = 0.3;
@@ -20,16 +17,11 @@ export interface ZoneGroupRow extends ControlPlanCriteriaOptionZoneGroup {
     selected: boolean;
 }
 
-export interface RankingCriterionRow {
-    criterion: ControlPlanRankingCriterion;
-    active: boolean;
-}
-
+// The filters of the first step: the order of the parcels is picked at the second one.
 export interface CriteriaFormState {
     communesUuids: string[];
     epcisUuids: string[];
-    // as the filters panel shows them: OTHER_OBJECT_TYPE.uuid stands for the « Autres » types.
-    // By priority: a type ticked again goes last.
+    // as the filters panel shows them: OTHER_OBJECT_TYPE.uuid stands for the « Autres » types
     objectTypesUuids: string[];
     scoreMin: number;
     validationStatuses: ControlPlanValidationStatus[];
@@ -39,7 +31,6 @@ export interface CriteriaFormState {
     excludeAuthorizedParcels: boolean;
     excludeOfficialReportParcels: boolean;
     minObjectsCount: number;
-    rankingCriteria: RankingCriterionRow[];
     parcelsCount: number;
 }
 
@@ -48,11 +39,18 @@ export type CriteriaFormErrors = Partial<Record<keyof CriteriaFormState, string>
 const getOtherObjectTypesUuids = (options: ControlPlanCriteriaOptions) =>
     options.objectTypes.filter(({ status }) => status === 'OTHER_CATEGORY').map(({ uuid }) => uuid);
 
-// « Autres » takes the place of the first of its types, the priority order is kept
+// The types an earlier wave or plan picked that the group no longer has are dropped: the API would refuse them.
 const toDisplayedObjectTypesUuids = (options: ControlPlanCriteriaOptions, objectTypesUuids: string[]) => {
     const otherUuids = new Set(getOtherObjectTypesUuids(options));
+    const knownUuids = new Set(options.objectTypes.map(({ uuid }) => uuid));
 
-    return Array.from(new Set(objectTypesUuids.map((uuid) => (otherUuids.has(uuid) ? OTHER_OBJECT_TYPE.uuid : uuid))));
+    return Array.from(
+        new Set(
+            objectTypesUuids
+                .filter((uuid) => knownUuids.has(uuid))
+                .map((uuid) => (otherUuids.has(uuid) ? OTHER_OBJECT_TYPE.uuid : uuid)),
+        ),
+    );
 };
 
 // Every zone group is ticked by default; a previous wave ticks those it picked (a zone it did not know stays unticked).
@@ -63,20 +61,6 @@ const getZoneGroupRows = (options: ControlPlanCriteriaOptions, criteria?: Contro
         ...group,
         selected: !pickedUuids || group.customZoneUuids.some((uuid) => pickedUuids.has(uuid)),
     }));
-};
-
-const getRankingCriteriaRows = (criteria?: ControlPlanCriteria): RankingCriterionRow[] => {
-    // a wave stored before a criterion was dropped may still name it
-    const active = criteria
-        ? criteria.rankingCriteria.filter((criterion) => controlPlanRankingCriteria.includes(criterion))
-        : defaultControlPlanRankingCriteria;
-
-    return [
-        ...active.map((criterion) => ({ criterion, active: true })),
-        ...controlPlanRankingCriteria
-            .filter((criterion) => !active.includes(criterion))
-            .map((criterion) => ({ criterion, active: false })),
-    ];
 };
 
 // The names the perimeter selects show for the zones of the default perimeter.
@@ -106,7 +90,6 @@ export const getInitialCriteriaFormState = (
     excludeAuthorizedParcels: criteria?.excludeAuthorizedParcels ?? true,
     excludeOfficialReportParcels: criteria?.excludeOfficialReportParcels ?? true,
     minObjectsCount: criteria?.minObjectsCount ?? 1,
-    rankingCriteria: getRankingCriteriaRows(criteria),
     parcelsCount: parcelsCount ?? DEFAULT_PARCELS_COUNT,
 });
 
@@ -135,6 +118,7 @@ export const validateCriteriaFormState = (state: CriteriaFormState): CriteriaFor
 export const criteriaFormStateToInput = (
     state: CriteriaFormState,
     options: ControlPlanCriteriaOptions,
+    sort: ControlPlanSort,
 ): ControlPlanWaveInput => {
     const otherUuids = getOtherObjectTypesUuids(options);
     const objectTypesUuids = state.objectTypesUuids.flatMap((uuid) =>
@@ -156,25 +140,9 @@ export const criteriaFormStateToInput = (
             excludeAuthorizedParcels: state.excludeAuthorizedParcels,
             excludeOfficialReportParcels: state.excludeOfficialReportParcels,
             minObjectsCount: state.minObjectsCount,
-            rankingCriteria: state.rankingCriteria.filter(({ active }) => active).map(({ criterion }) => criterion),
+            sort,
         },
     };
-};
-
-// the ticked types, by priority
-export const getPrioritizedObjectTypes = <T extends { uuid: string }>(
-    state: Pick<CriteriaFormState, 'objectTypesUuids'>,
-    displayedTypes: T[],
-): T[] =>
-    state.objectTypesUuids
-        .map((uuid) => displayedTypes.find((type) => type.uuid === uuid))
-        .filter((type): type is T => !!type);
-
-// moves `item` to the place `target` holds, as the sortable lists report it
-export const moveItem = <T>(items: T[], item: T, target: T): T[] => {
-    const moved = [...items];
-    moved.splice(items.indexOf(target), 0, ...moved.splice(items.indexOf(item), 1));
-    return moved;
 };
 
 export const toggleZoneGroup = (zoneGroups: ZoneGroupRow[], key: string, selected: boolean): ZoneGroupRow[] =>
@@ -205,7 +173,6 @@ export const ADVANCED_FIELDS: (keyof CriteriaFormState)[] = [
 export const CRITERIA_FIELDS_ORDER: (keyof CriteriaFormState)[] = [
     'zoneGroups',
     'objectTypesUuids',
-    'rankingCriteria',
     'parcelsCount',
     ...ADVANCED_FIELDS,
 ];
@@ -247,81 +214,30 @@ export const describeAdvancedCriteria = (state: CriteriaFormState) => {
     ].join(' · ');
 };
 
-// « A, B et C », or « A, B, C et 2 autres » past `max`
-export const formatList = (items: string[], max = 3) => {
-    if (items.length > max) {
-        const others = items.length - max;
-        return `${items.slice(0, max).join(', ')} et ${others} ${others > 1 ? 'autres' : 'autre'}`;
-    }
-
-    return items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}` : items.join('');
-};
-
-export interface CriteriaSummary {
-    perimeter: string;
-    zones: string;
-    objectTypes: string;
-    filters: string;
-    ranking: string;
-}
-
-/** What the agent asks for, in words: shown before generating and before validating. */
-export const describeCriteria = (
+/**
+ * The criteria a plan was built on, one pill each, for the head of its second step: the zones, then the
+ * perimeter and the object types when narrowed.
+ */
+export const getCriteriaPills = (
     state: CriteriaFormState,
     options: ControlPlanCriteriaOptions,
     perimeterLabels: Record<string, string>,
-): CriteriaSummary => {
-    // the names without their INSEE / SIREN code
-    const perimeterNames = [...state.epcisUuids, ...state.communesUuids]
-        .map((uuid) => perimeterLabels[uuid]?.replace(/\s\([^)]*\)$/, ''))
-        .filter((name): name is string => !!name);
-    const unnamedCount = state.epcisUuids.length + state.communesUuids.length - perimeterNames.length;
-
+): string[] => {
     const displayedTypes = [
         ...options.objectTypes.filter(({ status }) => status !== 'OTHER_CATEGORY'),
         ...(options.objectTypes.some(({ status }) => status === 'OTHER_CATEGORY') ? [OTHER_OBJECT_TYPE] : []),
     ];
     const selectedTypes = displayedTypes.filter(({ uuid }) => state.objectTypesUuids.includes(uuid));
-    const prioritizedTypeNames = getPrioritizedObjectTypes(state, displayedTypes).map(({ name }) => name);
+    // the names without their INSEE / SIREN code
+    const perimeterNames = options.singleCommune
+        ? []
+        : [...state.epcisUuids, ...state.communesUuids]
+              .map((uuid) => perimeterLabels[uuid]?.replace(/\s\([^)]*\)$/, ''))
+              .filter((name): name is string => !!name);
 
-    const selectedZones = state.zoneGroups.filter(({ selected }) => selected);
-    const activeCriteria = state.rankingCriteria.filter(({ active }) => active);
-
-    let perimeter: string;
-    if (options.singleCommune) {
-        perimeter = options.singleCommune.name;
-    } else if (perimeterNames.length || unnamedCount) {
-        perimeter = formatList([
-            ...perimeterNames,
-            ...(unnamedCount ? [`${unnamedCount} ${unnamedCount > 1 ? 'collectivités' : 'collectivité'}`] : []),
-        ]);
-    } else {
-        perimeter = 'Tout le territoire du groupe';
-    }
-
-    return {
-        perimeter,
-        zones: selectedZones.length ? formatList(selectedZones.map(({ name }) => name)) : 'Aucune zone',
-        objectTypes:
-            selectedTypes.length === displayedTypes.length
-                ? 'Tous les types d’objets'
-                : selectedTypes.length
-                  ? formatList(
-                        selectedTypes.map(({ name }) => name),
-                        4,
-                    )
-                  : 'Aucun type',
-        filters: describeAdvancedCriteria(state),
-        ranking: activeCriteria.length
-            ? activeCriteria
-                  .map(({ criterion }, index) => {
-                      let label = RANKING_CRITERIA_LABELS[criterion].label;
-                      if (criterion === 'OBJECT_TYPE_PRIORITY' && prioritizedTypeNames.length > 1) {
-                          label = `${label} (${prioritizedTypeNames.join(' > ')})`;
-                      }
-                      return index ? `puis ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
-                  })
-                  .join(', ')
-            : 'Aucun critère : par commune puis par parcelle',
-    };
+    return [
+        ...state.zoneGroups.filter(({ selected }) => selected).map(({ name }) => name),
+        ...perimeterNames,
+        ...(selectedTypes.length < displayedTypes.length ? selectedTypes.map(({ name }) => name) : []),
+    ];
 };

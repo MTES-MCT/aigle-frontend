@@ -1,10 +1,5 @@
 import { controlPlanEndpoints, controlPlanParcelEndpoints, detectionEndpoints, parcelEndpoints } from '@/api/endpoints';
-import {
-    ControlPlan,
-    ControlPlanFollowUpStatus,
-    ControlPlanParcel,
-    ControlPlanRankingCriterion,
-} from '@/models/control-plan';
+import { ControlPlan, ControlPlanFollowUpStatus, ControlPlanParcel, ControlPlanSort } from '@/models/control-plan';
 import { ApiError } from '@/utils/api';
 import { DEFAULT_DATE_FORMAT } from '@/utils/constants';
 import { formatBigInt, formatDateOnly } from '@/utils/format';
@@ -69,30 +64,14 @@ export const getMapLink = (
 export const getFollowUpPageLink = (controlPlanUuid: string) =>
     `/table?${new URLSearchParams({ [CONTROL_PLAN_PARAM]: 'true', [CONTROL_PLAN_UUID_PARAM]: controlPlanUuid }).toString()}`;
 
-export const RANKING_CRITERIA_LABELS: Record<ControlPlanRankingCriterion, { label: string; hint: string }> = {
-    OBJECTS_COUNT: {
-        label: 'Nombre d’objets sur la parcelle',
-        hint: 'les parcelles qui portent le plus d’objets passent devant',
-    },
-    NEW_OBJECTS_COUNT: {
-        label: 'Nouveaux objets',
-        hint: 'les parcelles où le dernier millésime fait apparaître le plus d’objets passent devant',
-    },
-    OBJECT_TYPE_PRIORITY: {
-        label: 'Types d’objets prioritaires',
-        hint: 'les parcelles qui portent le type d’objet le plus important passent devant, dans l’ordre choisi',
-    },
-    SMALL_PARCELS: {
-        label: 'Petites parcelles',
-        hint: 'les parcelles les plus petites passent devant, par tranche de surface (moins de 1\u00a0000\u00a0m², de 2\u00a0500\u00a0m², de 5\u00a0000\u00a0m², d’1\u00a0ha)',
-    },
-    PRESCRIPTION_SOON: {
-        label: 'Prescription proche',
-        hint: 'les parcelles dont un objet atteint sa prescription dans moins de 2\u00a0ans passent devant, la plus proche d’abord',
-    },
+// The pills of the second step: one picks the order, which also picks the parcels of the plan.
+export const SORT_LABELS: Record<ControlPlanSort, string> = {
+    OBJECTS_COUNT: 'Nombre de détections',
+    RECENT_DETECTION: 'Détections récentes',
+    PRESCRIPTION_SOON: 'Bientôt prescrites',
 };
 
-// Why an estimated prescription is to be checked: shown with the criterion and with the dates it gives.
+// Why an estimated prescription is to be checked: shown with the sort and with the dates it gives.
 export const PRESCRIPTION_ESTIMATE_TITLE = 'Prescription estimée, à vérifier';
 export const PRESCRIPTION_ESTIMATE_TEXT =
     'Aigle date un objet du premier millésime où il apparaît. Il a pu être construit plus tôt, depuis la prise de vue précédente\u00a0: sa prescription peut alors être plus proche, voire déjà acquise. Les objets déjà visibles sur le plus ancien millésime ne sont pas datés. Vérifiez la date de construction avant d’engager une procédure.';
@@ -121,7 +100,7 @@ export const getPlanStatus = ({
     draftWave,
 }: Pick<ControlPlan, 'counters' | 'validatedWavesCount' | 'draftWave'>) => {
     if (!validatedWavesCount) {
-        return draftWave ? 'Proposition en préparation' : 'Aucune parcelle validée';
+        return draftWave ? 'Plan en préparation' : 'Aucune parcelle validée';
     }
 
     return `${formatCount(counters.toControl, 'parcelle reste', 'parcelles restent')} à contrôler sur ${formatBigInt(counters.planned)}`;

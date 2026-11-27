@@ -47,7 +47,9 @@ const Component: React.FC<ComponentProps> = ({ controlPlanUuid }: ComponentProps
         OutOfPlanParcel,
         typeof filter
     >(endpoint, filter, { initialLimit: 20, enabled: true });
+    // a single page needs no pagination
     const paginationPage = getPaginationPage(pagination);
+    const paginated = !!paginationPage && paginationPage.totalPages > 1;
 
     if (isLoading) {
         return <Loader className={classes.loader} />;
@@ -56,9 +58,7 @@ const Component: React.FC<ComponentProps> = ({ controlPlanUuid }: ComponentProps
     return (
         <div className={classes.container}>
             <p className={classes.intro}>
-                Parcelles de vos zones à enjeux dont des objets sont «&nbsp;À&nbsp;contrôler&nbsp;» hors de ce
-                plan&nbsp;: par un plan clôturé, par le plan d’un autre groupe, ou à la main depuis la carte, le suivi
-                ou un import.
+                Objets «&nbsp;À&nbsp;contrôler&nbsp;» de vos zones à enjeux qui ne viennent pas de ce plan.
             </p>
             {error ? (
                 <ErrorAlert
@@ -78,7 +78,7 @@ const Component: React.FC<ComponentProps> = ({ controlPlanUuid }: ComponentProps
                     </p>
                 }
                 footerMiddle={
-                    paginationPage ? (
+                    paginationPage && paginated ? (
                         <Pagination
                             page={paginationPage.currentPage}
                             totalPages={paginationPage.totalPages}

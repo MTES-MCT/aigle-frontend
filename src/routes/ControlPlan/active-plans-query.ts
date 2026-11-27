@@ -14,6 +14,8 @@ export const useActiveControlPlans = (enabled: boolean) =>
         queryFn: ({ signal }) =>
             api<ControlPlan[]>(controlPlanEndpoints.list, { params: { controlPlanStatus: 'ACTIVE' }, signal }),
         enabled,
+        // their counters follow statuses set on the map, in another tab
+        refetchOnWindowFocus: true,
     });
 
 /**

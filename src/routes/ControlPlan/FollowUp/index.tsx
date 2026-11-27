@@ -27,11 +27,16 @@ type FollowUpTab = 'PLANNED' | 'OUT_OF_PLAN' | 'EXCLUDED_REMOVED';
 
 interface ValidationReportProps {
     report: ControlPlanValidationReport;
+    waveNumber: number;
     onDismiss: () => void;
 }
 
 // Shown in place of the stepper that was just validated: it takes the focus the stepper had.
-const ValidationReport: React.FC<ValidationReportProps> = ({ report, onDismiss }: ValidationReportProps) => {
+const ValidationReport: React.FC<ValidationReportProps> = ({
+    report,
+    waveNumber,
+    onDismiss,
+}: ValidationReportProps) => {
     const titleRef = useRef<HTMLHeadingElement>(null);
 
     useEffect(() => {
@@ -42,7 +47,7 @@ const ValidationReport: React.FC<ValidationReportProps> = ({ report, onDismiss }
     return (
         <div className={clsx('fr-alert fr-alert--success', classes.alert)}>
             <h2 ref={titleRef} tabIndex={-1} className="fr-alert__title">
-                Plan validé
+                {waveNumber > 1 ? `Vague ${waveNumber} ajoutée au plan` : 'Plan validé'}
             </h2>
             <p>
                 {formatCount(report.plannedParcelsCount, 'parcelle ajoutée', 'parcelles ajoutées')} au plan,{' '}
@@ -81,6 +86,7 @@ interface ComponentProps {
     // back from the stepper: the progress title takes the focus it had
     focusOnMount?: boolean;
     validationReport?: ControlPlanValidationReport;
+    validatedWaveNumber?: number;
     onDismissValidationReport: () => void;
     // opens the wave stepper: a new wave, or the draft in progress
     onOpenWave: () => void;
@@ -90,6 +96,7 @@ const Component: React.FC<ComponentProps> = ({
     plan,
     focusOnMount = false,
     validationReport,
+    validatedWaveNumber = 1,
     onDismissValidationReport,
     onOpenWave,
 }: ComponentProps) => {
@@ -106,8 +113,6 @@ const Component: React.FC<ComponentProps> = ({
         }
         // on mount only
     }, []);
-    const treatedCount = counters.planned - counters.toControl;
-    const progress = counters.planned ? Math.round((treatedCount / counters.planned) * 100) : 0;
 
     // the callout above carries it once every parcel is treated
     const addShown = canEdit && !draftWave && (!!counters.toControl || !counters.planned);
@@ -143,24 +148,31 @@ const Component: React.FC<ComponentProps> = ({
     return (
         <div className={classes.container}>
             {validationReport ? (
-                <ValidationReport report={validationReport} onDismiss={onDismissValidationReport} />
+                <ValidationReport
+                    report={validationReport}
+                    waveNumber={validatedWaveNumber}
+                    onDismiss={onDismissValidationReport}
+                />
             ) : null}
 
             {draftWave ? (
                 <div className={clsx('fr-alert fr-alert--info fr-alert--sm', classes.alert)}>
                     <p>
-                        Une proposition de nouvelles parcelles est en cours de préparation
+                        {draftWave.number > 1
+                            ? `La vague ${draftWave.number}, qui ajoute des parcelles au plan, est en préparation`
+                            : 'Le plan est en préparation'}
                         {canEdit ? '.' : ' par les membres de votre groupe.'}
                     </p>
                     {canEdit ? (
                         <button type="button" className="fr-btn fr-btn--sm fr-mt-1w" onClick={onOpenWave}>
-                            Reprendre la proposition
+                            {draftWave.number > 1 ? `Reprendre la vague ${draftWave.number}` : 'Reprendre le plan'}
                         </button>
                     ) : null}
                 </div>
             ) : null}
 
-            {!counters.planned ? (
+            {/* a first wave in preparation already says why the plan is empty */}
+            {!counters.planned && (plan.validatedWavesCount || !draftWave) ? (
                 <div className={clsx('fr-alert fr-alert--info fr-alert--sm', classes.alert)}>
                     <p>
                         {plan.validatedWavesCount
@@ -186,102 +198,90 @@ const Component: React.FC<ComponentProps> = ({
                 </div>
             ) : null}
 
-            <section className={classes.summary} aria-labelledby={`progress-${plan.uuid}`}>
-                <h2 id={`progress-${plan.uuid}`} ref={progressTitleRef} tabIndex={-1} className={classes.title}>
-                    Avancement
-                </h2>
-                <div
-                    className={classes.progress}
-                    role="progressbar"
-                    aria-labelledby={`progress-${plan.uuid}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={progress}
-                    aria-valuetext={`${formatCount(treatedCount, 'parcelle traitée', 'parcelles traitées')} sur ${formatBigInt(counters.planned)}`}
-                >
-                    <div className={classes['progress-bar']} style={{ width: `${progress}%` }} />
-                </div>
-                <ul className={classes.counters}>
-                    <li>
-                        <span className={classes['counter-value']}>{formatBigInt(counters.planned)}</span>
-                        {counters.planned > 1 ? 'parcelles au plan' : 'parcelle au plan'}
-                    </li>
-                    <li>
-                        <span className={classes['counter-value']}>{formatBigInt(counters.toControl)}</span>
-                        {counters.toControl > 1 ? 'restent à contrôler' : 'reste à contrôler'}
-                    </li>
-                    <li>
-                        <span className={classes['counter-value']}>{formatBigInt(counters.controlled)}</span>
-                        {counters.controlled > 1 ? 'contrôlées' : 'contrôlée'}
-                    </li>
-                    <li>
-                        <span className={classes['counter-value']}>{formatBigInt(counters.released)}</span>
-                        {counters.released > 1 ? 'sorties du plan' : 'sortie du plan'}
-                    </li>
-                </ul>
-                {counters.planned || addShown ? (
-                    <ul
-                        className={clsx(
-                            'fr-btns-group fr-btns-group--inline-md fr-btns-group--icon-left',
-                            classes.actions,
-                        )}
-                    >
-                        {counters.planned ? (
-                            <>
-                                <li>
-                                    {/* in the app when the filter store is up: the Suivi page reads it */}
-                                    <a
-                                        className="fr-btn fr-icon-table-line"
-                                        href={getFollowUpPageLink(plan.uuid)}
-                                        onClick={(event) => {
-                                            trackControlPlanEvent('Suivi du plan ouvert');
-                                            if (!objectsFilter) {
-                                                return;
-                                            }
-                                            event.preventDefault();
-                                            rememberControlPlanView(true);
-                                            updateObjectsFilter({
-                                                ...objectsFilter,
+            {/* nothing to follow nor to do yet: no empty heading */}
+            {counters.planned || addShown ? (
+                <section className={classes.summary} aria-labelledby={`progress-${plan.uuid}`}>
+                    <h2 id={`progress-${plan.uuid}`} ref={progressTitleRef} tabIndex={-1} className={classes.title}>
+                        Avancement
+                    </h2>
+                    {counters.planned ? (
+                        <p className={classes.progress}>
+                            <b>{formatBigInt(counters.controlled)}</b>{' '}
+                            {counters.controlled > 1 ? 'parcelles contrôlées' : 'parcelle contrôlée'} sur{' '}
+                            <b>{formatBigInt(counters.planned)}</b>, <b>{formatBigInt(counters.toControl)}</b>{' '}
+                            {counters.toControl > 1 ? 'restent à contrôler' : 'reste à contrôler'}
+                            {counters.released
+                                ? `, ${formatCount(counters.released, 'sortie', 'sorties')} du plan`
+                                : ''}
+                            .
+                        </p>
+                    ) : null}
+                    {counters.planned || addShown ? (
+                        <ul
+                            className={clsx(
+                                'fr-btns-group fr-btns-group--inline-md fr-btns-group--icon-left',
+                                classes.actions,
+                            )}
+                        >
+                            {counters.planned ? (
+                                <>
+                                    <li>
+                                        {/* in the app when the filter store is up: the Suivi page reads it */}
+                                        <a
+                                            className="fr-btn fr-icon-table-line"
+                                            href={getFollowUpPageLink(plan.uuid)}
+                                            onClick={(event) => {
+                                                trackControlPlanEvent('Suivi du plan ouvert');
+                                                if (!objectsFilter) {
+                                                    return;
+                                                }
+                                                event.preventDefault();
+                                                rememberControlPlanView(true);
+                                                updateObjectsFilter({
+                                                    ...objectsFilter,
+                                                    controlPlan: true,
+                                                    controlPlanUuid: plan.uuid,
+                                                });
+                                                navigate(`/table${window.location.search}`);
+                                            }}
+                                        >
+                                            Suivre ce plan
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a
+                                            className="fr-btn fr-btn--secondary fr-icon-map-pin-2-line"
+                                            href={getMapLink('MANAGE_FIELD_CONTROLS', {
                                                 controlPlan: true,
                                                 controlPlanUuid: plan.uuid,
-                                            });
-                                            navigate(`/table${window.location.search}`);
-                                        }}
-                                    >
-                                        Suivre ce plan
-                                    </a>
-                                </li>
+                                            })}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="Voir ce plan sur la carte - nouvelle fenêtre"
+                                            onClick={() =>
+                                                trackControlPlanEvent('Carte des objets à contrôler ouverte')
+                                            }
+                                        >
+                                            Voir sur la carte
+                                        </a>
+                                    </li>
+                                </>
+                            ) : null}
+                            {addShown ? (
                                 <li>
-                                    <a
-                                        className="fr-btn fr-btn--secondary fr-icon-map-pin-2-line"
-                                        href={getMapLink('MANAGE_FIELD_CONTROLS', {
-                                            controlPlan: true,
-                                            controlPlanUuid: plan.uuid,
-                                        })}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        title="Voir ce plan sur la carte - nouvelle fenêtre"
-                                        onClick={() => trackControlPlanEvent('Carte des objets à contrôler ouverte')}
+                                    <button
+                                        type="button"
+                                        className="fr-btn fr-btn--secondary fr-icon-add-line"
+                                        onClick={onOpenWave}
                                     >
-                                        Voir sur la carte
-                                    </a>
+                                        Ajouter des parcelles
+                                    </button>
                                 </li>
-                            </>
-                        ) : null}
-                        {addShown ? (
-                            <li>
-                                <button
-                                    type="button"
-                                    className="fr-btn fr-btn--secondary fr-icon-add-line"
-                                    onClick={onOpenWave}
-                                >
-                                    Ajouter des parcelles
-                                </button>
-                            </li>
-                        ) : null}
-                    </ul>
-                ) : null}
-            </section>
+                            ) : null}
+                        </ul>
+                    ) : null}
+                </section>
+            ) : null}
 
             <Tabs
                 label="Parcelles du plan"
@@ -311,7 +311,7 @@ const Component: React.FC<ComponentProps> = ({
                                 Écartées
                             </h3>
                             <p className={classes.hint}>
-                                Écartées lors d’une proposition : aucune vague ne les propose plus, sauf réintégration.
+                                Écartées avant une validation : elles ne sont plus proposées, sauf réintégration.
                             </p>
                             <PlanParcelsTable
                                 controlPlanUuid={plan.uuid}
@@ -326,7 +326,8 @@ const Component: React.FC<ComponentProps> = ({
                                 Retirées du plan
                             </h3>
                             <p className={classes.hint}>
-                                Retirées après validation : leurs objets sont revenus à «&nbsp;Non contrôlé&nbsp;».
+                                Retirées après validation : leurs objets ont retrouvé le statut qu’ils avaient avant le
+                                plan.
                             </p>
                             <PlanParcelsTable
                                 controlPlanUuid={plan.uuid}
