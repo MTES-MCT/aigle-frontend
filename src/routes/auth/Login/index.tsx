@@ -6,6 +6,8 @@ import LayoutAuth from '@/components/auth/LayoutAuth';
 import ProConnectButton from '@/components/auth/ProConnectButton';
 import Input from '@/components/dsfr/Input';
 import PasswordInput from '@/components/dsfr/PasswordInput';
+import { SiteBannerNotice } from '@/components/SiteBanner';
+import { useLoginSiteBanner } from '@/hooks/useSiteBanner';
 import {
     AUTH_ERROR_MESSAGES,
     AUTH_ERROR_TRACKING_NAMES,
@@ -232,6 +234,7 @@ const Component: React.FC = () => {
     }, [resetProConnect]);
 
     const proConnectRequired = useProConnectRequired(form.values.email);
+    const { data: banner } = useLoginSiteBanner();
 
     const startProConnect = () => {
         setProConnectErrorMessage(undefined);
@@ -248,7 +251,11 @@ const Component: React.FC = () => {
     };
 
     return (
-        <LayoutAuth title="Connexion" heading="Connexion à AIGLE">
+        <LayoutAuth
+            title="Connexion"
+            heading="Connexion à AIGLE"
+            notice={banner ? <SiteBannerNotice banner={banner} /> : null}
+        >
             {ENVIRONMENT === 'preprod' ? (
                 <div className="fr-alert fr-alert--warning fr-alert--sm fr-mb-4w">
                     <p>

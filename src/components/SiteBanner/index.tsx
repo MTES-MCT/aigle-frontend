@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 
 import { useSiteBanner } from '@/hooks/useSiteBanner';
-import { SiteBannerContent, SiteBannerType } from '@/models/site-banner';
+import { isShownInApp, SiteBannerContent, SiteBannerType } from '@/models/site-banner';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
@@ -61,7 +61,8 @@ SiteBannerNotice.displayName = 'SiteBannerNotice';
 const Component: React.FC = () => {
     const { data: banner } = useSiteBanner();
     const ref = useRef<HTMLDivElement>(null);
-    const shown = !!banner?.visible;
+    // a super admin also reads the hidden banner, or the one of the login page only
+    const shown = !!banner?.visible && isShownInApp(banner.placement);
 
     useLayoutEffect(() => {
         const element = ref.current;

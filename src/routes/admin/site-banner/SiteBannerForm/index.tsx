@@ -10,14 +10,28 @@ import ErrorCard from '@/components/ui/ErrorCard';
 import Loader from '@/components/ui/Loader';
 import { useSiteBanner } from '@/hooks/useSiteBanner';
 import {
+    SITE_BANNER_PLACEMENT_LABELS,
+    SITE_BANNER_PLACEMENTS,
     SITE_BANNER_TYPE_LABELS,
     SITE_BANNER_TYPES,
     SiteBanner,
     SiteBannerInput,
+    SiteBannerPlacement,
     SiteBannerType,
 } from '@/models/site-banner';
 import api, { ApiError } from '@/utils/api';
-import { ActionIcon, Button, Group, Input, SegmentedControl, Switch, Text, TextInput } from '@mantine/core';
+import {
+    ActionIcon,
+    Button,
+    Group,
+    Input,
+    Radio,
+    SegmentedControl,
+    Stack,
+    Switch,
+    Text,
+    TextInput,
+} from '@mantine/core';
 import { isNotEmpty, useForm, UseFormReturnType } from '@mantine/form';
 import { IconDeviceFloppy, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -26,21 +40,30 @@ import classes from './index.module.scss';
 
 // as the API (core/serializers/site_banner.py)
 const MAX_LINKS = 4;
-const FIELD_NAMES = ['title', 'body', 'bannerType', 'visible', 'links'] as const;
+const FIELD_NAMES = ['title', 'body', 'bannerType', 'visible', 'placement', 'links'] as const;
 
 const EMPTY_FORM_VALUES: SiteBannerInput = {
     title: '',
     body: '',
     bannerType: 'INFO',
     visible: false,
+    placement: 'APP',
     links: [],
 };
 
-const bannerToFormValues = ({ title, body, bannerType, visible, links }: SiteBanner): SiteBannerInput => ({
+// how the preview reads where the banner will be
+const PLACEMENT_PREVIEW: Record<SiteBannerPlacement, string> = {
+    APP: 'en haut de toutes les pages de l’application',
+    LOGIN: 'en haut de la page de connexion',
+    APP_AND_LOGIN: 'en haut de la page de connexion et de toutes les pages de l’application',
+};
+
+const bannerToFormValues = ({ title, body, bannerType, visible, placement, links }: SiteBanner): SiteBannerInput => ({
     title,
     body,
     bannerType,
     visible,
+    placement,
     links: links.map(({ label, url }) => ({ label, url })),
 });
 
@@ -106,6 +129,7 @@ const Form: React.FC<FormProps> = ({ banner }) => {
             form.resetDirty(bannerToFormValues(saved));
             // the header shows the saved banner at once
             queryClient.setQueryData([siteBannerEndpoints.detail], saved);
+            queryClient.invalidateQueries({ queryKey: [siteBannerEndpoints.login] });
         },
         onError: (error) => {
             if (error.body && typeof error.body === 'object') {
@@ -121,8 +145,8 @@ const Form: React.FC<FormProps> = ({ banner }) => {
             <UnsavedChangesGuard isDirty={form.isDirty} />
             <h1>Bandeau d’information</h1>
             <Text size="sm" c="dimmed">
-                Un message affiché en haut de toutes les pages de l’application, pour tous les utilisateurs connectés,
-                tant qu’il est affiché.
+                Un message affiché en haut de la page de connexion, de toutes les pages de l’application (pour tous les
+                utilisateurs connectés), ou des deux, tant qu’il est affiché.
                 {banner
                     ? ` Dernière modification le ${format(new Date(banner.updatedAt), "dd/MM/yyyy 'à' HH:mm")}.`
                     : null}
@@ -138,6 +162,20 @@ const Form: React.FC<FormProps> = ({ banner }) => {
                 key={form.key('visible')}
                 {...form.getInputProps('visible', { type: 'checkbox' })}
             />
+
+            <Radio.Group
+                mt="md"
+                label="Où l’afficher"
+                value={form.values.placement}
+                onChange={(value) => form.setFieldValue('placement', value as SiteBannerPlacement)}
+                error={form.errors.placement}
+            >
+                <Stack mt="xs" gap="xs">
+                    {SITE_BANNER_PLACEMENTS.map((value) => (
+                        <Radio key={value} value={value} label={SITE_BANNER_PLACEMENT_LABELS[value]} />
+                    ))}
+                </Stack>
+            </Radio.Group>
 
             <Input.Wrapper mt="md" label="Type" description="Il fixe la couleur et l’icône du bandeau">
                 <SegmentedControl
@@ -220,7 +258,7 @@ const Form: React.FC<FormProps> = ({ banner }) => {
             <h2 className="form-sub-title">Aperçu</h2>
             <Text size="sm" c="dimmed">
                 {form.values.visible
-                    ? 'Le bandeau tel qu’il sera affiché une fois enregistré.'
+                    ? `Le bandeau tel qu’il sera affiché ${PLACEMENT_PREVIEW[form.values.placement]} une fois enregistré.`
                     : 'Le bandeau est masqué : il ne sera affiché à personne.'}
             </Text>
             <div className={classes.preview}>

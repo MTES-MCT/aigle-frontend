@@ -12,14 +12,17 @@ interface ComponentProps extends PropsWithChildren {
     title?: string;
     // the page's h1, at the top of the grey box
     heading?: string;
+    // a DSFR notice, at the very top of the page
+    notice?: React.ReactNode;
 }
 
 // The DSFR login page layout: the content in a grey box, centred.
-const Component: React.FC<ComponentProps> = ({ children, title, heading }: ComponentProps) => {
+const Component: React.FC<ComponentProps> = ({ children, title, heading, notice }: ComponentProps) => {
     return (
         <main id={MAIN_CONTENT_ID} className={classes.page}>
             <title>{getPageTitle(title)}</title>
-            <div className="fr-container fr-container--fluid">
+            {notice}
+            <div className={clsx('fr-container fr-container--fluid', classes.content)}>
                 <div className="fr-grid-row fr-grid-row--center">
                     <div className="fr-col-12 fr-col-md-8 fr-col-lg-6">
                         <Link to={DEFAULT_ROUTE} className={classes.brand} title="Accueil - Aigle">
