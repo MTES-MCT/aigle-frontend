@@ -5,11 +5,15 @@ export const MAIN_CONTENT_ID = 'contenu';
 
 export const getPageTitle = (title?: string) => (title ? `${title} | Aigle` : 'Aigle');
 
+// the fixed header, with the site banner a super admin may show in it
+export const getHeaderHeight = () =>
+    document.querySelector<HTMLElement>('header.fr-header')?.offsetHeight ?? HEADER_HEIGHT_PX;
+
 // scrolls the page to the element, which would otherwise end up under the fixed header
 export const scrollBelowHeader = (element: HTMLElement | null) => {
     if (element) {
         window.scrollTo({
-            top: element.getBoundingClientRect().top + window.scrollY - HEADER_HEIGHT_PX,
+            top: element.getBoundingClientRect().top + window.scrollY - getHeaderHeight(),
             behavior: 'smooth',
         });
     }

@@ -11,7 +11,7 @@ import { colors } from '@/utils/colors';
 
 export const DEFAULT_ROUTE = '/';
 
-// Must match $header-height in constants.scss — used to offset scroll targets under the fixed header.
+// $header-height in constants.scss without the site banner: read the real one with getHeaderHeight().
 export const HEADER_HEIGHT_PX = 128;
 // Must match $header-body-height: the header without its nav row, as in the admin section.
 export const HEADER_BODY_HEIGHT_PX = 72;

@@ -5,7 +5,7 @@ import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { Webinar } from '@/models/help-center';
 import api from '@/utils/api';
 import { isBrevoChatEnabled, openBrevoChat } from '@/utils/brevo';
-import { HEADER_HEIGHT_PX } from '@/utils/constants';
+import { getHeaderHeight } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -140,7 +140,7 @@ const Component: React.FC = () => {
             const element = document.getElementById(anchorTarget.id);
             if (element) {
                 window.scrollTo({
-                    top: element.getBoundingClientRect().top + window.scrollY - HEADER_HEIGHT_PX - 16,
+                    top: element.getBoundingClientRect().top + window.scrollY - getHeaderHeight() - 16,
                     behavior: 'smooth',
                 });
             }

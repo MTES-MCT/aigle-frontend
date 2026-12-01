@@ -1,17 +1,17 @@
-import { Button, PasswordInput, TextInput } from '@mantine/core';
 import { isEmail, useForm, UseFormReturnType } from '@mantine/form';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
 import ProConnectButton from '@/components/auth/ProConnectButton';
-import ErrorCard from '@/components/ui/ErrorCard';
-import WarningCard from '@/components/ui/WarningCard';
+import Input from '@/components/dsfr/Input';
+import PasswordInput from '@/components/dsfr/PasswordInput';
 import {
     AUTH_ERROR_MESSAGES,
     AUTH_ERROR_TRACKING_NAMES,
     AuthErrorCause,
     getAuthErrorCause,
+    toFieldError,
 } from '@/routes/auth/errors';
 import { describeProConnectError } from '@/routes/auth/proconnect-errors';
 import { useAuth } from '@/store/slices/auth';
@@ -248,36 +248,48 @@ const Component: React.FC = () => {
     };
 
     return (
-        <LayoutAuth>
+        <LayoutAuth title="Connexion" heading="Connexion à AIGLE">
             {ENVIRONMENT === 'preprod' ? (
-                <WarningCard title="Environement de pré-production">
-                    <p>Vous êtes actuellement connecté à l&apos;environement de pré-production</p>
+                <div className="fr-alert fr-alert--warning fr-alert--sm fr-mb-4w">
                     <p>
-                        Pour accéder à la version classique, veuillez cliquer ci-dessous:
-                        <Button mt="md" fullWidth component={Link} to="https://aigle.beta.gouv.fr/">
-                            AIGLE
-                        </Button>
+                        Environnement de pré-production. La version classique est sur{' '}
+                        <a className="fr-link fr-link--sm" href="https://aigle.beta.gouv.fr/">
+                            aigle.beta.gouv.fr
+                        </a>
+                        .
                     </p>
-                </WarningCard>
+                </div>
             ) : null}
 
-            <form className={classes.form} onSubmit={form.onSubmit(handleSubmit)}>
-                {errorMessage ? <ErrorCard className={classes['error-card']}>{errorMessage}</ErrorCard> : null}
-                <TextInput
-                    mt="md"
-                    withAsterisk
-                    label="Email"
-                    placeholder="jean.dupont@email.com"
-                    key={form.key('email')}
-                    {...form.getInputProps('email')}
+            <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
+                {errorMessage ? (
+                    <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+                        <p>{errorMessage}</p>
+                    </div>
+                ) : null}
+
+                <p className="fr-text--sm fr-mb-2w">Tous les champs sont obligatoires.</p>
+
+                <Input
+                    label="Adresse électronique"
+                    hint="Format attendu : nom@domaine.fr"
+                    type="email"
+                    name="email"
+                    autoComplete="username"
+                    spellCheck={false}
+                    aria-required
+                    value={form.values.email}
+                    onChange={(event) => form.setFieldValue('email', event.currentTarget.value)}
+                    error={toFieldError(form.errors.email)}
                 />
+
                 {proConnectRequired ? (
                     <div className={classes.proconnect}>
-                        <p className={classes['proconnect-notice']}>
-                            Les super-administrateurs se connectent avec ProConnect.
-                        </p>
+                        <p>Les super-administrateurs se connectent avec ProConnect.</p>
                         {proConnectErrorMessage ? (
-                            <ErrorCard className={classes['proconnect-error-card']}>{proConnectErrorMessage}</ErrorCard>
+                            <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+                                <p>{proConnectErrorMessage}</p>
+                            </div>
                         ) : null}
                         <ProConnectButton
                             onClick={startProConnect}
@@ -291,30 +303,30 @@ const Component: React.FC = () => {
                 ) : (
                     <>
                         <PasswordInput
-                            mt="md"
-                            withAsterisk
                             label="Mot de passe"
-                            placeholder="••••••••"
-                            key={form.key('password')}
-                            {...form.getInputProps('password')}
-                        />
-                        <div className={classes['reset-password-link-container']}>
-                            <Link
-                                className={classes['reset-password-link']}
-                                to={`/reset-password?email=${encodeURIComponent(form.getValues().email)}`}
-                            >
-                                Mot de passe oublié ?
-                            </Link>
-                        </div>
-                        <div className="form-actions">
-                            <Button
-                                type="submit"
-                                disabled={mutation.status === 'pending'}
-                                loading={mutation.status === 'pending'}
-                            >
-                                Connexion
-                            </Button>
-                        </div>
+                            name="password"
+                            autoComplete="current-password"
+                            aria-required
+                            value={form.values.password}
+                            onChange={(event) => form.setFieldValue('password', event.currentTarget.value)}
+                            error={toFieldError(form.errors.password)}
+                        >
+                            <p>
+                                <Link
+                                    className="fr-link"
+                                    to={`/reset-password?email=${encodeURIComponent(form.values.email)}`}
+                                >
+                                    Mot de passe oublié ?
+                                </Link>
+                            </p>
+                        </PasswordInput>
+                        <ul className="fr-btns-group">
+                            <li>
+                                <button className="fr-btn fr-mt-2v" type="submit" disabled={mutation.isPending}>
+                                    {mutation.isPending ? 'Connexion…' : 'Se connecter'}
+                                </button>
+                            </li>
+                        </ul>
                     </>
                 )}
             </form>

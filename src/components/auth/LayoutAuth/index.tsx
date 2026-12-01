@@ -1,26 +1,48 @@
-import { Image } from '@mantine/core';
+import clsx from 'clsx';
 import React, { PropsWithChildren } from 'react';
 
 import logoImg from '@/assets/logo.png';
+import marianneImg from '@/assets/marianne.svg';
 import { DEFAULT_ROUTE } from '@/utils/constants';
-import { getPageTitle } from '@/utils/html';
+import { getPageTitle, MAIN_CONTENT_ID } from '@/utils/html';
 import { Link } from 'react-router-dom';
 import classes from './index.module.scss';
 
 interface ComponentProps extends PropsWithChildren {
     title?: string;
+    // the page's h1, at the top of the grey box
+    heading?: string;
 }
 
-const Component: React.FC<ComponentProps> = ({ children, title }: ComponentProps) => {
+// The DSFR login page layout: the content in a grey box, centred.
+const Component: React.FC<ComponentProps> = ({ children, title, heading }: ComponentProps) => {
     return (
-        <div className={classes.container}>
+        <main id={MAIN_CONTENT_ID} className={classes.page}>
             <title>{getPageTitle(title)}</title>
-            <Link to={DEFAULT_ROUTE}>
-                <Image mb="md" src={logoImg} className={classes.logo} alt="Logo Aigle" h="100%" fit="contain" />
-            </Link>
-
-            {children}
-        </div>
+            <div className="fr-container fr-container--fluid">
+                <div className="fr-grid-row fr-grid-row--center">
+                    <div className="fr-col-12 fr-col-md-8 fr-col-lg-6">
+                        <Link to={DEFAULT_ROUTE} className={classes.brand} title="Accueil - Aigle">
+                            <img className={classes.marianne} src={marianneImg} alt="République française" />
+                            <img className={classes.logo} src={logoImg} alt="Aigle" />
+                        </Link>
+                        <div
+                            className={clsx(
+                                'fr-container fr-background-alt--grey fr-px-md-0 fr-py-10v fr-py-md-14v',
+                                classes.box,
+                            )}
+                        >
+                            <div className="fr-grid-row fr-grid-row--center">
+                                <div className="fr-col-12 fr-col-md-9 fr-col-lg-8">
+                                    {heading ? <h1 className="fr-h3 fr-mb-3w">{heading}</h1> : null}
+                                    {children}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
     );
 };
 

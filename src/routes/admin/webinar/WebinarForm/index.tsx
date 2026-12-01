@@ -2,23 +2,19 @@ import React, { useState } from 'react';
 
 import { webinarEndpoints } from '@/api/endpoints';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
+import RichTextField from '@/components/admin/RichTextField';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
 import ErrorCard from '@/components/ui/ErrorCard';
 import Loader from '@/components/ui/Loader';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { Webinar } from '@/models/help-center';
 import api, { ApiError } from '@/utils/api';
-import { Button, Group, Input, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { DateInput, TimeInput } from '@mantine/dates';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
-import { RichTextEditor } from '@mantine/tiptap';
 import { IconCalendarPlus, IconTrash } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import LinkExtension from '@tiptap/extension-link';
-import Underline from '@tiptap/extension-underline';
-import { useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { format, parse } from 'date-fns';
 import { Link, useParams } from 'react-router-dom';
 import classes from './index.module.scss';
@@ -88,60 +84,6 @@ const validateOptionalUrl = (value: string) => {
     } catch {
         return "Le format du lien est invalide (ex : 'https://…')";
     }
-};
-
-interface DescriptionEditorProps {
-    initialContent: string;
-    onChange: (html: string) => void;
-    error?: React.ReactNode;
-}
-
-// Only what the API keeps: paragraphs, emphasis, lists and links (see aigle-api core/utils/html.py).
-const DescriptionEditor: React.FC<DescriptionEditorProps> = ({ initialContent, onChange, error }) => {
-    const editor = useEditor({
-        extensions: [
-            StarterKit.configure({
-                heading: false,
-                blockquote: false,
-                code: false,
-                codeBlock: false,
-                horizontalRule: false,
-            }),
-            Underline,
-            LinkExtension.configure({ openOnClick: false }),
-        ],
-        content: initialContent,
-        onUpdate: ({ editor }) => onChange(editor.isEmpty ? '' : editor.getHTML()),
-    });
-
-    return (
-        <Input.Wrapper mt="md" label="Description" error={error}>
-            <RichTextEditor editor={editor} className={classes.editor}>
-                <RichTextEditor.Toolbar>
-                    <RichTextEditor.ControlsGroup>
-                        <RichTextEditor.Bold />
-                        <RichTextEditor.Italic />
-                        <RichTextEditor.Underline />
-                        <RichTextEditor.Strikethrough />
-                        <RichTextEditor.ClearFormatting />
-                    </RichTextEditor.ControlsGroup>
-                    <RichTextEditor.ControlsGroup>
-                        <RichTextEditor.BulletList />
-                        <RichTextEditor.OrderedList />
-                    </RichTextEditor.ControlsGroup>
-                    <RichTextEditor.ControlsGroup>
-                        <RichTextEditor.Link />
-                        <RichTextEditor.Unlink />
-                    </RichTextEditor.ControlsGroup>
-                    <RichTextEditor.ControlsGroup>
-                        <RichTextEditor.Undo />
-                        <RichTextEditor.Redo />
-                    </RichTextEditor.ControlsGroup>
-                </RichTextEditor.Toolbar>
-                <RichTextEditor.Content />
-            </RichTextEditor>
-        </Input.Wrapper>
-    );
 };
 
 interface FormProps {
@@ -231,7 +173,8 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }) => {
                 {...form.getInputProps('title')}
             />
 
-            <DescriptionEditor
+            <RichTextField
+                label="Description"
                 initialContent={initialValues.description}
                 onChange={(html) => form.setFieldValue('description', html)}
                 error={form.errors.description}

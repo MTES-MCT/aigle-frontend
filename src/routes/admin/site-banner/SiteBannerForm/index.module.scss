@@ -1,0 +1,29 @@
+.type-control {
+    display: flex;
+    max-width: 30rem;
+}
+
+.link-label {
+    flex: 1 1 15rem;
+}
+
+.link-url {
+    flex: 2 1 20rem;
+}
+
+// level with the inputs, under their label
+.link-remove {
+    margin-top: 1.6rem;
+}
+
+.preview {
+    margin-top: var(--mantine-spacing-sm);
+
+    overflow: hidden;
+
+    border: 1px solid var(--border-default-grey);
+}
+
+.preview-hidden {
+    opacity: 0.5;
+}

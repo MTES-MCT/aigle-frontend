@@ -3,6 +3,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import aigleLogoImg from '@/assets/logo.png';
 import marianneImg from '@/assets/marianne.svg';
 import Collapse from '@/components/dsfr/Collapse';
+import SiteBanner from '@/components/SiteBanner';
 import UserGroupSelector from '@/components/UserGroupSelector';
 import { UserRole } from '@/models/user';
 import { trackContact } from '@/routes/HelpCenter/tracking';
@@ -339,6 +340,8 @@ const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
                 </nav>
             </div>
             <header role="banner" className={clsx('fr-header', !mainNav && classes['header-without-nav'])}>
+                {/* the DSFR notice goes above the header */}
+                <SiteBanner />
                 <div className="fr-header__body">
                     <div className="fr-container">
                         <div className="fr-header__body-row">

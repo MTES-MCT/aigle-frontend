@@ -1,5 +1,5 @@
 import Accordion from '@/components/dsfr/Accordion';
-import { HEADER_HEIGHT_PX } from '@/utils/constants';
+import { getHeaderHeight } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
 import React from 'react';
 import { EXERCISES, EXERCISES_INTRO, PATH_VALIDATION } from '../content/exercises';
@@ -36,7 +36,7 @@ const Component: React.FC<ComponentProps> = ({ expandedId, onToggle, onPlay }: C
                 // The button that was pressed is now inside a collapsed panel: move focus with the reader.
                 element.querySelector<HTMLButtonElement>('.fr-accordion__btn')?.focus({ preventScroll: true });
                 window.scrollTo({
-                    top: element.getBoundingClientRect().top + window.scrollY - HEADER_HEIGHT_PX - 16,
+                    top: element.getBoundingClientRect().top + window.scrollY - getHeaderHeight() - 16,
                     behavior: 'smooth',
                 });
             }

@@ -1,7 +1,7 @@
 @use '@/constants.scss' as constants;
 
 /* under the fixed header and the page's own padding: where the map pins, and what a card scrolled to clears */
-$pin-top: constants.$header-height + constants.$content-padding;
+$pin-top: calc(#{constants.$header-height} + #{constants.$content-padding});
 /* down to the bottom of the screen, where the bar of the list is: the sheet's footer sits level with it */
 $pinned-height: calc(100dvh - #{$pin-top});
 

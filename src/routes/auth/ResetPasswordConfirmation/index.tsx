@@ -1,40 +1,30 @@
-import { Alert, Button, PasswordInput } from '@mantine/core';
-import { UseFormReturnType, useForm } from '@mantine/form';
+import { useForm, UseFormReturnType } from '@mantine/form';
 import React, { useState } from 'react';
 
 import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
-import ErrorCard from '@/components/ui/ErrorCard';
-import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause } from '@/routes/auth/errors';
+import PasswordInput from '@/components/dsfr/PasswordInput';
+import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause, toFieldError } from '@/routes/auth/errors';
 import api, { ApiError } from '@/utils/api';
 import { PASSWORD_MIN_LENGTH } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
-import { IconCheck } from '@tabler/icons-react';
-import { UseMutationResult, useMutation } from '@tanstack/react-query';
+import { useMutation, UseMutationResult } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import classes from './index.module.scss';
 
-const Success: React.FC = () => {
-    return (
-        <LayoutAuth title="Mot de passe oublié - succès">
-            <Alert
-                className={classes['success-card']}
-                mt="md"
-                variant="light"
-                color="green"
-                title="Mot de passe réinitialisé"
-                icon={<IconCheck />}
-            >
-                <p>Votre mot de passe a été réinitialisé avec succès !</p>
-                <p>Vous pouvez désormais vous connecter avec votre nouveau mot de passe</p>
-            </Alert>
-            <Button component={Link} to="/login" mt="md">
-                Page de connexion
-            </Button>
-        </LayoutAuth>
-    );
-};
+const HEADING = 'Nouveau mot de passe';
+
+const Success: React.FC = () => (
+    <LayoutAuth title={HEADING} heading={HEADING}>
+        <div className="fr-alert fr-alert--success fr-mb-4w" role="status">
+            <h2 className="fr-alert__title">Mot de passe modifié</h2>
+            <p>Vous pouvez désormais vous connecter avec votre nouveau mot de passe.</p>
+        </div>
+        <Link className="fr-btn" to="/login">
+            Se connecter
+        </Link>
+    </LayoutAuth>
+);
 
 interface FormValues {
     newPassword: string;
@@ -124,47 +114,61 @@ const Component: React.FC = () => {
     }
 
     return (
-        <LayoutAuth>
-            <form className={classes.form} onSubmit={form.onSubmit(handleSubmit)}>
+        <LayoutAuth title={HEADING} heading={HEADING}>
+            <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
                 {error?.kind === 'link' ? (
-                    <ErrorCard className={classes['error-card']} title="Lien de réinitialisation invalide ou expiré">
+                    <div className="fr-alert fr-alert--error fr-mb-3w" role="alert">
+                        <h2 className="fr-alert__title">Lien invalide ou expiré</h2>
                         <p>
-                            Essayez de <Link to="/reset-password">re-générer un lien de réinitialisation</Link>
+                            <Link className="fr-link fr-link--sm" to="/reset-password">
+                                Demandez un nouveau lien
+                            </Link>
+                            . Si le problème persiste, contactez les administrateurs.
                         </p>
-                        <p>Si le problème persiste, contactez les administrateurs</p>
-                    </ErrorCard>
+                    </div>
                 ) : null}
                 {error?.kind === 'password' ? (
-                    <ErrorCard className={classes['error-card']} title="Mot de passe refusé">
-                        <p>Choisissez un autre mot de passe : la raison du refus est indiquée sous le champ.</p>
-                    </ErrorCard>
+                    <div className="fr-alert fr-alert--error fr-mb-3w" role="alert">
+                        <h2 className="fr-alert__title">Mot de passe refusé</h2>
+                        <p>Choisissez-en un autre : la raison du refus est indiquée sous le champ.</p>
+                    </div>
                 ) : null}
                 {error?.kind === 'other' ? (
-                    <ErrorCard className={classes['error-card']} title="Erreur lors du changement de mot de passe">
+                    <div className="fr-alert fr-alert--error fr-mb-3w" role="alert">
+                        <h2 className="fr-alert__title">Le mot de passe n’a pas pu être changé</h2>
                         <p>{error.message}</p>
-                    </ErrorCard>
+                    </div>
                 ) : null}
+
+                <p className="fr-text--sm fr-mb-2w">Tous les champs sont obligatoires.</p>
+
                 <PasswordInput
-                    mt="md"
-                    withAsterisk
-                    label="Mot de passe"
-                    placeholder="••••••••"
-                    key={form.key('newPassword')}
-                    {...form.getInputProps('newPassword')}
+                    className="fr-mb-3w"
+                    label="Nouveau mot de passe"
+                    hint={`${PASSWORD_MIN_LENGTH} caractères minimum`}
+                    name="newPassword"
+                    autoComplete="new-password"
+                    aria-required
+                    value={form.values.newPassword}
+                    onChange={(event) => form.setFieldValue('newPassword', event.currentTarget.value)}
+                    error={toFieldError(form.errors.newPassword)}
                 />
                 <PasswordInput
-                    mt="md"
-                    withAsterisk
-                    label="Confirmation de mot de passe"
-                    placeholder="••••••••"
-                    key={form.key('newPasswordConfirm')}
-                    {...form.getInputProps('newPasswordConfirm')}
+                    label="Confirmation du nouveau mot de passe"
+                    name="newPasswordConfirm"
+                    autoComplete="new-password"
+                    aria-required
+                    value={form.values.newPasswordConfirm}
+                    onChange={(event) => form.setFieldValue('newPasswordConfirm', event.currentTarget.value)}
+                    error={toFieldError(form.errors.newPasswordConfirm)}
                 />
-                <div className="form-actions">
-                    <Button type="submit" disabled={mutation.isPending} loading={mutation.isPending}>
-                        Changer le mot de passe
-                    </Button>
-                </div>
+                <ul className="fr-btns-group fr-mt-4w">
+                    <li>
+                        <button className="fr-btn" type="submit" disabled={mutation.isPending}>
+                            {mutation.isPending ? 'Enregistrement…' : 'Changer le mot de passe'}
+                        </button>
+                    </li>
+                </ul>
             </form>
         </LayoutAuth>
     );

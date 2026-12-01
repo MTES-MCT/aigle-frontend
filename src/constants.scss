@@ -1,9 +1,11 @@
 $shadow: 0 0 10px 2px #00000019;
 
-// The header stacks a tools row over the DSFR nav bar; the sum is what every page offsets by.
+// The header stacks a tools row over the DSFR nav bar, under the site banner when a super admin shows
+// one (components/SiteBanner sets its height); the sum is what every page offsets by.
 $header-body-height: 72px;
 $header-nav-height: 56px;
-$header-height: $header-body-height + $header-nav-height;
+$site-banner-height: var(--site-banner-height, 0px);
+$header-height: calc(#{$header-body-height + $header-nav-height} + #{$site-banner-height});
 $content-padding: 16px;
 
 $margin-map-elements: 10px;

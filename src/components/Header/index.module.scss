@@ -45,7 +45,7 @@
 
 // higher specificity than the global `header.fr-header` height
 header.header-without-nav:global(.fr-header) {
-    height: constants.$header-body-height;
+    height: calc(#{constants.$header-body-height} + #{constants.$site-banner-height});
 
     // on desktop the menu modal is the nav row: nothing left to show in it
     @media (min-width: 62em) {

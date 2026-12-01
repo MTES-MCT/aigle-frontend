@@ -16,6 +16,7 @@ import {
     IconMap,
     IconPresentation,
     IconReportAnalytics,
+    IconSpeakerphone,
     IconTerminal,
     IconUser,
     IconUsers,
@@ -37,7 +38,7 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
     return (
         <AppShell
             header={{
-                height: HEADER_BODY_HEIGHT_PX,
+                height: `calc(${HEADER_BODY_HEIGHT_PX}px + var(--site-banner-height, 0px))`,
             }}
             navbar={{
                 width: 300,
@@ -128,6 +129,15 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
                         to="/admin/webinars"
                         active={pathname.includes('/admin/webinars')}
                         leftSection={<IconPresentation size={ICON_SIZE} />}
+                    />
+                ) : null}
+                {userMe?.userRole === 'SUPER_ADMIN' ? (
+                    <NavLink
+                        label="Bandeau d’information"
+                        component={Link}
+                        to="/admin/site-banner"
+                        active={pathname.includes('/admin/site-banner')}
+                        leftSection={<IconSpeakerphone size={ICON_SIZE} />}
                     />
                 ) : null}
                 {userMe?.userRole === 'SUPER_ADMIN' ? (

@@ -1,14 +1,37 @@
-.container {
-    height: 100vh;
-    padding: 32px;
+.page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 2rem 0;
 
+    @media (min-width: 48em) {
+        padding: 3.5rem 0;
+    }
+}
+
+.brand {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    flex-direction: column;
+    justify-content: center;
+    gap: 1.5rem;
+
+    margin-bottom: 2rem;
+
+    // no DSFR link underline under the logos
+    background-image: none;
+
+    .marianne {
+        height: 3rem;
+        width: auto;
+    }
 
     .logo {
-        width: 100%;
-        max-width: 24em;
+        width: 12rem;
+        max-width: 50%;
+        height: auto;
     }
+}
+
+// the mantine pages (password reset) set no width of their own
+.box {
+    max-width: 100%;
 }
