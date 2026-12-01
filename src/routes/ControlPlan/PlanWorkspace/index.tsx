@@ -14,6 +14,7 @@ import {
     ControlPlanWave,
 } from '@/models/control-plan';
 import { Paginated } from '@/models/data';
+import BinButton from '@/routes/ControlPlan/BinButton';
 import { CriteriaSummary as CriteriaSummaryData } from '@/routes/ControlPlan/criteria';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
 import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
@@ -21,7 +22,7 @@ import { useWorkspaceLayout } from '@/routes/ControlPlan/layout-context';
 import CriteriaSummary from '@/routes/ControlPlan/PlanWorkspace/CriteriaSummary';
 import ObjectSheet from '@/routes/ControlPlan/PlanWorkspace/ObjectSheet';
 import ParcelCard from '@/routes/ControlPlan/PlanWorkspace/ParcelCard';
-import { getParcelName, getToVerifyCount, ParcelCardSection } from '@/routes/ControlPlan/PlanWorkspace/parcels';
+import { DraftSection, getParcelName, getToVerifyCount, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
 import PlanMap from '@/routes/ControlPlan/PlanWorkspace/PlanMap';
 import {
     formatCount,
@@ -49,7 +50,7 @@ interface Sheet {
     objects: ControlPlanParcelObject[];
 }
 
-const useSectionParcels = (controlPlanUuid: string, section: ParcelCardSection, limit: number, enabled = true) =>
+const useSectionParcels = (controlPlanUuid: string, section: DraftSection, limit: number, enabled = true) =>
     useQuery({
         queryKey: [controlPlanParcelEndpoints.list, controlPlanUuid, section, limit],
         queryFn: ({ signal }) =>
@@ -97,11 +98,11 @@ const Component: React.FC<ComponentProps> = ({
     focusOnMount,
     onValidated,
 }: ComponentProps) => {
-    useWorkspaceLayout();
+    useWorkspaceLayout('wave');
     const queryClient = useQueryClient();
     const { eventEmitter } = useMap();
-    const [tab, setTab] = useState<ParcelCardSection>('PROPOSED');
-    const [limits, setLimits] = useState<Record<ParcelCardSection, number>>({
+    const [tab, setTab] = useState<DraftSection>('PROPOSED');
+    const [limits, setLimits] = useState<Record<DraftSection, number>>({
         PROPOSED: Math.max(PAGE_SIZE, wave.parcelsCount + wave.proposal.addedCount),
         WAITING: PAGE_SIZE,
         EXCLUDED: PAGE_SIZE,
@@ -148,9 +149,7 @@ const Component: React.FC<ComponentProps> = ({
         );
 
     const openSheet = (parcel: ControlPlanParcel, objectUuid?: string) => {
-        const first =
-            objectUuid ??
-            parcel.objects.find(({ validationStatus }) => validationStatus === 'DETECTED_NOT_VERIFIED')?.uuid;
+        const first = objectUuid ?? parcel.objects.find(isToVerify)?.uuid;
         if (!first) {
             return;
         }
@@ -221,8 +220,7 @@ const Component: React.FC<ComponentProps> = ({
 
     const total = sectionQuery.data?.count ?? 0;
     const loaded = sectionQuery.data?.results.length ?? 0;
-    const belowCount = tab === 'PROPOSED' && !proposal.waitingCount && proposal.proposedCount < wave.parcelsCount;
-    const tabs: TabsItem<ParcelCardSection>[] = [
+    const tabs: TabsItem<DraftSection>[] = [
         { value: 'PROPOSED', label: `Proposées (${formatBigInt(proposal.proposedCount)})` },
         { value: 'WAITING', label: `Liste d’attente (${formatBigInt(proposal.waitingCount)})`, shortLabel: 'Attente' },
         { value: 'EXCLUDED', label: `Écartées (${formatBigInt(proposal.excludedCount)})` },
@@ -231,24 +229,30 @@ const Component: React.FC<ComponentProps> = ({
     // the card just excluded leaves a notice in its place
     const undoIndex =
         tab === 'PROPOSED' && lastExclusion ? Math.min(lastExclusion.index, listedParcels.length) : undefined;
+    // one line: a narrow column cuts the text, never the way back
+    const undoText = lastExclusion
+        ? `Parcelle ${getParcelName(lastExclusion.exclusion)} écartée${
+              lastExclusion.exclusion.replacement
+                  ? `, remplacée par ${getParcelName(lastExclusion.exclusion.replacement)} de la liste d’attente`
+                  : ''
+          }.`
+        : '';
     const undoNotice = lastExclusion ? (
         <li className={classes.undo}>
-            <div className="fr-alert fr-alert--info fr-alert--sm" role="status">
-                <p>
-                    Parcelle {getParcelName(lastExclusion.exclusion)} écartée.
-                    {lastExclusion.exclusion.replacement
-                        ? ` La parcelle ${getParcelName(lastExclusion.exclusion.replacement)}, première de la liste d’attente, prend sa place en bas de liste.`
-                        : ''}{' '}
-                    <button
-                        type="button"
-                        className="fr-link fr-link--sm"
-                        disabled={undoMutation.isPending}
-                        onClick={() => undoMutation.mutate(lastExclusion.exclusion)}
-                    >
-                        Annuler
-                    </button>
-                </p>
-            </div>
+            <p className={classes['undo-notice']} role="status">
+                <span className="fr-icon-information-fill fr-icon--sm" aria-hidden="true" />
+                <span className={classes['undo-text']} title={undoText}>
+                    {undoText}
+                </span>
+                <button
+                    type="button"
+                    className="fr-link fr-link--sm"
+                    disabled={undoMutation.isPending}
+                    onClick={() => undoMutation.mutate(lastExclusion.exclusion)}
+                >
+                    Annuler
+                </button>
+            </p>
         </li>
     ) : null;
 
@@ -361,22 +365,14 @@ const Component: React.FC<ComponentProps> = ({
                         />
                     ) : null}
                     <div className={classes['head-actions']}>
+                        {/* short, to stay on the line of the criteria it edits */}
                         <button
                             type="button"
-                            className="fr-btn fr-btn--sm fr-btn--secondary fr-btn--icon-left fr-icon-edit-line"
+                            className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-btn--icon-left fr-icon-edit-line"
                             onClick={onEditCriteria}
                         >
-                            Modifier les critères
+                            Modifier<span className="fr-sr-only"> les critères</span>
                         </button>
-                        {plan.canEdit && (onAbandon || onDeletePlan) ? (
-                            <button
-                                type="button"
-                                className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-btn--icon-left fr-icon-delete-line"
-                                onClick={onAbandon ?? onDeletePlan}
-                            >
-                                {onAbandon ? 'Abandonner la vague' : 'Supprimer le plan'}
-                            </button>
-                        ) : null}
                     </div>
                 </div>
 
@@ -442,14 +438,6 @@ const Component: React.FC<ComponentProps> = ({
                                 ) : null}
                             </div>
                         ) : null}
-                        {belowCount ? (
-                            <p className={classes.mention}>
-                                La liste d’attente est vide : {firstWave ? 'le plan' : 'la vague'} compte{' '}
-                                {formatCount(proposal.proposedCount, 'parcelle')} au lieu de{' '}
-                                {formatBigInt(wave.parcelsCount)}.
-                            </p>
-                        ) : null}
-
                         <div className={classes.scroll} aria-busy={sortPending || sectionQuery.isFetching}>
                             {sortPending ? (
                                 <p className={clsx('fr-alert fr-alert--info fr-alert--sm', classes.pending)}>
@@ -480,17 +468,25 @@ const Component: React.FC<ComponentProps> = ({
                                 </p>
                             ) : null}
                         </div>
-                        <button
-                            type="button"
-                            className="fr-btn"
-                            disabled={!proposal.proposedCount || sortPending}
-                            onClick={() => {
-                                trackControlPlanEvent('Validation ouverte', undefined, proposal.proposedCount);
-                                setValidateOpened(true);
-                            }}
-                        >
-                            {firstWave ? 'Valider le plan' : 'Ajouter au plan'}
-                        </button>
+                        <div className={classes['bar-actions']}>
+                            {onAbandon || onDeletePlan ? (
+                                <BinButton
+                                    label={onAbandon ? `Abandonner la vague ${wave.number}` : 'Supprimer le plan'}
+                                    onClick={() => (onAbandon ?? onDeletePlan)?.()}
+                                />
+                            ) : null}
+                            <button
+                                type="button"
+                                className="fr-btn"
+                                disabled={!proposal.proposedCount || sortPending}
+                                onClick={() => {
+                                    trackControlPlanEvent('Validation ouverte', undefined, proposal.proposedCount);
+                                    setValidateOpened(true);
+                                }}
+                            >
+                                {firstWave ? 'Valider le plan' : 'Ajouter au plan'}
+                            </button>
+                        </div>
                     </div>
                 ) : null}
             </div>
@@ -512,6 +508,7 @@ const Component: React.FC<ComponentProps> = ({
                 {sheet ? (
                     <div className={classes.layer}>
                         <ObjectSheet
+                            mode="verify"
                             objects={sheet.objects}
                             parcel={sheetParcel}
                             objectUuid={sheet.objectUuid}

@@ -1,4 +1,5 @@
 import { detectionEndpoints } from '@/api/endpoints';
+import DetectionControlPlan from '@/components/DetectionDetail/DetectionControlPlan';
 import DetectionDetailDetectionData from '@/components/DetectionDetail/DetectionDetailDetectionData';
 import DetectionDetailDetectionObject from '@/components/DetectionDetail/DetectionDetailDetectionObject';
 import DetectionTileHistory from '@/components/DetectionDetail/DetectionTileHistory';
@@ -47,6 +48,10 @@ import classes from './index.module.scss';
 
 type SignalementPDFType = 'detectionObject' | 'parcel';
 
+// The sheet inside the control plan: no report, letter or outside map to issue from there. Its objects are verified
+// (the validation status alone) while a wave is prepared, then followed up (the control status too).
+export type ControlPlanSheetMode = 'verify' | 'follow-up';
+
 const getGoogleMapLink = (point: Position) => `https://www.google.com/maps/?t=k&q=${point[1]},${point[0]}`;
 
 const getLoadErrorMessage = (error: Error) => {
@@ -68,8 +73,8 @@ interface ComponentInnerProps {
     detectionHidden?: boolean;
     setDetectionUnhidden?: () => void;
     onClose: () => void;
-    // in the control plan: the validation status alone is shown and editable, no main map to point at
-    controlPlanMode?: boolean;
+    // in the control plan: no main map to point at
+    controlPlanMode?: ControlPlanSheetMode;
 }
 
 const ComponentInner: React.FC<ComponentInnerProps> = ({
@@ -79,7 +84,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
     detectionHidden,
     setDetectionUnhidden,
     onClose,
-    controlPlanMode = false,
+    controlPlanMode,
 }) => {
     const { eventEmitter } = useMap();
     const { objectsFilter, updateObjectsFilter } = useObjectsFilter();
@@ -166,7 +171,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
     const detectionData = (
         <DetectionDetailDetectionData
             detectionObject={detectionObject}
-            validationOnly={controlPlanMode}
+            compact={!!controlPlanMode}
+            validationOnly={controlPlanMode === 'verify'}
             detectionRefreshing={detectionObjectRefreshing}
             initialDetection={initialDetection}
             tileSetSelected={tileSetSelected}
@@ -510,6 +516,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                 <DetectionDetailDetectionObject detectionObject={detectionObject} />
                 {controlPlanMode ? null : detectionData}
                 <DetectionTileHistory detectionObject={detectionObject} setTileSetSelected={selectTileSetFromHistory} />
+                {/* the plan's own sheet is already in the plan */}
+                {controlPlanMode ? null : <DetectionControlPlan detectionObject={detectionObject} />}
             </div>
         </ScrollArea>
     );
@@ -521,7 +529,7 @@ interface ComponentProps {
     detectionHidden?: boolean;
     setDetectionUnhidden?: () => void;
     onClose: () => void;
-    controlPlanMode?: boolean;
+    controlPlanMode?: ControlPlanSheetMode;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -530,7 +538,7 @@ const Component: React.FC<ComponentProps> = ({
     detectionHidden = false,
     setDetectionUnhidden,
     onClose,
-    controlPlanMode = false,
+    controlPlanMode,
 }: ComponentProps) => {
     const {
         detectionObject,

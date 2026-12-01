@@ -3,8 +3,8 @@ import React, { useState } from 'react';
 import { controlPlanEndpoints } from '@/api/endpoints';
 import { ControlPlan, ControlPlanValidationReport, ControlPlanWave } from '@/models/control-plan';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
-import FollowUp from '@/routes/ControlPlan/FollowUp';
 import { useControlPlanLayout } from '@/routes/ControlPlan/layout-context';
+import PlanFollowUp from '@/routes/ControlPlan/PlanFollowUp';
 import {
     formatCount,
     formatTimestampDay,
@@ -90,13 +90,14 @@ const Component: React.FC<ComponentProps> = ({
                 <p className={classes['meta-text']}>
                     {plan.name} · créé le {formatTimestampDay(plan.createdAt)}
                 </p>
-                {plan.canEdit ? (
+                {/* the first wave carries « Supprimer le plan » beside its button */}
+                {plan.canEdit && !firstWave ? (
                     <button
                         type="button"
                         className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-btn--icon-left fr-icon-close-circle-line"
                         onClick={openPlanAction}
                     >
-                        {firstWave ? 'Supprimer le plan' : 'Clôturer le plan'}
+                        Clôturer le plan
                     </button>
                 ) : null}
             </div>
@@ -122,18 +123,19 @@ const Component: React.FC<ComponentProps> = ({
                     }}
                 />
             ) : (
-                <FollowUp
+                <PlanFollowUp
                     plan={plan}
                     focusOnMount={waveClosedByUser}
                     validationReport={validationReport?.report}
                     validatedWaveNumber={validationReport?.waveNumber}
                     onDismissValidationReport={() => setValidationReport(undefined)}
-                    onOpenWave={() => {
+                    onResumeWave={() => {
                         setValidationReport(undefined);
                         setWaveOpenedByUser(true);
                         setWaveClosedByUser(false);
                         setWaveOpened(true);
                     }}
+                    onClosePlan={openPlanAction}
                 />
             )}
 
@@ -163,9 +165,8 @@ const Component: React.FC<ComponentProps> = ({
                                 {formatCount(plan.counters.toControl, 'parcelle reste', 'parcelles restent')}{' '}
                                 «&nbsp;À&nbsp;contrôler&nbsp;» :{' '}
                                 {plan.counters.toControl > 1
-                                    ? 'elles gardent ce statut et apparaîtront'
-                                    : 'elle garde ce statut et apparaîtra'}{' '}
-                                dans les «&nbsp;Autres parcelles à contrôler&nbsp;» du prochain plan.
+                                    ? 'elles gardent ce statut, et votre prochain plan pourra les reprendre.'
+                                    : 'elle garde ce statut, et votre prochain plan pourra la reprendre.'}
                             </p>
                         ) : null}
                     </>

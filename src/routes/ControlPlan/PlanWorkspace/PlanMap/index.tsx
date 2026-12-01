@@ -1,13 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import Tooltip from '@/components/dsfr/Tooltip';
 import { ControlPlanParcel } from '@/models/control-plan';
-import { getParcelName } from '@/routes/ControlPlan/PlanWorkspace/parcels';
+import { getParcelName, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
 import { trackControlPlanEvent } from '@/routes/ControlPlan/utils';
 import { useMap } from '@/store/slices/map';
 import { MAPBOX_TOKEN } from '@/utils/constants';
 import { bbox } from '@turf/turf';
 import { Feature, FeatureCollection, Geometry, Point } from 'geojson';
-import Map, { Layer, MapLayerMouseEvent, MapRef, NavigationControl, Source, ViewStateChangeEvent } from 'react-map-gl';
+import { Map as MapboxMap } from 'mapbox-gl';
+import Map, {
+    Layer,
+    MapLayerMouseEvent,
+    MapRef,
+    Marker,
+    NavigationControl,
+    Source,
+    ViewStateChangeEvent,
+} from 'react-map-gl';
 import classes from './index.module.scss';
 
 type Bounds = [number, number, number, number];
@@ -22,6 +32,9 @@ const MARKERS_MAX_ZOOM = 16;
 const MARKER_COLOR = '#000091';
 const OVERVIEW_PADDING = 48;
 const PARCEL_PADDING = 96;
+const TO_VERIFY_LABEL = 'Statut de validation à vérifier';
+// a point is a circle: its warning clears the stroke
+const POINT_WARNING_OFFSET: [number, number] = [10, -10];
 
 interface ObjectProperties {
     parcelUuid: string;
@@ -36,6 +49,16 @@ interface MarkerProperties {
     highlighted: boolean;
 }
 
+// An object still « Non vérifié »: a warning on the top right corner of its outline.
+interface ToVerifyWarning {
+    parcel: ControlPlanParcel;
+    objectUuid: string;
+    objectTypeName: string;
+    longitude: number;
+    latitude: number;
+    point: boolean;
+}
+
 const getBounds = (features: Feature[]): Bounds | null =>
     features.length ? (bbox({ type: 'FeatureCollection', features }) as Bounds) : null;
 
@@ -44,6 +67,8 @@ interface ComponentProps {
     highlightedUuid?: string;
     // the parcel to zoom on, asked again by a new `nonce`
     focus?: { parcelUuid: string; nonce: number };
+    // said in place of the objects when the list has none
+    emptyText?: string;
     // a marker of the first view: the parcel is zoomed on
     onParcelClick: (parcel: ControlPlanParcel) => void;
     onObjectClick: (parcel: ControlPlanParcel, objectUuid: string) => void;
@@ -51,13 +76,15 @@ interface ComponentProps {
 
 /**
  * The objects to treat of the listed parcels, on the latest orthophoto: nothing to edit, only to look. The
- * parcels themselves carry no colour (MAP-1); a dashed outline is an object still to verify. Zoomed out, an
- * object is a pixel: each parcel shows as a marker until its outlines can be read.
+ * parcels themselves carry no colour (MAP-1); an object still to verify has a dashed outline and a warning on
+ * its top right corner. Zoomed out, an object is a pixel: each parcel shows as a marker until its outlines can
+ * be read.
  */
 const Component: React.FC<ComponentProps> = ({
     parcels,
     highlightedUuid,
     focus,
+    emptyText = 'Aucun objet à traiter dans les parcelles de la liste.',
     onParcelClick,
     onObjectClick,
 }: ComponentProps) => {
@@ -68,6 +95,17 @@ const Component: React.FC<ComponentProps> = ({
     // false once the agent zoomed or moved: « Vue d'ensemble » brings the first view back
     const [overview, setOverview] = useState(true);
     const [hovered, setHovered] = useState(false);
+    // The warnings of the objects in view, once zoomed in enough to read the outlines (an object is a pixel
+    // before). Those out of view are left out: a focusable warning the agent cannot see is a lost focus.
+    const [warningsView, setWarningsView] = useState<Bounds | null>(null);
+    const followView = (map: MapboxMap) => {
+        const bounds = map.getBounds();
+        setWarningsView(
+            bounds && map.getZoom() >= MARKERS_MAX_ZOOM
+                ? [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
+                : null,
+        );
+    };
 
     // the latest year the agent can see
     const background = useMemo(
@@ -89,7 +127,7 @@ const Component: React.FC<ComponentProps> = ({
                         parcelUuid: parcel.uuid,
                         objectUuid: object.uuid,
                         color: object.objectType.color,
-                        toVerify: object.validationStatus === 'DETECTED_NOT_VERIFIED',
+                        toVerify: isToVerify(object),
                         highlighted: parcel.uuid === highlightedUuid,
                     },
                 })),
@@ -121,6 +159,24 @@ const Component: React.FC<ComponentProps> = ({
             }),
         }),
         [parcels, features, highlightedUuid],
+    );
+    const warnings = useMemo<ToVerifyWarning[]>(
+        () =>
+            parcels.flatMap((parcel) =>
+                parcel.objects.filter(isToVerify).map((object) => {
+                    const [, , east, north] = bbox(object.geometry);
+
+                    return {
+                        parcel,
+                        objectUuid: object.uuid,
+                        objectTypeName: object.objectType.name,
+                        longitude: east,
+                        latitude: north,
+                        point: object.geometry.type === 'Point',
+                    };
+                }),
+            ),
+        [parcels],
     );
     // the first view: every object of the list
     const overviewBounds = useMemo(() => getBounds(features), [parcels]);
@@ -187,6 +243,8 @@ const Component: React.FC<ComponentProps> = ({
                 cursor={hovered ? 'pointer' : 'grab'}
                 onMouseEnter={() => setHovered(true)}
                 onMouseLeave={() => setHovered(false)}
+                onLoad={(event) => followView(event.target)}
+                onMoveEnd={(event: ViewStateChangeEvent) => followView(event.target)}
                 onMoveStart={(event: ViewStateChangeEvent) => {
                     // the agent's own moves only: a zoom on a parcel sets its own state
                     if (event.originalEvent) {
@@ -295,6 +353,41 @@ const Component: React.FC<ComponentProps> = ({
                         </Source>
                     </>
                 ) : null}
+                {warningsView
+                    ? warnings
+                          .filter(
+                              ({ longitude, latitude }) =>
+                                  longitude >= warningsView[0] &&
+                                  longitude <= warningsView[2] &&
+                                  latitude >= warningsView[1] &&
+                                  latitude <= warningsView[3],
+                          )
+                          .map(({ parcel, objectUuid, objectTypeName, longitude, latitude, point }) => (
+                              <Marker
+                                  key={objectUuid}
+                                  longitude={longitude}
+                                  latitude={latitude}
+                                  anchor="center"
+                                  offset={point ? POINT_WARNING_OFFSET : undefined}
+                                  onClick={(event) => {
+                                      // the map would open the object under it a second time
+                                      event.originalEvent.stopPropagation();
+                                      trackControlPlanEvent('Objet ouvert depuis la carte', 'Alerte à vérifier');
+                                      onObjectClick(parcel, objectUuid);
+                                  }}
+                              >
+                                  <Tooltip label={TO_VERIFY_LABEL}>
+                                      <button
+                                          type="button"
+                                          className={classes.warning}
+                                          aria-label={`Ouvrir l’objet ${objectTypeName} à vérifier`}
+                                      >
+                                          <span className="fr-icon-warning-fill fr-icon--sm" aria-hidden="true" />
+                                      </button>
+                                  </Tooltip>
+                              </Marker>
+                          ))
+                    : null}
                 <NavigationControl position="bottom-right" showCompass={false} />
             </Map>
 
@@ -317,7 +410,7 @@ const Component: React.FC<ComponentProps> = ({
             {features.length ? null : (
                 <div className={classes.empty}>
                     <div className="fr-alert fr-alert--info fr-alert--sm">
-                        <p>Aucun objet à traiter dans les parcelles de la liste.</p>
+                        <p>{emptyText}</p>
                     </div>
                 </div>
             )}

@@ -4,7 +4,13 @@ import Select from '@/components/dsfr/Select';
 import { ControlPlan } from '@/models/control-plan';
 import { ObjectsFilter } from '@/models/detection-filter';
 import { useActiveControlPlans, useClosedControlPlanReset } from '@/routes/ControlPlan/active-plans-query';
-import { formatCount, getPlanStatus, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
+import {
+    CONTROL_PLAN_PAGE_GROUP_PARAM,
+    CONTROL_PLAN_PAGE_PLAN_PARAM,
+    formatCount,
+    getPlanStatus,
+    trackControlPlanEvent,
+} from '@/routes/ControlPlan/utils';
 import { useAuth } from '@/store/slices/auth';
 import { formatBigInt } from '@/utils/format';
 import { isAllParcelsViewChosen, isAllParcelsViewRequested, rememberControlPlanView } from '@/utils/objects-filter';
@@ -94,10 +100,11 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
         trackControlPlanEvent('Plan ouvert depuis le suivi');
         // the query carries the objects filter from page to page, as the header links do
         const params = new URLSearchParams(window.location.search);
+        params.delete(CONTROL_PLAN_PAGE_GROUP_PARAM);
         if (linkedPlan) {
-            params.set('plan', linkedPlan.uuid);
+            params.set(CONTROL_PLAN_PAGE_PLAN_PARAM, linkedPlan.uuid);
         } else {
-            params.delete('plan');
+            params.delete(CONTROL_PLAN_PAGE_PLAN_PARAM);
         }
         navigate(`/control-plan?${params.toString()}`);
     };

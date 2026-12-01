@@ -407,20 +407,23 @@ const Component: React.FC<ComponentProps> = ({
                                 checked={state.excludeAuthorizedParcels}
                                 onChange={(excludeAuthorizedParcels) => update({ excludeAuthorizedParcels })}
                             />
-                            <Checkbox
-                                className={classes.checkbox}
-                                label={
-                                    <>
-                                        Parcelles ayant déjà un PV
-                                        <span className="fr-hint-text">
-                                            Un objet de la parcelle est ou a été «&nbsp;PV dressé&nbsp;»,
-                                            «&nbsp;Astreinte administrative&nbsp;» ou «&nbsp;En jugement&nbsp;».
-                                        </span>
-                                    </>
-                                }
-                                checked={state.excludeOfficialReportParcels}
-                                onChange={(excludeOfficialReportParcels) => update({ excludeOfficialReportParcels })}
-                            />
+                            <div className={classes['option-row']}>
+                                <Checkbox
+                                    className={classes.checkbox}
+                                    label="Parcelles ayant déjà un PV"
+                                    checked={state.excludeOfficialReportParcels}
+                                    onChange={(excludeOfficialReportParcels) =>
+                                        update({ excludeOfficialReportParcels })
+                                    }
+                                />
+                                <InfoTooltip
+                                    label="Définition : Parcelles ayant déjà un PV"
+                                    trackingName="Parcelles ayant déjà un PV"
+                                >
+                                    Un objet de la parcelle est ou a été «&nbsp;PV dressé&nbsp;», «&nbsp;Astreinte
+                                    administrative&nbsp;» ou «&nbsp;En jugement&nbsp;».
+                                </InfoTooltip>
+                            </div>
                         </fieldset>
 
                         <div

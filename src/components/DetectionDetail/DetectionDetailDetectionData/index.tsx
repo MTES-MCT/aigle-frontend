@@ -398,6 +398,8 @@ const EMPTY_FORM_VALUES: FormValues = {
 
 interface ComponentProps {
     detectionObject: DetectionObjectDetail;
+    // the control plan's sheets: no image source to pick, its years are in the history below
+    compact?: boolean;
     // the control plan's sheet: see the form's
     validationOnly?: boolean;
     initialDetection: DetectionWithTile;
@@ -407,6 +409,7 @@ interface ComponentProps {
 }
 const Component: React.FC<ComponentProps> = ({
     detectionObject,
+    compact = false,
     validationOnly = false,
     tileSetSelected,
     setTileSetSelected,
@@ -447,8 +450,8 @@ const Component: React.FC<ComponentProps> = ({
 
     return (
         <div className={classes.container}>
-            {/* the control plan's sheet: the image, its years in the history below, and the status */}
-            {validationOnly ? null : (
+            {/* the control plan's sheets: the image, its years in the history below, and the statuses */}
+            {compact ? null : (
                 <>
                     <h2 className={classes.title}>Editer ou rajouter une détection</h2>
                     <Select

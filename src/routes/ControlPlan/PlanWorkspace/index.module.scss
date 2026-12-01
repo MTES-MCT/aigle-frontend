@@ -48,19 +48,16 @@ $pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
     gap: 0.75rem 1.5rem;
 }
 
+/* the line shares the row with its action and wraps on itself: its folded detail must not push the action away */
 .criteria {
-    flex: 1 1 20rem;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: min(100%, 14rem);
 }
 
-/* one under the other, on the column's edge */
+/* the label of its small button level with the line of the criteria */
 .head-actions {
     flex: 0 0 auto;
-
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.25rem;
+    margin-top: -0.25rem;
 
     > [class~='fr-btn'] {
         white-space: nowrap;
@@ -155,10 +152,37 @@ $pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
 
 .undo {
     padding: 0;
+}
 
-    > [class~='fr-alert'] {
-        margin: 0;
+/* the exclusion just made, on a single small line: the info hue of a DSFR alert, its way back at the end */
+.undo-notice {
+    margin: 0;
+    padding: 0.25rem 0.75rem;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    color: var(--text-default-info);
+
+    background-color: var(--background-contrast-info);
+
+    > [class~='fr-link'] {
+        flex: 0 0 auto;
     }
+}
+
+.undo-text {
+    flex: 0 1 auto;
+    min-width: 0;
+
+    overflow: hidden;
+
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-default-grey);
 }
 
 .state {
@@ -206,6 +230,15 @@ $pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
     > [class~='fr-btn'] {
         flex: 0 0 auto;
     }
+}
+
+/* the bin just left of the button */
+.bar-actions {
+    flex: 0 0 auto;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .bar-text {
@@ -260,12 +293,6 @@ $pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
 
     .pending {
         top: 0;
-    }
-
-    .head-actions {
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: center;
     }
 
     .side {

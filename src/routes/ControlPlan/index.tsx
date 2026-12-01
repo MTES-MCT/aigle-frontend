@@ -9,11 +9,17 @@ import { useActiveControlPlans } from '@/routes/ControlPlan/active-plans-query';
 import ActivePlan, { EndedPlan } from '@/routes/ControlPlan/ActivePlan';
 import ClosedPlans from '@/routes/ControlPlan/ClosedPlans';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
-import { ControlPlanLayoutContext, useControlPlanLayout } from '@/routes/ControlPlan/layout-context';
+import {
+    ControlPlanLayoutContext,
+    ControlPlanWorkspace,
+    useControlPlanLayout,
+} from '@/routes/ControlPlan/layout-context';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
 import Prerequisites from '@/routes/ControlPlan/Prerequisites';
 import { hasNoZone, usePrerequisites } from '@/routes/ControlPlan/prerequisites-query';
 import {
+    CONTROL_PLAN_PAGE_GROUP_PARAM,
+    CONTROL_PLAN_PAGE_PLAN_PARAM,
     CONTROL_PLAN_QUERY_KEY,
     formatCount,
     invalidateControlPlanQueries,
@@ -26,8 +32,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
-// `?plan=<uuid>` opens the group of that plan (the Suivi page links to it)
-const getRequestedPlanUuid = () => new URLSearchParams(window.location.search).get('plan');
+const getRequestedParam = (name: string) => new URLSearchParams(window.location.search).get(name);
 
 const STEPS = [
     'Définissez vos critères prioritaires (ex. les constructions en dur, en zones inondables)',
@@ -118,7 +123,7 @@ const EndedPlanNotice: React.FC<{ endedPlan: EndedPlan; onDismiss: () => void }>
                 <p>
                     «&nbsp;{endedPlan.name}&nbsp;» a rejoint les plans clôturés.
                     {endedPlan.toControl
-                        ? ` ${formatCount(endedPlan.toControl, 'parcelle reste', 'parcelles restent')} « À contrôler » : vous les retrouverez dans les « Autres parcelles à contrôler » de votre prochain plan.`
+                        ? ` ${formatCount(endedPlan.toControl, 'parcelle reste', 'parcelles restent')} « À contrôler » : ${endedPlan.toControl > 1 ? 'elles gardent' : 'elle garde'} ce statut, et votre prochain plan pourra ${endedPlan.toControl > 1 ? 'les' : 'la'} reprendre.`
                         : ''}
                 </p>
             ) : (
@@ -188,7 +193,7 @@ const GroupPlans: React.FC<{ group: ControlPlanGroup }> = ({ group }) => {
 
 const Component: React.FC = () => {
     const [selectedGroupUuid, setSelectedGroupUuid] = useState<string>();
-    const [workspace, setWorkspace] = useState(false);
+    const [workspace, setWorkspace] = useState<ControlPlanWorkspace | null>(null);
     const layout = useMemo(() => ({ workspace, setWorkspace }), [workspace]);
     const {
         data: groups,
@@ -198,24 +203,29 @@ const Component: React.FC = () => {
         queryKey: [CONTROL_PLAN_QUERY_KEY, 'groups'],
         queryFn: ({ signal }) => api<ControlPlanGroup[]>(controlPlanEndpoints.groups, { signal }),
     });
-    const requestedPlanUuid = getRequestedPlanUuid();
+    const requestedPlanUuid = getRequestedParam(CONTROL_PLAN_PAGE_PLAN_PARAM);
     const { data: activePlans, isLoading: activePlansLoading } = useActiveControlPlans(!!requestedPlanUuid);
-    const requestedGroupUuid = activePlans?.find(({ uuid }) => uuid === requestedPlanUuid)?.userGroup.uuid;
+    const requestedGroupUuid =
+        activePlans?.find(({ uuid }) => uuid === requestedPlanUuid)?.userGroup.uuid ??
+        getRequestedParam(CONTROL_PLAN_PAGE_GROUP_PARAM);
 
-    // without a choice, the group of the plan asked for, else one whose plan is running
+    // without a choice, the group asked for (by its plan, or itself), else one whose plan is running
     const group =
         groups?.find(({ uuid }) => uuid === selectedGroupUuid) ??
         groups?.find(({ uuid }) => uuid === requestedGroupUuid) ??
         groups?.find(({ activeControlPlanUuid }) => !!activeControlPlanUuid) ??
         groups?.[0];
+    const severalGroups = !!groups && groups.length > 1;
+    // the wave's workspace heads itself, the follow-up's too, but for the group to switch to
+    const headerShown = !workspace || (workspace === 'follow-up' && severalGroups);
 
     return (
         <LayoutBase title="Plan de contrôle">
             <div className={clsx(classes.container, workspace && classes.workspace)}>
-                {/* the workspace heads itself: the page keeps its title for screen readers */}
-                <div className={workspace ? 'fr-sr-only' : classes.header}>
+                {/* hidden, the page keeps its title for screen readers */}
+                <div className={headerShown ? classes.header : 'fr-sr-only'}>
                     <h1>Plan de contrôle</h1>
-                    {groups && groups.length > 1 && group && !workspace ? (
+                    {groups && severalGroups && group && headerShown ? (
                         <Select
                             label="Groupe"
                             className={classes['group-select']}

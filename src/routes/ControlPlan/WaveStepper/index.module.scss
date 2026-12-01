@@ -52,8 +52,13 @@
     box-shadow: 0 -1px 0 0 var(--border-default-grey);
 }
 
-.bar-button {
+/* the bin just left of the button */
+.bar-actions {
     flex: 0 0 auto;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .count {

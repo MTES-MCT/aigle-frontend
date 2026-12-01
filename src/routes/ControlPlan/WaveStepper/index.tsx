@@ -15,6 +15,7 @@ import {
     DEFAULT_CONTROL_PLAN_SORT,
 } from '@/models/control-plan';
 import { GeoCollectivity } from '@/models/geo/_common';
+import BinButton from '@/routes/ControlPlan/BinButton';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
 import {
     ADVANCED_FIELDS,
@@ -48,7 +49,6 @@ import { geoZoneToGeoOption } from '@/utils/geojson';
 import { scrollBelowHeader } from '@/utils/html';
 import { useDebouncedValue } from '@mantine/hooks';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import clsx from 'clsx';
 import classes from './index.module.scss';
 
 const STEP_TRACKING_NAMES = ['CRITERIA', 'PLAN'];
@@ -408,6 +408,17 @@ const Component: React.FC<ComponentProps> = ({
     };
 
     const workspaceShown = step === 2 && !!wave;
+    const openAbandon = () => {
+        abandonMutation.reset();
+        setAbandonOpened(true);
+    };
+    // beside the button of the criteria's bar, as the workspace's: the first wave is the plan, a later one a draft
+    let binAction: { label: string; onClick: () => void } | null = null;
+    if (firstWave && onDeletePlan) {
+        binAction = { label: 'Supprimer le plan', onClick: onDeletePlan };
+    } else if (onClose && wave) {
+        binAction = { label: `Abandonner la vague ${waveNumber}`, onClick: openAbandon };
+    }
     const backToFollowUp = () => {
         trackControlPlanEvent('Retour au suivi', STEP_TRACKING_NAMES[step - 1]);
         onClose?.();
@@ -510,15 +521,14 @@ const Component: React.FC<ComponentProps> = ({
                         error={eligibleCountError}
                         pending={eligibleCountFetching || countBody !== debouncedCountBody}
                     />
-                    <button
-                        type="submit"
-                        className={clsx('fr-btn', classes['bar-button'])}
-                        disabled={generateMutation.isPending || noZone}
-                    >
-                        {generateMutation.isPending
-                            ? `Calcul ${firstWave ? 'du plan' : 'de la vague'}…`
-                            : `Générer ${firstWave ? 'le plan' : `la vague ${waveNumber}`}`}
-                    </button>
+                    <div className={classes['bar-actions']}>
+                        {binAction ? <BinButton label={binAction.label} onClick={binAction.onClick} /> : null}
+                        <button type="submit" className="fr-btn" disabled={generateMutation.isPending || noZone}>
+                            {generateMutation.isPending
+                                ? `Calcul ${firstWave ? 'du plan' : 'de la vague'}…`
+                                : `Générer ${firstWave ? 'le plan' : `la vague ${waveNumber}`}`}
+                        </button>
+                    </div>
                 </div>
             </form>
         );
@@ -562,14 +572,7 @@ const Component: React.FC<ComponentProps> = ({
                     setBackToCriteria(true);
                     setStep(1);
                 }}
-                onAbandon={
-                    onClose
-                        ? () => {
-                              abandonMutation.reset();
-                              setAbandonOpened(true);
-                          }
-                        : undefined
-                }
+                onAbandon={onClose ? openAbandon : undefined}
                 onDeletePlan={onDeletePlan}
                 onBack={onClose ? backToFollowUp : undefined}
                 focusOnMount={arrivedFromCriteria || focusOnMount}

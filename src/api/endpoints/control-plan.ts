@@ -12,7 +12,8 @@ export const controlPlanEndpoints = {
     prerequisites: `${BASE_CONTROL_PLAN}prerequisites/`,
     criteriaOptions: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/criteria-options/`,
     eligibleCount: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/eligible-count/`,
-    outOfPlan: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/out-of-plan/`,
+    addParcel: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/add-parcel/`,
+    objectStatus: `${BASE_CONTROL_PLAN}object-status/`,
 };
 
 export const controlPlanWaveEndpoints = {
@@ -27,5 +28,4 @@ export const controlPlanParcelEndpoints = {
     include: (uuid: string) => `${BASE_CONTROL_PLAN_PARCEL}${uuid}/include/`,
     restore: (uuid: string) => `${BASE_CONTROL_PLAN_PARCEL}${uuid}/restore/`,
     remove: (uuid: string) => `${BASE_CONTROL_PLAN_PARCEL}${uuid}/remove/`,
-    preview: (uuid: string) => `${BASE_CONTROL_PLAN_PARCEL}${uuid}/preview/`,
 };

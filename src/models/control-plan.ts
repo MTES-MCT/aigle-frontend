@@ -1,6 +1,5 @@
 import { Timestamped, Uuided } from '@/models/data';
 import { DetectionControlStatus, DetectionValidationStatus } from '@/models/detection';
-import { DetectionObjectDetailTilesetPreview } from '@/models/detection-object';
 import { UserGroupType } from '@/models/user-group';
 import { MultiPolygon, Point, Polygon } from 'geojson';
 
@@ -12,10 +11,6 @@ export type ControlPlanWaveStatus = (typeof controlPlanWaveStatuses)[number];
 
 export const controlPlanParcelStatuses = ['PROPOSED', 'EXCLUDED', 'PLANNED', 'REMOVED'] as const;
 export type ControlPlanParcelStatus = (typeof controlPlanParcelStatuses)[number];
-
-// PROPOSED and WAITING split the proposals of the draft wave at its parcels count (plus the agent's additions)
-export const controlPlanParcelSections = ['PROPOSED', 'WAITING', 'EXCLUDED', 'PLANNED', 'REMOVED'] as const;
-export type ControlPlanParcelSection = (typeof controlPlanParcelSections)[number];
 
 export const controlPlanFollowUpStatuses = ['TO_CONTROL', 'CONTROLLED', 'RELEASED'] as const;
 export type ControlPlanFollowUpStatus = (typeof controlPlanFollowUpStatuses)[number];
@@ -38,6 +33,30 @@ export interface ControlPlanGroup {
     canEdit: boolean;
     // a group runs one plan at a time
     activeControlPlanUuid: string | null;
+}
+
+export const controlPlanObjectStates = [
+    'NO_PLAN',
+    'OBJECT_IN_PLAN',
+    // its parcel is in the plan, not the object (another type, detected since…)
+    'PARCEL_IN_PLAN',
+    // no wave validated yet: the plan takes no parcel by hand
+    'IN_PREPARATION',
+    'NO_PARCEL',
+    // none of the parcel's objects can turn « À contrôler »
+    'NOTHING_TO_CONTROL',
+    'ADDABLE',
+] as const;
+export type ControlPlanObjectState = (typeof controlPlanObjectStates)[number];
+
+// An object's sheet on the map: where it stands in the plan of each of the agent's groups holding it.
+export interface ControlPlanObjectStatus {
+    userGroup: { uuid: string; name: string; userGroupType: UserGroupType };
+    canEdit: boolean;
+    controlPlan: { uuid: string; name: string } | null;
+    state: ControlPlanObjectState;
+    // ADDABLE only: what adding the parcel sets « À contrôler »
+    plannableObjectsCount: number | null;
 }
 
 export interface ControlPlanPrerequisites {
@@ -158,12 +177,14 @@ export interface ControlPlanParcelObjectType {
     count: number;
 }
 
-// An object of a draft's parcel still to treat, as it is now.
+// An object of a parcel as it is now: one still to treat on the draft's, one the plan set « À contrôler » on a
+// planned one (treated since or not).
 export interface ControlPlanParcelObject {
     uuid: string;
     detectionUuid: string;
     objectType: { uuid: string; name: string; color: string };
     validationStatus: DetectionValidationStatus;
+    controlStatus: DetectionControlStatus;
     // first seen on the last millésime
     isNew: boolean;
     geometry: Polygon | MultiPolygon | Point;
@@ -172,6 +193,7 @@ export interface ControlPlanParcelObject {
 export interface ControlPlanParcel extends Uuided {
     controlPlanParcelStatus: ControlPlanParcelStatus;
     rank: number;
+    // null on a parcel added by hand from an object's sheet (and an exclusion of a dropped draft)
     waveNumber: number | null;
     // null once a cadastre re-import dropped the parcel
     parcelUuid: string | null;
@@ -196,64 +218,13 @@ export interface ControlPlanParcel extends Uuided {
     statusChangedAt: string | null;
     // proposed because a parcel ranked before it was excluded
     fromWaitingList: boolean;
-    // live, on the draft's sections only (else empty)
+    // live: those still to treat on the draft's sections, the plan's own on a planned parcel; else empty
     objects: ControlPlanParcelObject[];
 }
 
 // The answer to an exclusion: the parcel, and the one of the waiting list that took its place.
 export interface ControlPlanParcelExclusion extends ControlPlanParcel {
     replacement: ControlPlanParcel | null;
-}
-
-// Where the objects « À contrôler » of a parcel outside the plan come from.
-export type OutOfPlanOrigin =
-    | { type: 'CLOSED_PLAN'; uuid: string; name: string }
-    | { type: 'OTHER_GROUP_PLAN' }
-    | { type: 'NONE' };
-
-export interface OutOfPlanParcel extends Uuided {
-    idParcellaire: string;
-    prefix: string;
-    section: string;
-    numParcel: number;
-    commune: ControlPlanParcelCommune;
-    zoneNames: string[];
-    detectionsCount: number;
-    detectionsCountByObjectType: {
-        objectTypeName: string;
-        objectTypeUuid: string;
-        objectTypeColor: string;
-        count: number;
-    }[];
-    detectionObjectUuids: string[];
-    origins: OutOfPlanOrigin[];
-}
-
-export interface ControlPlanParcelPreviewObject {
-    uuid: string;
-    objectTypeName: string;
-    objectTypeColor: string;
-    geometry: Polygon | MultiPolygon | Point;
-    detectionControlStatus: DetectionControlStatus;
-    detectionValidationStatus: DetectionValidationStatus;
-}
-
-export interface ControlPlanParcelPreviewYearObject {
-    uuid: string;
-    objectTypeName: string;
-    objectTypeColor: string;
-    geometry: Polygon | MultiPolygon | Point;
-}
-
-export interface ControlPlanParcelPreview {
-    parcelGeometry: Polygon | MultiPolygon | null;
-    bounds: [number, number, number, number] | null;
-    // the objects as they are now
-    detectionObjects: ControlPlanParcelPreviewObject[];
-    // each year with the objects as detected on it
-    tileSetPreviews: (DetectionObjectDetailTilesetPreview & {
-        detectionObjects: ControlPlanParcelPreviewYearObject[];
-    })[];
 }
 
 export interface ControlPlanWaveInput {

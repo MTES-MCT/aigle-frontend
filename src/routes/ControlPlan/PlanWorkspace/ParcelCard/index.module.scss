@@ -58,13 +58,29 @@
     padding-bottom: 0.75rem;
 }
 
-/* the rank, then what is left to do on the parcel: one line above its name */
+/* above its name: the rank and what is left to do on the parcel, its buttons in the top right corner. In a
+   narrow card the buttons keep the corner and the rest goes under them: the lines stack from the bottom, so
+   `flex-end` is the top */
 .item [class~='fr-card'] [class~='fr-card__start'] {
     margin-bottom: 0.25rem;
 
     display: flex;
+    flex-wrap: wrap-reverse;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.5rem 1rem;
+}
+
+/* level with the buttons while on one line */
+.meta {
+    flex: 1 1 11rem;
+    min-width: 0;
+    min-height: 2rem;
+
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
+    align-content: center;
     gap: 0.25rem 0.75rem;
 
     > [class~='fr-card__detail'] {
@@ -82,34 +98,24 @@
     }
 }
 
+.actions {
+    flex: 0 0 auto;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .item [class~='fr-card'] [class~='fr-card__desc'] {
     margin-top: 0.25rem;
 }
 
-/* the zones and the actions close the card on one line, the buttons under the zones when both do not fit */
+/* the zones close the card */
 .item [class~='fr-card'] .end {
     margin-top: 0.25rem;
     padding-top: 0;
 
-    display: flex;
-    /* DSFR stacks the end of a card */
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-
     > [class~='fr-card__detail'] {
-        flex: 1 1 12rem;
-        min-width: 0;
         margin: 0;
-        /* level with the labels of the buttons */
-        padding-bottom: 0.25rem;
-    }
-
-    > [class~='fr-btns-group'] {
-        flex: 0 0 auto;
-        /* the group's own margins, which would space a footer */
-        margin: 0 -0.5rem -1rem auto;
     }
 }

@@ -32,6 +32,11 @@ export const invalidateControlPlanQueries = async (queryClient: QueryClient, { d
     await Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 };
 
+// `/control-plan?plan=<uuid>` opens the group of that plan (the Suivi page, an object's sheet), `?group=<uuid>` a
+// group still without one (an object's sheet, to create its plan)
+export const CONTROL_PLAN_PAGE_PLAN_PARAM = 'plan';
+export const CONTROL_PLAN_PAGE_GROUP_PARAM = 'group';
+
 /**
  * The map under a quick filter of the Filtres panel, with « Uniquement mes plans de contrôle » if asked,
  * narrowed to one plan with `controlPlanUuid`.
@@ -60,10 +65,6 @@ export const getMapLink = (
     return `/map?${params.toString()}`;
 };
 
-/** The Suivi page on the parcels of one plan, for a full page load (a new tab). */
-export const getFollowUpPageLink = (controlPlanUuid: string) =>
-    `/table?${new URLSearchParams({ [CONTROL_PLAN_PARAM]: 'true', [CONTROL_PLAN_UUID_PARAM]: controlPlanUuid }).toString()}`;
-
 // The pills of the second step: one picks the order, which also picks the parcels of the plan.
 export const SORT_LABELS: Record<ControlPlanSort, string> = {
     OBJECTS_COUNT: 'Nombre de détections',
@@ -71,8 +72,7 @@ export const SORT_LABELS: Record<ControlPlanSort, string> = {
     PRESCRIPTION_SOON: 'Bientôt prescrites',
 };
 
-// Why an estimated prescription is to be checked: shown with the sort and with the dates it gives.
-export const PRESCRIPTION_ESTIMATE_TITLE = 'Prescription estimée, à vérifier';
+// Why an estimated prescription is to be checked: shown with the sort.
 export const PRESCRIPTION_ESTIMATE_TEXT =
     'Aigle date un objet du premier millésime où il apparaît. Il a pu être construit plus tôt, depuis la prise de vue précédente\u00a0: sa prescription peut alors être plus proche, voire déjà acquise. Les objets déjà visibles sur le plus ancien millésime ne sont pas datés. Vérifiez la date de construction avant d’engager une procédure.';
 
