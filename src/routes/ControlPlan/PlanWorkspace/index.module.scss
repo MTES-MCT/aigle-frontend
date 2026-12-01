@@ -2,8 +2,8 @@
 
 /* under the fixed header and the page's own padding: where the map pins, and what a card scrolled to clears */
 $pin-top: constants.$header-height + constants.$content-padding;
-/* what the screen leaves under it */
-$pinned-height: calc(100dvh - #{$pin-top} - #{constants.$content-padding});
+/* down to the bottom of the screen, where the bar of the list is: the sheet's footer sits level with it */
+$pinned-height: calc(100dvh - #{$pin-top});
 
 /* The plan as a page that scrolls (its head, then the parcels) beside a map that stays: scrolling the head
    away leaves the whole screen to the list. */

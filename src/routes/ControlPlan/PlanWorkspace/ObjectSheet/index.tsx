@@ -1,6 +1,7 @@
 import React from 'react';
 
 import DetectionDetail, { ControlPlanSheetMode } from '@/components/DetectionDetail';
+import Tooltip from '@/components/dsfr/Tooltip';
 import { ControlPlanParcel, ControlPlanParcelObject } from '@/models/control-plan';
 import { getParcelName, isToControl, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
 import { trackControlPlanEvent } from '@/routes/ControlPlan/utils';
@@ -20,21 +21,23 @@ const MODES: Record<
 > = {
     verify: {
         isPending: isToVerify,
-        leftOne: '1 reste à vérifier',
-        leftMany: 'restent à vérifier',
-        noneLeft: 'tous vérifiés',
+        leftOne: '1 objet reste à vérifier',
+        leftMany: 'objets restent à vérifier',
+        noneLeft: 'Parcelle vérifiée',
         nextObject: 'Objet suivant à vérifier',
         nextParcel: 'Parcelle suivante à vérifier',
     },
     'follow-up': {
         isPending: isToControl,
-        leftOne: '1 reste à contrôler',
-        leftMany: 'restent à contrôler',
-        noneLeft: 'tous traités',
+        leftOne: '1 objet reste à contrôler',
+        leftMany: 'objets restent à contrôler',
+        noneLeft: 'Parcelle traitée',
         nextObject: 'Objet suivant à contrôler',
         nextParcel: 'Parcelle suivante à contrôler',
     },
 };
+
+const CLOSE_LABEL = 'Retour à la carte';
 
 interface ComponentProps {
     mode: ControlPlanSheetMode;
@@ -74,13 +77,11 @@ const Component: React.FC<ComponentProps> = ({
         ({ uuid }) => uuid !== objectUuid && isPending(uuid),
     );
 
-    // short: it shares its line with the buttons
-    let progress = `Objet ${position + 1} sur ${objects.length} · `;
+    let leftText: string = texts.noneLeft;
     if (left) {
-        progress += left > 1 ? `${left} ${texts.leftMany}` : texts.leftOne;
-    } else {
-        progress += texts.noneLeft;
+        leftText = left > 1 ? `${left} ${texts.leftMany}` : texts.leftOne;
     }
+    const nextAction = !!nextObject || (!left && !!nextParcel);
 
     return (
         <section className={classes.container} aria-label="Fiche de l’objet">
@@ -92,27 +93,49 @@ const Component: React.FC<ComponentProps> = ({
                     onClose={onClose}
                 />
             </div>
+            {/* as the bar of the list beside it: where the agent is, then the way on */}
             <div className={classes.footer}>
-                <p className={classes.progress} role="status">
-                    {progress}
-                </p>
+                <div className={classes.progress} role="status">
+                    <p>
+                        <b>
+                            Objet {position + 1} sur {objects.length}
+                        </b>
+                    </p>
+                    <p className={classes.left}>{leftText}</p>
+                </div>
                 <div className={classes.actions}>
+                    {/* beside the way on, as the bin beside « Valider le plan »; the only way out once nothing is left */}
+                    {nextAction ? (
+                        <Tooltip label={CLOSE_LABEL}>
+                            <button
+                                type="button"
+                                className="fr-btn fr-btn--tertiary fr-icon-road-map-line"
+                                onClick={onClose}
+                            >
+                                {CLOSE_LABEL}
+                            </button>
+                        </Tooltip>
+                    ) : (
+                        <button type="button" className="fr-btn fr-btn--secondary" onClick={onClose}>
+                            {CLOSE_LABEL}
+                        </button>
+                    )}
                     {nextObject ? (
                         <button
                             type="button"
-                            className="fr-btn fr-btn--sm"
+                            className="fr-btn"
                             onClick={() => {
                                 trackControlPlanEvent(texts.nextObject);
                                 onOpenObject(nextObject.uuid);
                             }}
                         >
-                            {texts.nextObject}
+                            Objet suivant
                         </button>
                     ) : null}
                     {!left && nextParcel ? (
                         <button
                             type="button"
-                            className="fr-btn fr-btn--sm"
+                            className="fr-btn"
                             onClick={() => {
                                 trackControlPlanEvent(texts.nextParcel);
                                 onOpenParcel(nextParcel);
@@ -121,9 +144,6 @@ const Component: React.FC<ComponentProps> = ({
                             Parcelle suivante · {getParcelName(nextParcel)}
                         </button>
                     ) : null}
-                    <button type="button" className="fr-btn fr-btn--sm fr-btn--secondary" onClick={onClose}>
-                        Retour à la carte
-                    </button>
                 </div>
             </div>
         </section>

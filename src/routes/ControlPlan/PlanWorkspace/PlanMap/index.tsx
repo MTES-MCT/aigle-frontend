@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import Tooltip from '@/components/dsfr/Tooltip';
 import { ControlPlanParcel } from '@/models/control-plan';
+import { TileSet } from '@/models/tile-set';
 import { getParcelName, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
 import { trackControlPlanEvent } from '@/routes/ControlPlan/utils';
 import { useMap } from '@/store/slices/map';
 import { MAPBOX_TOKEN } from '@/utils/constants';
+import { formatDateOnly } from '@/utils/format';
 import { bbox } from '@turf/turf';
 import { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import { Map as MapboxMap } from 'mapbox-gl';
@@ -33,6 +35,8 @@ const MARKER_COLOR = '#000091';
 const OVERVIEW_PADDING = 48;
 const PARCEL_PADDING = 96;
 const TO_VERIFY_LABEL = 'Statut de validation à vérifier';
+const IMAGERY_TOP_LAYER_ID = 'plan-imagery-top';
+const getImageryId = ({ uuid }: TileSet) => `plan-imagery-${uuid}`;
 // a point is a circle: its warning clears the stroke
 const POINT_WARNING_OFFSET: [number, number] = [10, -10];
 
@@ -107,15 +111,21 @@ const Component: React.FC<ComponentProps> = ({
         );
     };
 
-    // the latest year the agent can see
-    const background = useMemo(
-        () =>
-            (layers ?? [])
-                .map(({ tileSet }) => tileSet)
-                .filter(({ tileSetType }) => tileSetType === 'BACKGROUND')
-                .sort((a, b) => b.date.localeCompare(a.date))[0],
-        [layers],
-    );
+    // The imagery of the main map, in its order (the first on top): the tile sets shown there (the base map
+    // under the orthophotos when zoomed out, a partial year…), the latest year in place of the one picked there.
+    const imagery = useMemo(() => {
+        const all = layers ?? [];
+        const years = all
+            .filter(({ tileSet }) => tileSet.tileSetType === 'BACKGROUND')
+            .map(({ tileSet }) => formatDateOnly(tileSet.date, 'yyyy'));
+        const latestYear = years.sort().at(-1);
+
+        return all
+            .filter(({ tileSet, displayed }) =>
+                tileSet.tileSetType === 'BACKGROUND' ? formatDateOnly(tileSet.date, 'yyyy') === latestYear : displayed,
+            )
+            .map(({ tileSet }) => tileSet);
+    }, [layers]);
 
     const features = useMemo<Feature<Geometry, ObjectProperties>[]>(
         () =>
@@ -268,24 +278,30 @@ const Component: React.FC<ComponentProps> = ({
                     onObjectClick(parcel, properties.objectUuid);
                 }}
             >
-                {background ? (
+                {/* the imagery stacks under it, the objects drawn later go above */}
+                <Layer id={IMAGERY_TOP_LAYER_ID} type="background" paint={{ 'background-opacity': 0 }} />
+                {imagery.map((tileSet, index) => (
                     <Source
-                        id="plan-background"
+                        key={tileSet.uuid}
+                        id={getImageryId(tileSet)}
                         type="raster"
-                        scheme={background.tileSetScheme}
-                        tiles={[background.url]}
+                        scheme={tileSet.tileSetScheme}
+                        tiles={[tileSet.url]}
                         tileSize={256}
-                        {...(background.maxZoom ? { maxzoom: background.maxZoom } : {})}
-                        {...(background.minZoom ? { minzoom: background.minZoom } : {})}
+                        {...(tileSet.maxZoom ? { maxzoom: tileSet.maxZoom } : {})}
+                        {...(tileSet.minZoom ? { minzoom: tileSet.minZoom } : {})}
+                        {...(tileSet.geometryBbox ? { bounds: bbox(tileSet.geometryBbox) } : {})}
                     >
                         <Layer
-                            id="plan-background"
+                            id={getImageryId(tileSet)}
                             type="raster"
-                            source="plan-background"
-                            paint={{ 'raster-saturation': background.monochrome ? -1 : 0, 'raster-fade-duration': 0 }}
+                            beforeId={index ? getImageryId(imagery[index - 1]) : IMAGERY_TOP_LAYER_ID}
+                            paint={{ 'raster-saturation': tileSet.monochrome ? -1 : 0, 'raster-fade-duration': 0 }}
+                            {...(tileSet.maxZoom ? { maxzoom: tileSet.maxZoom } : {})}
+                            {...(tileSet.minZoom ? { minzoom: tileSet.minZoom } : {})}
                         />
                     </Source>
-                ) : null}
+                ))}
                 {/* created with their data: set on an empty source while the view jumps to the parcels, mapbox
                     draws nothing until the next change */}
                 {features.length ? (
