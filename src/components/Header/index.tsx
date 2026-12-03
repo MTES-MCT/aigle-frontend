@@ -58,11 +58,11 @@ const MainNav: React.FC = () => {
     // subscribed to userMe so that the entry follows a refreshed profile
     const { userMe, canAccessControlPlan } = useAuth();
 
-    // the plan is prepared, then followed up: « Suivi » is the parcel table (its url stays /table)
+    // « Suivi » is the parcel table (its url stays /table)
     const items = [
         { path: '/map', label: 'Carte' },
-        ...(userMe && canAccessControlPlan() ? [{ path: '/control-plan', label: 'Plan de contrôle' }] : []),
         { path: '/table', label: 'Suivi' },
+        ...(userMe && canAccessControlPlan() ? [{ path: '/control-plan', label: 'Plan de contrôle' }] : []),
         { path: '/statistics', label: 'Statistiques' },
     ];
 

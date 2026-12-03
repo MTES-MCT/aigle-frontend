@@ -117,18 +117,6 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
                     <div className="fr-segmented__element">
                         <input
                             type="radio"
-                            id={`${id}-plans`}
-                            name={`${id}-view`}
-                            checked={planView}
-                            onChange={() => setPlanView(true)}
-                        />
-                        <label className="fr-label" htmlFor={`${id}-plans`}>
-                            {plans.length > 1 ? 'Mes plans de contrôle' : 'Mon plan de contrôle'}
-                        </label>
-                    </div>
-                    <div className="fr-segmented__element">
-                        <input
-                            type="radio"
                             id={`${id}-all`}
                             name={`${id}-view`}
                             checked={!planView}
@@ -136,6 +124,18 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, updateObjectsFilte
                         />
                         <label className="fr-label" htmlFor={`${id}-all`}>
                             Toutes les parcelles
+                        </label>
+                    </div>
+                    <div className="fr-segmented__element">
+                        <input
+                            type="radio"
+                            id={`${id}-plans`}
+                            name={`${id}-view`}
+                            checked={planView}
+                            onChange={() => setPlanView(true)}
+                        />
+                        <label className="fr-label" htmlFor={`${id}-plans`}>
+                            {plans.length > 1 ? 'Mes plans de contrôle' : 'Mon plan de contrôle'}
                         </label>
                     </div>
                 </div>
