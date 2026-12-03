@@ -12,11 +12,10 @@ import { IconInfoCircle } from '@tabler/icons-react';
 import { format } from 'date-fns';
 
 const DEFINITION =
-    "Détections qui ont un type changeant d'un millésime à l'autre en zone à enjeux : parmi les détections " +
-    'de type prescriptible du dernier millésime de la commune situées dans au moins une zone à enjeux, part de ' +
-    "celles qui recouvrent une détection d'un autre type sur un millésime plus ancien (au moins 50 % de la " +
-    'surface de la plus petite des deux). Le lien entre millésimes se faisant à type égal, la prescription de ces ' +
-    'objets est faussée.';
+    'Dans le dernier millésime de la commune, parmi les détections situées dans au moins une zone à enjeux, part ' +
+    "de celles qui recouvrent une détection d'un autre type du même millésime (au moins 50 % de la surface de la " +
+    "plus petite des deux), l'une des deux étant d'un type prescriptible. Même calcul que la colonne « En zone à " +
+    "enjeux », ligne « … dont l'un est prescriptible », du rapport « Superpositions de types ».";
 
 const STORED_DEFINITION =
     ' Pour un EPCI ou un département : la somme de ses communes, calculée par le rapport « Superpositions » ' +
@@ -127,7 +126,7 @@ export const TypeChangeRateFooter: React.FC<{ typeChangeRates: TypeChangeRates; 
         );
     }
 
-    // a row without any prescribable detection in zone à enjeux has no rate
+    // a row without any detection in zone à enjeux has no rate
     const rated = (rows ?? []).filter((row) => row.detectionsCount);
     const average = rated.length
         ? rated.reduce((sum, row) => sum + row.typeChangingCount / row.detectionsCount, 0) / rated.length
