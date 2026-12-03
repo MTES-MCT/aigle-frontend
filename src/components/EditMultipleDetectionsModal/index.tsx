@@ -1,4 +1,5 @@
 import { detectionEndpoints, detectionObjectEndpoints } from '@/api/endpoints';
+import Input from '@/components/dsfr/Input';
 import Modal from '@/components/dsfr/Modal';
 import {
     DetectionControlStatus,
@@ -15,6 +16,7 @@ import { TRACKING_CATEGORIES, getErrorTrackingName } from '@/utils/tracking';
 import { notifications } from '@mantine/notifications';
 import { UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { format } from 'date-fns';
 import React, { useId, useState } from 'react';
 import classes from './index.module.scss';
 
@@ -27,6 +29,8 @@ interface FormValues {
     objectTypeUuid: string | null;
     detectionValidationStatus: DetectionValidationStatus | null;
     detectionControlStatus: DetectionControlStatus | null;
+    // 'yyyy-MM-dd' as the native date input gives it, only with « PV dressé »
+    officialReportDate: string | null;
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -35,6 +39,7 @@ const INITIAL_VALUES: FormValues = {
     objectTypeUuid: null,
     detectionValidationStatus: null,
     detectionControlStatus: null,
+    officialReportDate: null,
 };
 
 const postForm = async (values: FormValues, detectionsUuids: string[]) => {
@@ -48,6 +53,10 @@ const postForm = async (values: FormValues, detectionsUuids: string[]) => {
 
     if (values.detectionControlStatus) {
         postValues.detectionControlStatus = values.detectionControlStatus;
+    }
+
+    if (values.detectionControlStatus === 'OFFICIAL_REPORT_DRAWN_UP' && values.officialReportDate) {
+        postValues.officialReportDate = values.officialReportDate;
     }
 
     if (values.detectionValidationStatus) {
@@ -199,6 +208,11 @@ const Form: React.FC<FormProps> = ({
     const setValue = <K extends keyof FormValues>(field: K, value: FormValues[K]) => {
         const next = { ...values, [field]: value };
 
+        // the date belongs to « PV dressé »: another status drops it
+        if (field === 'detectionControlStatus' && value !== 'OFFICIAL_REPORT_DRAWN_UP') {
+            next.officialReportDate = null;
+        }
+
         setValues(next);
         setErrors((previous) => {
             const nextErrors = { ...previous };
@@ -257,6 +271,20 @@ const Form: React.FC<FormProps> = ({
                 error={errors.detectionControlStatus}
                 onChange={(value) => setValue('detectionControlStatus', value)}
             />
+            {values.detectionControlStatus === 'OFFICIAL_REPORT_DRAWN_UP' ? (
+                <Input
+                    className={classes.field}
+                    type="date"
+                    label="Date du PV"
+                    hint="Optionnel, appliquée à toutes les détections sélectionnées"
+                    // without them, a year being typed could be sent as year 0002
+                    min="1980-01-01"
+                    max={format(new Date(), 'yyyy-MM-dd')}
+                    value={values.officialReportDate ?? ''}
+                    error={errors.officialReportDate}
+                    onChange={(event) => setValue('officialReportDate', event.currentTarget.value || null)}
+                />
+            ) : null}
         </form>
     );
 };
