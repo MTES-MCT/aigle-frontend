@@ -131,7 +131,10 @@ export const getPlanStatus = ({
     draftWave,
 }: Pick<ControlPlan, 'counters' | 'validatedWavesCount' | 'draftWave'>) => {
     if (!validatedWavesCount) {
-        return draftWave ? 'Plan en préparation' : 'Aucune parcelle validée';
+        // the badge already says it is in preparation: this says what is left to do
+        return draftWave
+            ? `${formatCount(draftWave.proposal.proposedCount, 'parcelle proposée', 'parcelles proposées')}, à valider`
+            : 'Aucune parcelle validée';
     }
 
     return `${formatCount(counters.toControl, 'parcelle reste', 'parcelles restent')} à contrôler sur ${formatBigInt(counters.planned)}`;

@@ -4,12 +4,7 @@ import { controlPlanEndpoints } from '@/api/endpoints';
 import Autocomplete, { AutocompleteOption } from '@/components/dsfr/Autocomplete';
 import Checkbox from '@/components/dsfr/Checkbox';
 import RadioGroup from '@/components/dsfr/RadioGroup';
-import {
-    ControlPlanCollectivityOption,
-    ControlPlanCriteriaOptions,
-    controlPlanParcelCriteria,
-    controlPlanSorts,
-} from '@/models/control-plan';
+import { ControlPlanCollectivityOption, ControlPlanCriteriaOptions, controlPlanSorts } from '@/models/control-plan';
 import {
     COLLECTIVITY_TYPE_LABELS,
     CRITERIA_FIELD_ATTRIBUTE,
@@ -92,7 +87,11 @@ const CollectivityField: React.FC<CollectivityFieldProps> = ({
     );
 
     return (
-        <div {...{ [CRITERIA_FIELD_ATTRIBUTE]: 'collectivity' }} id={`${id}-collectivity`}>
+        <div
+            className={classes.criterion}
+            {...{ [CRITERIA_FIELD_ATTRIBUTE]: 'collectivity' }}
+            id={`${id}-collectivity`}
+        >
             <Autocomplete
                 label="Commune ou EPCI"
                 hint="Un plan porte sur une seule collectivité de votre territoire. Recherchez-la par son nom ou son code."
@@ -273,7 +272,7 @@ const Component: React.FC<ComponentProps> = ({
                         </span>
                     </legend>
                     {state.zoneGroups.length ? (
-                        <div className={classes.grid}>
+                        <div className={classes.list}>
                             {state.zoneGroups.map((group) => (
                                 <div key={group.key} className={classes['option-row']}>
                                     <Checkbox
@@ -357,36 +356,26 @@ const Component: React.FC<ComponentProps> = ({
                     {renderError('objectTypesUuids')}
                 </fieldset>
 
-                <div className={classes.others}>
-                    <p className={classes.subtitle}>
+                <fieldset className={classes.fieldset}>
+                    <legend className={classes.legend}>
                         Autres critères
                         <span className="fr-hint-text">
-                            Par défaut, les parcelles avec une procédure en cours ou une autorisation d’urbanisme sont
-                            écartées.
+                            Par défaut, ces parcelles sont écartées du plan. Cochez celles à y inclure.
                         </span>
-                    </p>
-                    {(['officialReportParcels', 'authorizedParcels'] as const).map((field) => (
-                        <RadioGroup
-                            key={field}
-                            inline
-                            legend={PARCEL_CRITERIA[field].legend}
-                            legendAside={
-                                <InfoTooltip
-                                    label={`Définition : ${PARCEL_CRITERIA[field].legend}`}
-                                    trackingName={PARCEL_CRITERIA[field].legend}
-                                >
-                                    {PARCEL_CRITERIA[field].definition}
-                                </InfoTooltip>
-                            }
-                            value={state[field]}
-                            options={controlPlanParcelCriteria.map((value) => ({
-                                value,
-                                label: PARCEL_CRITERIA[field].labels[value],
-                            }))}
-                            onChange={(value) => update({ [field]: value })}
-                        />
-                    ))}
-                </div>
+                    </legend>
+                    <div className={classes.list}>
+                        {(['officialReportParcels', 'authorizedParcels'] as const).map((field) => (
+                            <Checkbox
+                                key={field}
+                                className={classes.checkbox}
+                                label={PARCEL_CRITERIA[field].label}
+                                hint={PARCEL_CRITERIA[field].definition}
+                                checked={state[field] !== 'WITHOUT'}
+                                onChange={(checked) => update({ [field]: checked ? 'ANY' : 'WITHOUT' })}
+                            />
+                        ))}
+                    </div>
+                </fieldset>
             </section>
 
             <section className={classes.section} aria-labelledby={`${id}-order`}>
@@ -394,6 +383,7 @@ const Component: React.FC<ComponentProps> = ({
                     Dans quel ordre les traiter&nbsp;?
                 </h3>
                 <RadioGroup
+                    className={classes.criterion}
                     legend="Classer les parcelles par"
                     hint="Le classement choisit aussi les parcelles retenues : les premières, jusqu’au nombre maximum."
                     value={state.sort}
@@ -401,26 +391,26 @@ const Component: React.FC<ComponentProps> = ({
                         value,
                         label: SORT_LABELS[value],
                         hint: SORT_HINTS[value],
-                        aside:
-                            value === 'PRESCRIPTION_SOON' ? (
-                                <InfoTooltip
-                                    label={'Définition : Bientôt prescrites'}
-                                    trackingName="Prescription estimée"
-                                >
-                                    {PRESCRIPTION_ESTIMATE_TEXT}
-                                </InfoTooltip>
-                            ) : undefined,
                     }))}
                     onChange={(sort) => {
                         trackControlPlanEvent('Tri choisi', sort);
                         update({ sort });
                     }}
                 />
+                {/* shown with the sort it concerns: the dates it ranks by are estimates */}
+                {state.sort === 'PRESCRIPTION_SOON' ? (
+                    <div className="fr-alert fr-alert--info fr-alert--sm">
+                        <p>
+                            <b>Des dates estimées.</b> {PRESCRIPTION_ESTIMATE_TEXT}
+                        </p>
+                    </div>
+                ) : null}
 
                 <div
                     className={clsx(
                         'fr-input-group',
                         errors.parcelsCount && 'fr-input-group--error',
+                        classes.criterion,
                         classes['number-field'],
                     )}
                     {...fieldProps('parcelsCount')}

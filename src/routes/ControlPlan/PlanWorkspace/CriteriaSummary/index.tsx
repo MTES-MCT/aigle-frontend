@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 
 import Collapse from '@/components/dsfr/Collapse';
-import { CriteriaSummary, PARCEL_CRITERIA } from '@/routes/ControlPlan/criteria';
+import { CriteriaSummary, PARCEL_CRITERIA, PARCEL_CRITERION_SUMMARIES } from '@/routes/ControlPlan/criteria';
 import { formatCount, SORT_LABELS, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
 import ZoneSwatch from '@/routes/ControlPlan/ZoneSwatch';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
@@ -132,8 +132,8 @@ const Component: React.FC<ComponentProps> = ({ summary, parcelsCount, className 
                     </div>
                     {(['officialReportParcels', 'authorizedParcels'] as const).map((field) => (
                         <div key={field} className={classes.row}>
-                            <dt>{PARCEL_CRITERIA[field].legend}</dt>
-                            <dd>{PARCEL_CRITERIA[field].labels[summary[field]]}</dd>
+                            <dt>{PARCEL_CRITERIA[field].summaryLabel}</dt>
+                            <dd>{PARCEL_CRITERION_SUMMARIES[summary[field]]}</dd>
                         </div>
                     ))}
                 </dl>

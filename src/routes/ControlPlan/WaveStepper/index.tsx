@@ -25,6 +25,8 @@ import {
     criteriaFormStateToInput,
     getCriteriaSummary,
     getInitialCriteriaFormState,
+    getTakenBy,
+    toEditableCriteriaFormState,
     validateCriteriaFormState,
 } from '@/routes/ControlPlan/criteria';
 import CriteriaForm from '@/routes/ControlPlan/CriteriaForm';
@@ -81,7 +83,7 @@ const getInitialStep = (plan?: ControlPlan): Step => (plan?.draftWave ? 2 : 1);
 
 const getSortTrackingName = ({ criteria }: ControlPlanWaveInput) => criteria.sort;
 
-// What the agent changed from the defaults of « Autres critères », e.g. « PROCEDURE_ANY, AUTORISATION_WITH ».
+// What the agent included of « Autres critères », e.g. « PROCEDURE_ANY, AUTORISATION_ANY ».
 const getOtherCriteriaTrackingName = ({ officialReportParcels, authorizedParcels }: CriteriaFormState) =>
     [
         officialReportParcels === 'WITHOUT' ? null : `PROCEDURE_${officialReportParcels}`,
@@ -104,6 +106,8 @@ const focusField = (form: HTMLFormElement | null, field: string) => {
 interface EligibleCountProps {
     firstWave: boolean;
     formValid: boolean;
+    // a plan of the group already runs on the picked collectivity
+    taken: boolean;
     parcelsCount: number;
     data?: ControlPlanEligibleCount;
     error: ApiError | null;
@@ -114,6 +118,7 @@ interface EligibleCountProps {
 const EligibleCount: React.FC<EligibleCountProps> = ({
     firstWave,
     formValid,
+    taken,
     parcelsCount,
     data,
     error,
@@ -123,7 +128,10 @@ const EligibleCount: React.FC<EligibleCountProps> = ({
     let detail: React.ReactNode = null;
     const subject = firstWave ? 'Votre plan' : 'Cette vague';
 
-    if (!formValid) {
+    if (taken) {
+        main = 'Un plan est déjà en cours sur cette collectivité.';
+        detail = 'Ouvrez-le, ou choisissez une autre commune ou un autre EPCI.';
+    } else if (!formValid) {
         main = 'Complétez les critères pour connaître le nombre de parcelles éligibles.';
     } else if (error && !data) {
         main =
@@ -249,12 +257,14 @@ const Component: React.FC<ComponentProps> = ({
         }
 
         setFormState(
-            getInitialCriteriaFormState(options, {
-                criteria: criteriaSource?.criteria,
-                parcelsCount: criteriaSource?.parcelsCount,
-                collectivity: plan?.collectivity,
-                requestedCollectivity,
-            }),
+            toEditableCriteriaFormState(
+                getInitialCriteriaFormState(options, {
+                    criteria: criteriaSource?.criteria,
+                    parcelsCount: criteriaSource?.parcelsCount,
+                    collectivity: plan?.collectivity,
+                    requestedCollectivity,
+                }),
+            ),
         );
     }, [options, formState, criteriaSource, plan, requestedCollectivity]);
 
@@ -535,6 +545,7 @@ const Component: React.FC<ComponentProps> = ({
                     <EligibleCount
                         firstWave={firstWave}
                         formValid={formValid}
+                        taken={!!getTakenBy(formState, plan?.uuid)}
                         parcelsCount={formState.parcelsCount}
                         data={eligibleCount}
                         error={eligibleCountError}

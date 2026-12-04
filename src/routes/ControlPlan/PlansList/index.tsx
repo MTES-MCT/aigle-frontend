@@ -49,14 +49,17 @@ const Component: React.FC<ComponentProps> = ({ plans, onOpen }: ComponentProps) 
                                         ) : null}
                                         {plan.validatedWavesCount ? null : (
                                             <li>
-                                                <p className="fr-badge fr-badge--sm fr-badge--new">En préparation</p>
+                                                <p className="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon">
+                                                    En préparation
+                                                </p>
                                             </li>
                                         )}
                                     </ul>
                                 </div>
                                 <div className="fr-card__end">
                                     <p className="fr-card__detail">
-                                        {plan.name} · créé le {formatTimestampDay(plan.createdAt)}
+                                        {/* « créé le 04/12/2026 » wraps as a whole */}
+                                        {`${plan.name} · créé\u00a0le\u00a0${formatTimestampDay(plan.createdAt)}`}
                                     </p>
                                 </div>
                             </div>

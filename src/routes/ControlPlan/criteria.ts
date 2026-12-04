@@ -168,22 +168,37 @@ export const COLLECTIVITY_TYPE_LABELS: Record<ControlPlanCollectivity['geoZoneTy
     EPCI: 'EPCI',
 };
 
+// « Autres critères »: those parcels are left out of the plan unless the agent includes them.
 export const PARCEL_CRITERIA = {
     officialReportParcels: {
-        legend: 'Parcelles avec procédure en cours',
-        labels: { WITHOUT: 'Sans procédure', WITH: 'Avec procédure', ANY: 'Peu importe' },
+        label: 'Inclure les parcelles avec une procédure en cours',
+        summaryLabel: 'Procédure en cours',
         definition:
-            'Un objet de la parcelle est ou a été « PV dressé », « Astreinte administrative » ou « En jugement ».',
+            'Un objet de la parcelle est ou a été «\u00a0PV dressé\u00a0», «\u00a0Astreinte administrative\u00a0» ou «\u00a0En jugement\u00a0».',
     },
     authorizedParcels: {
-        legend: 'Autorisation d’urbanisme',
-        labels: { WITHOUT: 'Sans autorisation', WITH: 'Avec autorisation', ANY: 'Peu importe' },
+        label: 'Inclure les parcelles avec une autorisation d’urbanisme',
+        summaryLabel: 'Autorisation d’urbanisme',
         definition: 'Une autorisation d’urbanisme est enregistrée sur un objet de la parcelle.',
     },
 } satisfies Record<
     'officialReportParcels' | 'authorizedParcels',
-    { legend: string; labels: Record<ControlPlanParcelCriterion, string>; definition: string }
+    { label: string; summaryLabel: string; definition: string }
 >;
+
+// WITH (those parcels only) is no longer offered, but waves computed with it still show it
+export const PARCEL_CRITERION_SUMMARIES: Record<ControlPlanParcelCriterion, string> = {
+    WITHOUT: 'Parcelles écartées',
+    ANY: 'Parcelles incluses',
+    WITH: 'Seules ces parcelles',
+};
+
+/** The form includes or leaves out those parcels: a draft computed with WITH reopens with them included. */
+export const toEditableCriteriaFormState = (state: CriteriaFormState): CriteriaFormState => ({
+    ...state,
+    officialReportParcels: state.officialReportParcels === 'WITHOUT' ? 'WITHOUT' : 'ANY',
+    authorizedParcels: state.authorizedParcels === 'WITHOUT' ? 'WITHOUT' : 'ANY',
+});
 
 export interface CriteriaSummary {
     collectivity: ControlPlanCollectivity | null;

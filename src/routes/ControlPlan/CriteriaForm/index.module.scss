@@ -17,12 +17,17 @@
     line-height: 1.75rem;
 }
 
-.hint {
-    margin: 0;
+/* a criterion's name, a step under the section's question and above its options */
+@mixin criterion-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.75rem;
 
-    font-size: 0.875rem;
-    line-height: 1.5rem;
-    color: var(--text-mention-grey);
+    [class~='fr-hint-text'] {
+        margin-top: 0.25rem;
+
+        font-weight: 400;
+    }
 }
 
 .fieldset {
@@ -42,12 +47,15 @@
     margin: 0;
     padding: 0 0 0.75rem;
 
-    font-weight: 700;
+    @include criterion-title;
+}
 
-    [class~='fr-hint-text'] {
-        margin-top: 0.25rem;
-
-        font-weight: 400;
+/* the labels and legends drawn by the DSFR components get the same title */
+.criterion {
+    > [class~='fr-label'],
+    > [class~='fr-input-group'] > div > [class~='fr-label'],
+    [class~='fr-fieldset__legend'] {
+        @include criterion-title;
     }
 }
 
@@ -55,7 +63,14 @@
     align-self: flex-start;
 }
 
-/* two columns from a tablet on: eight types read in four lines, each name beside its own swatch */
+/* one option per line: a zone's long name reads with its own swatch, never with its neighbour's */
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* two columns from a tablet on: eight short type names read in four lines, each beside its own swatch */
 .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
@@ -95,25 +110,6 @@
 
 .error {
     margin: 0;
-}
-
-.subtitle {
-    margin: 0;
-
-    font-weight: 700;
-
-    [class~='fr-hint-text'] {
-        margin-top: 0.25rem;
-
-        font-weight: 400;
-    }
-}
-
-/* « Autres critères » and its two choices, set apart from the required ones above */
-.others {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
 }
 
 .taken {

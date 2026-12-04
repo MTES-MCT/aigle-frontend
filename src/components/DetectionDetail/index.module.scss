@@ -60,6 +60,12 @@
     height: 100%;
 }
 
+/* the group on its line, the date on the next */
+.last-update {
+    display: flex;
+    flex-direction: column;
+}
+
 .user-group-last-update {
     font-weight: 700;
 }
