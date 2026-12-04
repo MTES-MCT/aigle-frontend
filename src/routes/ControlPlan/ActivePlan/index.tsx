@@ -33,6 +33,9 @@ interface ComponentProps {
     // just created: its first step takes the focus
     focusOnMount?: boolean;
     onEnded: (endedPlan: EndedPlan) => void;
+    onBackToPlans: () => void;
+    // another plan of the group, running on the collectivity picked
+    onOpenPlan: (planUuid: string) => void;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -40,6 +43,8 @@ const Component: React.FC<ComponentProps> = ({
     previousPlanWave = null,
     focusOnMount = false,
     onEnded,
+    onBackToPlans,
+    onOpenPlan,
 }: ComponentProps) => {
     const queryClient = useQueryClient();
     const { workspace } = useControlPlanLayout();
@@ -90,6 +95,7 @@ const Component: React.FC<ComponentProps> = ({
                 <p className={classes['meta-text']}>
                     {plan.name} · créé le {formatTimestampDay(plan.createdAt)}
                 </p>
+
                 {/* the first wave carries « Supprimer le plan » beside its button */}
                 {plan.canEdit && !firstWave ? (
                     <button
@@ -104,11 +110,14 @@ const Component: React.FC<ComponentProps> = ({
 
             {stepperShown ? (
                 <WaveStepper
+                    userGroupUuid={plan.userGroup.uuid}
                     plan={plan}
                     previousPlanWave={previousPlanWave}
                     focusOnMount={waveOpenedByUser}
                     // the first wave is the plan: leaving it is deleting the plan
                     onDeletePlan={firstWave ? openPlanAction : undefined}
+                    onBackToPlans={onBackToPlans}
+                    onOpenPlan={onOpenPlan}
                     onClose={
                         firstWave
                             ? undefined
@@ -136,6 +145,7 @@ const Component: React.FC<ComponentProps> = ({
                         setWaveOpened(true);
                     }}
                     onClosePlan={openPlanAction}
+                    onBackToPlans={onBackToPlans}
                 />
             )}
 
@@ -150,7 +160,9 @@ const Component: React.FC<ComponentProps> = ({
                 onClose={() => setPendingAction(undefined)}
             >
                 {pendingAction === 'delete' ? (
-                    <p>Aucune parcelle n’a encore été validée : le plan est supprimé, sans modifier aucun statut.</p>
+                    <p>
+                        Aucune parcelle n’a encore été validée&nbsp;: le plan est supprimé, sans modifier aucun statut.
+                    </p>
                 ) : (
                     <>
                         <p>
@@ -158,7 +170,8 @@ const Component: React.FC<ComponentProps> = ({
                             {plan.draftWave
                                 ? ` et la vague ${plan.draftWave.number} en préparation est abandonnée`
                                 : ''}
-                            . Vous pourrez ensuite créer un nouveau plan.
+                            . Vous pourrez ensuite créer un nouveau plan sur{' '}
+                            {plan.collectivity ? plan.collectivity.name : 'cette collectivité'}.
                         </p>
                         {plan.counters.toControl ? (
                             <p>

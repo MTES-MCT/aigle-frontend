@@ -32,10 +32,35 @@ export const invalidateControlPlanQueries = async (queryClient: QueryClient, { d
     await Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 };
 
-// `/control-plan?plan=<uuid>` opens the group of that plan (the Suivi page, an object's sheet), `?group=<uuid>` a
-// group still without one (an object's sheet, to create its plan)
+/** A card's first control (its title, else its first button) takes the focus: where to go on once a card left. */
+export const focusParcelCard = (parcelUuid: string) => {
+    const card = document.getElementById(`plan-parcel-${parcelUuid}`);
+    card?.querySelector<HTMLElement>('.fr-card__title button, button:not(:disabled)')?.focus();
+    return !!card;
+};
+
+/** Below a desktop the map and its sheet stack under the list: an opened sheet is brought into sight. */
+export const revealStackedSide = (side: HTMLElement | null) => {
+    if (side && window.matchMedia('(max-width: 61.99em)').matches) {
+        window.setTimeout(() => side.scrollIntoView({ block: 'start' }), 0);
+    }
+};
+
+// `/control-plan?plan=<uuid>` opens that plan (an object's sheet), `?group=<uuid>` the plans of a
+// group, with `&collectivity=<uuid>` a new plan of it on that commune (an object's sheet)
 export const CONTROL_PLAN_PAGE_PLAN_PARAM = 'plan';
 export const CONTROL_PLAN_PAGE_GROUP_PARAM = 'group';
+export const CONTROL_PLAN_PAGE_COLLECTIVITY_PARAM = 'collectivity';
+
+export const getNewPlanLink = (userGroupUuid: string, collectivityUuid?: string) => {
+    const params = new URLSearchParams({ [CONTROL_PLAN_PAGE_GROUP_PARAM]: userGroupUuid });
+    if (collectivityUuid) {
+        params.set(CONTROL_PLAN_PAGE_COLLECTIVITY_PARAM, collectivityUuid);
+    }
+    return `/control-plan?${params.toString()}`;
+};
+
+export const getPlanLink = (planUuid: string) => `/control-plan?${CONTROL_PLAN_PAGE_PLAN_PARAM}=${planUuid}`;
 
 /**
  * The map under a quick filter of the Filtres panel, with « Uniquement mes plans de contrôle » if asked,
@@ -65,11 +90,17 @@ export const getMapLink = (
     return `/map?${params.toString()}`;
 };
 
-// The pills of the second step: one picks the order, which also picks the parcels of the plan.
+// The order picked with the criteria, which also picks the parcels of the plan.
 export const SORT_LABELS: Record<ControlPlanSort, string> = {
-    OBJECTS_COUNT: 'Nombre de détections',
+    OBJECTS_COUNT: 'Nombre d’objets par parcelle',
     RECENT_DETECTION: 'Détections récentes',
     PRESCRIPTION_SOON: 'Bientôt prescrites',
+};
+
+export const SORT_HINTS: Record<ControlPlanSort, string> = {
+    OBJECTS_COUNT: 'Les parcelles qui ont le plus d’objets à traiter en premier.',
+    RECENT_DETECTION: 'Les parcelles dont un objet est apparu le plus récemment en premier.',
+    PRESCRIPTION_SOON: 'Les parcelles dont la prescription approche en premier.',
 };
 
 // Why an estimated prescription is to be checked: shown with the sort.
@@ -134,9 +165,11 @@ const toMessages = (value: unknown): string[] => {
         return value.flatMap(toMessages);
     }
 
-    // nested serializer errors, e.g. `criteria.customZoneGroups`
+    // nested serializer errors, e.g. `criteria.customZoneGroups`; a conflict's `controlPlanUuid` is no message
     if (value && typeof value === 'object') {
-        return Object.values(value).flatMap(toMessages);
+        return Object.entries(value)
+            .filter(([key]) => !key.endsWith('Uuid'))
+            .flatMap(([, item]) => toMessages(item));
     }
 
     return [];
@@ -145,7 +178,7 @@ const toMessages = (value: unknown): string[] => {
 /** What to tell the agent when a request fails: the API messages, or a fallback. */
 export const getErrorMessages = (error: unknown, fallback: string): string[] => {
     if (isNetworkError(error)) {
-        return ['Le serveur n’a pas pu être joint : vérifiez votre connexion, puis réessayez.'];
+        return ['Le serveur n’a pas pu être joint\u00a0: vérifiez votre connexion, puis réessayez.'];
     }
 
     // a non-JSON body is a server error page, not a message for the agent

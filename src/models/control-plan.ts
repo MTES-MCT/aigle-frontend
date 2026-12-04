@@ -15,24 +15,49 @@ export type ControlPlanParcelStatus = (typeof controlPlanParcelStatuses)[number]
 export const controlPlanFollowUpStatuses = ['TO_CONTROL', 'CONTROLLED', 'RELEASED'] as const;
 export type ControlPlanFollowUpStatus = (typeof controlPlanFollowUpStatuses)[number];
 
-// The order of the proposal, picked at its second step: it also decides which parcels make it.
+// The order of the proposal, picked with the criteria: it also decides which parcels make it.
 export const controlPlanSorts = ['OBJECTS_COUNT', 'RECENT_DETECTION', 'PRESCRIPTION_SOON'] as const;
 export type ControlPlanSort = (typeof controlPlanSorts)[number];
 export const DEFAULT_CONTROL_PLAN_SORT: ControlPlanSort = 'OBJECTS_COUNT';
 
-export const controlPlanValidationStatuses = [
-    'DETECTED_NOT_VERIFIED',
-    'SUSPECT',
-] as const satisfies readonly DetectionValidationStatus[];
-export type ControlPlanValidationStatus = (typeof controlPlanValidationStatuses)[number];
+// « Parcelles avec procédure en cours » / « Autorisation d’urbanisme »: those parcels left out, kept alone, or both
+export const controlPlanParcelCriteria = ['WITHOUT', 'WITH', 'ANY'] as const;
+export type ControlPlanParcelCriterion = (typeof controlPlanParcelCriteria)[number];
+export const DEFAULT_CONTROL_PLAN_PARCEL_CRITERION: ControlPlanParcelCriterion = 'WITHOUT';
+
+export type ControlPlanCollectivityType = 'COMMUNE' | 'EPCI';
+
+// a plan runs on one commune or one EPCI of its group's territory
+export interface ControlPlanCollectivity {
+    uuid: string;
+    name: string;
+    // INSEE for a commune, SIREN for an EPCI
+    code: string;
+    geoZoneType: ControlPlanCollectivityType;
+}
+
+export interface ControlPlanReference {
+    uuid: string;
+    name: string;
+}
+
+// a collectivity offered to a new plan: one plan at a time on it, per group
+export interface ControlPlanCollectivityOption extends ControlPlanCollectivity {
+    activeControlPlan: ControlPlanReference | null;
+}
+
+export interface ControlPlanSummary extends ControlPlanReference {
+    // null on plans older than the collectivities
+    collectivity: ControlPlanCollectivity | null;
+}
 
 export interface ControlPlanGroup {
     uuid: string;
     name: string;
     userGroupType: UserGroupType;
     canEdit: boolean;
-    // a group runs one plan at a time
-    activeControlPlanUuid: string | null;
+    // one per collectivity, by its name
+    activeControlPlans: ControlPlanSummary[];
 }
 
 export const controlPlanObjectStates = [
@@ -49,11 +74,14 @@ export const controlPlanObjectStates = [
 ] as const;
 export type ControlPlanObjectState = (typeof controlPlanObjectStates)[number];
 
-// An object's sheet on the map: where it stands in the plan of each of the agent's groups holding it.
+// An object's sheet on the map: where it stands in each plan covering its parcel (by the commune or its EPCI), and
+// for a group running none there, an entry without a plan.
 export interface ControlPlanObjectStatus {
     userGroup: { uuid: string; name: string; userGroupType: UserGroupType };
     canEdit: boolean;
-    controlPlan: { uuid: string; name: string } | null;
+    controlPlan: ControlPlanSummary | null;
+    // the parcel's commune: where a new plan would run
+    commune: ControlPlanCollectivity;
     state: ControlPlanObjectState;
     // ADDABLE only: what adding the parcel sets « À contrôler »
     plannableObjectsCount: number | null;
@@ -61,7 +89,6 @@ export interface ControlPlanObjectStatus {
 
 export interface ControlPlanPrerequisites {
     unverifiedObjectsCount: number;
-    objectsWithoutParcelCount: number;
     // active zones à enjeux of the group: a wave needs at least one
     customZonesCount: number;
 }
@@ -72,19 +99,13 @@ export interface ControlPlanEligibleCount {
     eligibleObjectsCount: number;
 }
 
+// The perimeter is the plan's collectivity; the statuses, score and prescription of the objects are fixed by the API.
 export interface ControlPlanCriteria {
-    // perimeter: both empty means the whole territory of the group
-    communesUuids: string[];
-    epcisUuids: string[];
     objectTypesUuids: string[];
-    scoreMin: number;
-    validationStatuses: ControlPlanValidationStatus[];
-    includePrescribed: boolean;
     // the selected zone groups: a filter, not an order
     customZoneGroups: string[][];
-    excludeAuthorizedParcels: boolean;
-    excludeOfficialReportParcels: boolean;
-    minObjectsCount: number;
+    officialReportParcels: ControlPlanParcelCriterion;
+    authorizedParcels: ControlPlanParcelCriterion;
     sort: ControlPlanSort;
 }
 
@@ -124,6 +145,8 @@ export interface ControlPlan extends Uuided, Timestamped {
     name: string;
     controlPlanStatus: ControlPlanStatus;
     userGroup: { uuid: string; name: string };
+    // null on plans closed before the collectivities
+    collectivity: ControlPlanCollectivity | null;
     closedAt: string | null;
     canEdit: boolean;
     validatedWavesCount: number;
@@ -149,19 +172,13 @@ export interface ControlPlanCriteriaOptionZoneGroup {
     customZoneUuids: string[];
 }
 
-export interface ControlPlanPerimeterZone {
-    uuid: string;
-    name: string;
-    code: string;
-}
-
 export interface ControlPlanCriteriaOptions {
     objectTypes: ControlPlanCriteriaOptionObjectType[];
     customZoneGroups: ControlPlanCriteriaOptionZoneGroup[];
-    // the communes or EPCIs of a collectivity group, empty for a DDTM or a department
-    defaultPerimeter: { communes: ControlPlanPerimeterZone[]; epcis: ControlPlanPerimeterZone[] };
-    // the only commune of the group's territory: no perimeter to choose
-    singleCommune: ControlPlanPerimeterZone | null;
+    // the only commune of the territory, or the only commune or EPCI a collectivity group is attached to
+    defaultCollectivity: ControlPlanCollectivityOption | null;
+    // the territory holds one commune: nothing to choose
+    singleCollectivity: boolean;
 }
 
 export interface ControlPlanParcelCommune {
@@ -229,6 +246,14 @@ export interface ControlPlanParcelExclusion extends ControlPlanParcel {
 
 export interface ControlPlanWaveInput {
     parcelsCount: number;
+    criteria: ControlPlanCriteria;
+}
+
+export interface ControlPlanEligibleCountInput {
+    userGroupUuid: string;
+    collectivityUuid: string;
+    // the plan being prepared: its parcels already taken are left out
+    controlPlanUuid?: string;
     criteria: ControlPlanCriteria;
 }
 

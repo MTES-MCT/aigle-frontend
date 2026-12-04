@@ -4,6 +4,7 @@ import { controlPlanEndpoints } from '@/api/endpoints';
 import { ControlPlanObjectState, ControlPlanObjectStatus, ControlPlanParcel } from '@/models/control-plan';
 import { DetectionObjectDetail } from '@/models/detection-object';
 import {
+    CONTROL_PLAN_PAGE_COLLECTIVITY_PARAM,
     CONTROL_PLAN_PAGE_GROUP_PARAM,
     CONTROL_PLAN_PAGE_PLAN_PARAM,
     CONTROL_PLAN_QUERY_KEY,
@@ -26,8 +27,7 @@ import classes from './index.module.scss';
 const PLAN_PAGE = '/control-plan';
 const TO_CONTROL = '« À contrôler »';
 
-const STATE_TEXTS: Record<Exclude<ControlPlanObjectState, 'ADDABLE'>, string> = {
-    NO_PLAN: 'Vous n’avez pas de plan de contrôle en cours.',
+const STATE_TEXTS: Record<Exclude<ControlPlanObjectState, 'ADDABLE' | 'NO_PLAN'>, string> = {
     OBJECT_IN_PLAN: 'Cet objet est dans votre plan de contrôle.',
     PARCEL_IN_PLAN: 'La parcelle de cet objet est dans votre plan de contrôle.',
     IN_PREPARATION:
@@ -38,7 +38,10 @@ const STATE_TEXTS: Record<Exclude<ControlPlanObjectState, 'ADDABLE'>, string> = 
 
 const NOT_IN_PLAN_TEXT = 'La parcelle de cet objet n’est pas dans votre plan de contrôle.';
 
-const getText = ({ state, canEdit, plannableObjectsCount }: ControlPlanObjectStatus) => {
+const getText = ({ state, canEdit, plannableObjectsCount, commune }: ControlPlanObjectStatus) => {
+    if (state === 'NO_PLAN') {
+        return `Aucun plan de contrôle n’est en cours sur ${commune.name}.`;
+    }
     if (state !== 'ADDABLE') {
         return STATE_TEXTS[state];
     }
@@ -48,16 +51,18 @@ const getText = ({ state, canEdit, plannableObjectsCount }: ControlPlanObjectSta
         : NOT_IN_PLAN_TEXT;
 };
 
-// The plan page opens on the plan, or on the group still without one (an agent of several groups), keeping the
-// objects filter of the query as the header links do.
-const getPlanPageLink = ({ controlPlan, userGroup }: ControlPlanObjectStatus) => {
+// The plan page opens on the plan, or on a new plan of the group on the parcel's commune, keeping the objects
+// filter of the query as the header links do.
+const getPlanPageLink = ({ controlPlan, userGroup, commune }: ControlPlanObjectStatus) => {
     const params = new URLSearchParams(window.location.search);
     params.delete(CONTROL_PLAN_PAGE_PLAN_PARAM);
     params.delete(CONTROL_PLAN_PAGE_GROUP_PARAM);
+    params.delete(CONTROL_PLAN_PAGE_COLLECTIVITY_PARAM);
     if (controlPlan) {
         params.set(CONTROL_PLAN_PAGE_PLAN_PARAM, controlPlan.uuid);
     } else {
         params.set(CONTROL_PLAN_PAGE_GROUP_PARAM, userGroup.uuid);
+        params.set(CONTROL_PLAN_PAGE_COLLECTIVITY_PARAM, commune.uuid);
     }
 
     return `${PLAN_PAGE}?${params.toString()}`;
@@ -159,7 +164,7 @@ const Component: React.FC<ComponentProps> = ({ detectionObject }: ComponentProps
                     fullWidth
                     size="xs"
                     leftSection={<IconPlus size={20} />}
-                    loading={mutation.isPending && mutation.variables?.userGroup.uuid === status.userGroup.uuid}
+                    loading={mutation.isPending && mutation.variables?.controlPlan?.uuid === controlPlan?.uuid}
                     disabled={mutation.isPending}
                     onClick={() => mutation.mutate(status)}
                 >
@@ -176,7 +181,7 @@ const Component: React.FC<ComponentProps> = ({ detectionObject }: ComponentProps
                     leftSection={<IconPlus size={20} />}
                     onClick={(event: React.MouseEvent<HTMLAnchorElement>) => openPlanPage(event, status)}
                 >
-                    Créer un plan de contrôle
+                    Créer un plan sur {status.commune.name}
                 </Button>
             );
         } else if (controlPlan) {
@@ -196,15 +201,22 @@ const Component: React.FC<ComponentProps> = ({ detectionObject }: ComponentProps
         }
 
         if (!canEdit && !controlPlan) {
-            hint = 'Seuls les membres ayant le droit d’écriture sur le groupe peuvent créer son plan de contrôle.';
+            hint = 'Seuls les membres ayant le droit d’écriture sur le groupe peuvent créer ses plans de contrôle.';
         } else if (!canEdit && state === 'ADDABLE') {
             hint = 'Seuls les membres ayant le droit d’écriture sur le groupe peuvent y ajouter des parcelles.';
         }
 
         return (
-            <div key={status.userGroup.uuid} className={classes.status}>
-                {/* an agent of several groups: one plan each */}
-                {statuses.length > 1 ? <p className={classes.group}>{status.userGroup.name}</p> : null}
+            <div key={`${status.userGroup.uuid}-${controlPlan?.uuid ?? 'none'}`} className={classes.status}>
+                {/* several plans cover the parcel (its commune, its EPCI), or the agent belongs to several groups */}
+                {statuses.length > 1 ? (
+                    <p className={classes.group}>
+                        {controlPlan ? controlPlan.name : status.userGroup.name}
+                        {controlPlan && new Set(statuses.map(({ userGroup }) => userGroup.uuid)).size > 1
+                            ? ` · ${status.userGroup.name}`
+                            : ''}
+                    </p>
+                ) : null}
                 <p className={classes.text}>{getText(status)}</p>
                 {hint ? <p className={classes.hint}>{hint}</p> : null}
                 {action}

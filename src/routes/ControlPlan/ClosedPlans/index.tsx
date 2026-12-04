@@ -21,6 +21,7 @@ const Component: React.FC<ComponentProps> = ({ plans }: ComponentProps) => (
             <thead>
                 <tr>
                     <th scope="col">Plan</th>
+                    <th scope="col">Collectivité</th>
                     <th scope="col">Créé le</th>
                     <th scope="col">Clôturé le</th>
                     <th scope="col">Parcelles au plan</th>
@@ -32,6 +33,9 @@ const Component: React.FC<ComponentProps> = ({ plans }: ComponentProps) => (
                     <tr key={plan.uuid} className={classes.row}>
                         <td data-label="Plan" className={classes['cell-wide']}>
                             {plan.name}
+                        </td>
+                        <td data-label="Collectivité">
+                            <OptionalText text={plan.collectivity?.name ?? null} />
                         </td>
                         <td data-label="Créé le">{formatTimestampDay(plan.createdAt)}</td>
                         <td data-label="Clôturé le">

@@ -40,8 +40,8 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, onChange }: Compon
         navigate(`${PLAN_PAGE}${window.location.search}`);
     };
 
-    // one plan per group: several for an agent of several groups
-    const plansCount = groups.filter(({ activeControlPlanUuid }) => !!activeControlPlanUuid).length;
+    // one plan per commune or EPCI of a group
+    const plansCount = groups.reduce((count, { activeControlPlans }) => count + activeControlPlans.length, 0);
 
     if (plansCount || objectsFilter.controlPlan) {
         const several = plansCount > 1;

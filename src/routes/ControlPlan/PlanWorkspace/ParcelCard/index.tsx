@@ -243,7 +243,7 @@ const Component: React.FC<ComponentProps> = ({
                         {parcel.zoneNames.length ? (
                             <div className={clsx('fr-card__end', classes.end)}>
                                 <p className="fr-card__detail fr-icon-map-pin-2-line">
-                                    <span className="fr-sr-only">Zones à enjeux : </span>
+                                    <span className="fr-sr-only">Zones à enjeux&nbsp;: </span>
                                     {parcel.zoneNames.join(', ')}
                                 </p>
                             </div>

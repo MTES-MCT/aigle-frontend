@@ -29,9 +29,10 @@ const Component: React.FC<ComponentProps> = ({ opened, wave, onClose, onValidate
     const mutation = useMutation<ControlPlanValidationReport, ApiError>({
         mutationFn: () =>
             api<ControlPlanValidationReport>(controlPlanWaveEndpoints.validate(wave.uuid), { method: 'POST' }),
-        onSuccess: (report) => {
+        onSuccess: async (report) => {
             trackControlPlanEvent('Plan validé', String(wave.number), report.plannedParcelsCount);
-            invalidateControlPlanQueries(queryClient, { detections: true });
+            // the follow-up mounts on the validated plan, never on the draft it replaces
+            await invalidateControlPlanQueries(queryClient, { detections: true });
             onValidated(report);
         },
         onError: (error) => trackControlPlanError('Validation du plan', error),
@@ -57,8 +58,9 @@ const Component: React.FC<ComponentProps> = ({ opened, wave, onClose, onValidate
         >
             <p className={classes.lead}>
                 {firstWave ? 'Votre plan comptera ' : `La vague ${wave.number} ajoutera à votre plan `}
-                <b>{formatCount(proposal.proposedCount, 'parcelle')}</b> : leurs{' '}
-                <b>{formatCount(proposal.objectsCount, 'objet')}</b> passeront «&nbsp;À&nbsp;contrôler&nbsp;».
+                <b>{formatCount(proposal.proposedCount, 'parcelle')}</b>&nbsp;:{' '}
+                {proposal.proposedCount > 1 ? 'leurs' : 'ses'} <b>{formatCount(proposal.objectsCount, 'objet')}</b>{' '}
+                {proposal.objectsCount > 1 ? 'passeront' : 'passera'} «&nbsp;À&nbsp;contrôler&nbsp;».
             </p>
             <ul className={classes.list}>
                 {proposal.unverifiedObjectsCount ? (

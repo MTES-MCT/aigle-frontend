@@ -10,8 +10,11 @@ export const controlPlanEndpoints = {
     close: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/close/`,
     groups: `${BASE_CONTROL_PLAN}groups/`,
     prerequisites: `${BASE_CONTROL_PLAN}prerequisites/`,
-    criteriaOptions: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/criteria-options/`,
-    eligibleCount: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/eligible-count/`,
+    // ?userGroupUuid=
+    criteriaOptions: `${BASE_CONTROL_PLAN}criteria-options/`,
+    // ?userGroupUuid=&q=
+    collectivities: `${BASE_CONTROL_PLAN}collectivities/`,
+    eligibleCount: `${BASE_CONTROL_PLAN}eligible-count/`,
     addParcel: (uuid: string) => `${BASE_CONTROL_PLAN}${uuid}/add-parcel/`,
     objectStatus: `${BASE_CONTROL_PLAN}object-status/`,
 };

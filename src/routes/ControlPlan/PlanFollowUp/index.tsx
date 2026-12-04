@@ -12,11 +12,7 @@ import {
 } from '@/models/control-plan';
 import { Paginated } from '@/models/data';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
-import {
-    getCriteriaSummary,
-    getDefaultPerimeterLabels,
-    getInitialCriteriaFormState,
-} from '@/routes/ControlPlan/criteria';
+import { getCriteriaSummary, getInitialCriteriaFormState } from '@/routes/ControlPlan/criteria';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
 import { useWorkspaceLayout } from '@/routes/ControlPlan/layout-context';
 import Progress from '@/routes/ControlPlan/PlanFollowUp/Progress';
@@ -27,9 +23,11 @@ import { getParcelName, getToControlCount, isToControl } from '@/routes/ControlP
 import PlanMap from '@/routes/ControlPlan/PlanWorkspace/PlanMap';
 import {
     CONTROL_PLAN_QUERY_KEY,
+    focusParcelCard,
     formatCount,
     formatTimestampDay,
     invalidateControlPlanQueries,
+    revealStackedSide,
     trackControlPlanError,
     trackControlPlanEvent,
 } from '@/routes/ControlPlan/utils';
@@ -97,7 +95,7 @@ const ValidationReport: React.FC<ValidationReportProps> = ({
                             'parcelle n’était plus éligible et a été laissée',
                             'parcelles n’étaient plus éligibles et ont été laissées',
                         )}{' '}
-                        de côté :
+                        de côté&nbsp;:
                     </p>
                     <ul>
                         {report.skippedParcels.map(({ idParcellaire, communeName }) => (
@@ -126,6 +124,7 @@ interface ComponentProps {
     // opens the wave stepper on the draft in progress
     onResumeWave: () => void;
     onClosePlan: () => void;
+    onBackToPlans: () => void;
 }
 
 /**
@@ -141,6 +140,7 @@ const Component: React.FC<ComponentProps> = ({
     onDismissValidationReport,
     onResumeWave,
     onClosePlan,
+    onBackToPlans,
 }: ComponentProps) => {
     useWorkspaceLayout('follow-up');
     // its buttons would sit on the map
@@ -148,6 +148,7 @@ const Component: React.FC<ComponentProps> = ({
     const queryClient = useQueryClient();
     const { eventEmitter } = useMap();
     const titleRef = useRef<HTMLHeadingElement>(null);
+    const sideRef = useRef<HTMLDivElement>(null);
     const [filter, setFilter] = useState<FollowUpFilter>('ALL');
     const [limit, setLimit] = useState(PAGE_SIZE);
     const [selectedUuid, setSelectedUuid] = useState<string>();
@@ -165,17 +166,20 @@ const Component: React.FC<ComponentProps> = ({
     }, []);
 
     const { data: options } = useQuery({
-        queryKey: [CONTROL_PLAN_QUERY_KEY, 'criteria-options', plan.uuid],
+        queryKey: [CONTROL_PLAN_QUERY_KEY, 'criteria-options', plan.userGroup.uuid],
         queryFn: ({ signal }) =>
-            api<ControlPlanCriteriaOptions>(controlPlanEndpoints.criteriaOptions(plan.uuid), { signal }),
+            api<ControlPlanCriteriaOptions>(controlPlanEndpoints.criteriaOptions, {
+                params: { userGroupUuid: plan.userGroup.uuid },
+                signal,
+            }),
     });
     // what the last wave was built on: the parcels added from an object's sheet answer none
     const criteria =
         options && lastValidatedWave
             ? getCriteriaSummary(
-                  getInitialCriteriaFormState(options, lastValidatedWave.criteria, lastValidatedWave.parcelsCount),
+                  getInitialCriteriaFormState(options, { criteria: lastValidatedWave.criteria }),
                   options,
-                  getDefaultPerimeterLabels(options),
+                  plan.collectivity,
               )
             : undefined;
 
@@ -222,6 +226,7 @@ const Component: React.FC<ComponentProps> = ({
         // under the sheet, the map goes to the parcel: « Retour à la carte » shows it
         setFocus({ parcelUuid: parcel.uuid, nonce: Date.now() });
         scrollToCard(parcel.uuid);
+        revealStackedSide(sideRef.current);
     };
 
     const locate = (parcel: ControlPlanParcel) => {
@@ -237,14 +242,22 @@ const Component: React.FC<ComponentProps> = ({
 
     const removeMutation = useMutation<void, ApiError, ControlPlanParcel>({
         mutationFn: (parcel) => api(controlPlanParcelEndpoints.remove(parcel.uuid), { method: 'POST' }),
-        onSuccess: (_, parcel) => {
+        onSuccess: async (_, parcel) => {
             trackControlPlanEvent('Parcelle retirée', parcel.followUpStatus ?? undefined, parcel.rank);
+            // the card goes, its bin with it: the focus moves to the card that takes its place
+            const index = parcels.findIndex(({ uuid }) => uuid === parcel.uuid);
+            const neighbour = parcels[index + 1] ?? parcels[index - 1];
             setParcelToRemove(undefined);
             if (sheet?.parcelUuid === parcel.uuid || selectedUuid === parcel.uuid) {
                 closeSheet();
             }
             // its objects go back to the statuses they had before the plan
-            invalidateControlPlanQueries(queryClient, { detections: true });
+            await invalidateControlPlanQueries(queryClient, { detections: true });
+            window.setTimeout(() => {
+                if (!neighbour || !focusParcelCard(neighbour.uuid)) {
+                    titleRef.current?.focus({ preventScroll: true });
+                }
+            }, 0);
         },
         onError: (error) => trackControlPlanError('Parcelle retirée', error),
     });
@@ -275,7 +288,7 @@ const Component: React.FC<ComponentProps> = ({
             let emptyText = 'Aucune parcelle dans cet état.';
             if (!plan.validatedWavesCount) {
                 // a member without the write right, while the others prepare the plan
-                emptyText = 'Le plan est en préparation : aucune parcelle n’a encore été validée.';
+                emptyText = 'Le plan est en préparation\u00a0: aucune parcelle n’a encore été validée.';
             } else if (!counters.planned) {
                 emptyText = 'Toutes les parcelles validées ont été retirées du plan.';
             }
@@ -331,6 +344,19 @@ const Component: React.FC<ComponentProps> = ({
     return (
         <section className={workspaceClasses.container} aria-labelledby={`plan-title-${plan.uuid}`}>
             <div className={workspaceClasses.main}>
+                <button
+                    type="button"
+                    className={clsx(
+                        'fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-left-line fr-btn--icon-left',
+                        workspaceClasses.back,
+                    )}
+                    onClick={() => {
+                        trackControlPlanEvent('Retour aux plans', 'FOLLOW_UP');
+                        onBackToPlans();
+                    }}
+                >
+                    Retour aux plans de contrôle
+                </button>
                 {validationReport ? (
                     <ValidationReport
                         report={validationReport}
@@ -430,7 +456,7 @@ const Component: React.FC<ComponentProps> = ({
                 ) : null}
             </div>
 
-            <div className={workspaceClasses.side}>
+            <div ref={sideRef} className={workspaceClasses.side}>
                 {/* the map stays mounted under the sheet: it keeps its view, and is not loaded again */}
                 <div className={clsx(workspaceClasses.layer, sheet && workspaceClasses.covered)}>
                     <PlanMap

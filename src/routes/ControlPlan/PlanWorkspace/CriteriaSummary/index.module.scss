@@ -12,7 +12,8 @@
     white-space: nowrap;
 }
 
-.separator {
+.separator,
+.label {
     color: var(--text-mention-grey);
 }
 
@@ -37,7 +38,7 @@
 /* the name of each criterion in a column of its own, what was picked beside it */
 .list .row {
     display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(0, 1fr);
     gap: 0 1rem;
 
     > dt,

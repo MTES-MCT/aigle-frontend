@@ -1,24 +1,12 @@
 import React, { useId, useState } from 'react';
 
 import Collapse from '@/components/dsfr/Collapse';
-import { CriteriaSummary } from '@/routes/ControlPlan/criteria';
-import { formatCount, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
+import { CriteriaSummary, PARCEL_CRITERIA } from '@/routes/ControlPlan/criteria';
+import { formatCount, SORT_LABELS, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
 import ZoneSwatch from '@/routes/ControlPlan/ZoneSwatch';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
 import clsx from 'clsx';
 import classes from './index.module.scss';
-
-// past this many names the perimeter is a count: thirty communes would bury the rest
-const PERIMETER_NAMES_SHOWN = 4;
-
-const formatPerimeter = (names: string[]) => {
-    if (names.length <= PERIMETER_NAMES_SHOWN) {
-        return names.join(', ');
-    }
-
-    const hiddenCount = names.length - PERIMETER_NAMES_SHOWN + 1;
-    return `${names.slice(0, PERIMETER_NAMES_SHOWN - 1).join(', ')} et ${hiddenCount} autres`;
-};
 
 // A single pick is named, several are counted.
 const formatPicked = (names: string[], singular: string, plural: string) =>
@@ -49,14 +37,15 @@ interface ComponentProps {
 }
 
 /**
- * What the plan was built on, in one line of counts. « Détail » names them, with the swatches the map draws them
- * with.
+ * What the plan was built on: where and how much in one line of counts, the order on the next. « Détail » names
+ * them, with the swatches the map draws them with.
  */
 const Component: React.FC<ComponentProps> = ({ summary, parcelsCount, className }: ComponentProps) => {
     const id = `criteria-summary-${useId()}`;
     const [expanded, setExpanded] = useState(false);
 
     const parts = [
+        summary.collectivity?.name ?? null,
         formatPicked(
             summary.zones.map(({ name }) => name),
             'zone à enjeux',
@@ -68,9 +57,7 @@ const Component: React.FC<ComponentProps> = ({ summary, parcelsCount, className 
                   'type d’objets',
                   'types d’objets',
               )
-            : 'Tous les types d’objets',
-        summary.perimeter.length ? formatPicked(summary.perimeter, 'commune ou EPCI', 'communes ou EPCI') : null,
-        parcelsCount ? `${formatCount(parcelsCount, 'parcelle')} max.` : null,
+            : 'tous les types d’objets',
     ].filter((part): part is string => !!part);
 
     return (
@@ -83,6 +70,15 @@ const Component: React.FC<ComponentProps> = ({ summary, parcelsCount, className 
                         <span className={classes.part}>{part}</span>
                     </React.Fragment>
                 ))}
+            </p>
+            <p className={classes.line}>
+                <span className={classes.label}>Classées par&nbsp;:</span> {SORT_LABELS[summary.sort]}
+                {parcelsCount ? (
+                    <>
+                        <span className={classes.separator}>&nbsp;· </span>
+                        <span className={classes.part}>{formatCount(parcelsCount, 'parcelle')} maximum</span>
+                    </>
+                ) : null}
                 <button
                     type="button"
                     className={clsx(
@@ -134,12 +130,12 @@ const Component: React.FC<ComponentProps> = ({ summary, parcelsCount, className 
                             )}
                         </dd>
                     </div>
-                    {summary.perimeter.length ? (
-                        <div className={classes.row}>
-                            <dt>Périmètre</dt>
-                            <dd>{formatPerimeter(summary.perimeter)}</dd>
+                    {(['officialReportParcels', 'authorizedParcels'] as const).map((field) => (
+                        <div key={field} className={classes.row}>
+                            <dt>{PARCEL_CRITERIA[field].legend}</dt>
+                            <dd>{PARCEL_CRITERIA[field].labels[summary[field]]}</dd>
                         </div>
-                    ) : null}
+                    ))}
                 </dl>
             </Collapse>
         </div>

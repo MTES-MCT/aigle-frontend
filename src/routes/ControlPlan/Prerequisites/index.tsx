@@ -26,20 +26,11 @@ const Component: React.FC<ComponentProps> = ({ userGroupUuid, className }: Compo
                 <p className={classes.counts}>Le décompte des objets à vérifier n’a pas pu être chargé.</p>
             ) : null}
             {data ? (
-                <ul className={classes.counts}>
-                    <li>
-                        {data.unverifiedObjectsCount
-                            ? `Il reste ${formatCount(data.unverifiedObjectsCount, 'objet')} « Non vérifié » dans vos zones à enjeux.`
-                            : 'Aucun objet « Non vérifié » ne reste dans vos zones à enjeux.'}
-                    </li>
-                    {data.objectsWithoutParcelCount ? (
-                        <li>
-                            {`${formatCount(data.objectsWithoutParcelCount, 'objet')} sans parcelle associée ne ${
-                                data.objectsWithoutParcelCount > 1 ? 'peuvent' : 'peut'
-                            } pas entrer dans le plan.`}
-                        </li>
-                    ) : null}
-                </ul>
+                <p className={classes.counts}>
+                    {data.unverifiedObjectsCount
+                        ? `Il reste ${formatCount(data.unverifiedObjectsCount, 'objet')} «\u00a0Non vérifié\u00a0» dans vos zones à enjeux.`
+                        : 'Aucun objet «\u00a0Non vérifié\u00a0» ne reste dans vos zones à enjeux.'}
+                </p>
             ) : null}
             <a
                 className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-map-pin-2-line"

@@ -1,35 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-import { controlPlanEndpoints, controlPlanWaveEndpoints, geoEndpoints } from '@/api/endpoints';
+import { controlPlanEndpoints, controlPlanWaveEndpoints } from '@/api/endpoints';
 import Stepper from '@/components/dsfr/Stepper';
 import Loader from '@/components/ui/Loader';
 import { useHideSupportWidgets } from '@/hooks/useHideSupportWidgets';
 import {
     ControlPlan,
+    ControlPlanCollectivityOption,
     ControlPlanCriteriaOptions,
     ControlPlanEligibleCount,
-    ControlPlanSort,
+    ControlPlanEligibleCountInput,
     ControlPlanValidationReport,
     ControlPlanWave,
     ControlPlanWaveInput,
-    DEFAULT_CONTROL_PLAN_SORT,
 } from '@/models/control-plan';
-import { GeoCollectivity } from '@/models/geo/_common';
 import BinButton from '@/routes/ControlPlan/BinButton';
 import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
 import {
-    ADVANCED_FIELDS,
     CRITERIA_FIELD_ATTRIBUTE,
     CRITERIA_FIELD_LABELS,
     CRITERIA_FIELDS_ORDER,
     CriteriaFormErrors,
     CriteriaFormState,
     criteriaFormStateToInput,
-    DEFAULT_SCORE_MIN,
     getCriteriaSummary,
-    getDefaultPerimeterLabels,
     getInitialCriteriaFormState,
-    isAdvancedDefault,
     validateCriteriaFormState,
 } from '@/routes/ControlPlan/criteria';
 import CriteriaForm from '@/routes/ControlPlan/CriteriaForm';
@@ -45,7 +40,6 @@ import {
 } from '@/routes/ControlPlan/utils';
 import api, { ApiError } from '@/utils/api';
 import { formatBigInt } from '@/utils/format';
-import { geoZoneToGeoOption } from '@/utils/geojson';
 import { scrollBelowHeader } from '@/utils/html';
 import { useDebouncedValue } from '@mantine/hooks';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -54,7 +48,10 @@ import classes from './index.module.scss';
 const STEP_TRACKING_NAMES = ['CRITERIA', 'PLAN'];
 
 // The first wave is the plan itself; the next ones add parcels to it and are called by their number.
-const getSteps = (firstWave: boolean) => ['Critères', firstWave ? 'Votre plan de contrôle' : 'Parcelles à ajouter'];
+const getSteps = (firstWave: boolean) => [
+    'Définissez vos priorités',
+    firstWave ? 'Votre plan de contrôle' : 'Parcelles à ajouter',
+];
 
 const FORM_ID = 'control-plan-criteria';
 
@@ -62,21 +59,6 @@ const FORM_ID = 'control-plan-criteria';
 const ELIGIBLE_COUNT_DEBOUNCE_MS = 800;
 
 type Step = 1 | 2;
-
-// The names of a perimeter only known by its uuids (a wave reloaded): the selects and the summaries show them.
-const fetchPerimeterLabels = async (communesUuids: string[], epcisUuids: string[]) => {
-    const results = await Promise.allSettled([
-        ...communesUuids.map((uuid) => api<GeoCollectivity>(geoEndpoints.commune.detail(uuid))),
-        ...epcisUuids.map((uuid) => api<GeoCollectivity>(geoEndpoints.epci.detail(uuid))),
-    ]);
-
-    return results.reduce<Record<string, string>>((labels, result) => {
-        if (result.status === 'fulfilled') {
-            labels[result.value.uuid] = geoZoneToGeoOption(result.value).label;
-        }
-        return labels;
-    }, {});
-};
 
 /**
  * The plan's draft carries the latest counts (an exclusion changes them without recomputing), but a
@@ -95,20 +77,15 @@ const getShownWave = (draftWave: ControlPlanWave | null, computedWave?: ControlP
 };
 
 // a draft reopens on its proposal
-const getInitialStep = (plan: ControlPlan): Step => (plan.draftWave ? 2 : 1);
+const getInitialStep = (plan?: ControlPlan): Step => (plan?.draftWave ? 2 : 1);
 
 const getSortTrackingName = ({ criteria }: ControlPlanWaveInput) => criteria.sort;
 
-// What the agent changed from the defaults, e.g. « PRESCRITS_INCLUS, SCORE_50 »: the criteria nobody touches
-// can then be folded away for good.
-const getAdvancedTrackingName = (state: CriteriaFormState) =>
+// What the agent changed from the defaults of « Autres critères », e.g. « PROCEDURE_ANY, AUTORISATION_WITH ».
+const getOtherCriteriaTrackingName = ({ officialReportParcels, authorizedParcels }: CriteriaFormState) =>
     [
-        state.validationStatuses.length === 1 ? `ETAT_${state.validationStatuses[0]}` : null,
-        state.scoreMin !== DEFAULT_SCORE_MIN ? `SCORE_${Math.round(state.scoreMin * 100)}` : null,
-        state.includePrescribed ? 'PRESCRITS_INCLUS' : null,
-        state.excludeAuthorizedParcels ? null : 'AUTORISATIONS_INCLUSES',
-        state.excludeOfficialReportParcels ? null : 'PV_INCLUS',
-        state.minObjectsCount > 1 ? `MIN_OBJETS_${state.minObjectsCount}` : null,
+        officialReportParcels === 'WITHOUT' ? null : `PROCEDURE_${officialReportParcels}`,
+        authorizedParcels === 'WITHOUT' ? null : `AUTORISATION_${authorizedParcels}`,
     ]
         .filter(Boolean)
         .join(', ');
@@ -158,7 +135,7 @@ const EligibleCount: React.FC<EligibleCountProps> = ({
         main = 'Calcul du nombre de parcelles éligibles…';
     } else if (!data.eligibleParcelsCount) {
         main = <b>Aucune parcelle ne répond à ces critères</b>;
-        detail = 'Élargissez-les : périmètre, zones, types d’objets ou critères avancés.';
+        detail = 'Élargissez-les\u00a0: zones à enjeux, types d’objets ou autres critères.';
     } else {
         main = (
             <>
@@ -167,8 +144,8 @@ const EligibleCount: React.FC<EligibleCountProps> = ({
         );
         detail =
             Number.isInteger(parcelsCount) && parcelsCount > 0 && parcelsCount < data.eligibleParcelsCount
-                ? `${subject} en retiendra ${formatBigInt(parcelsCount)}, selon le tri choisi à l’étape suivante.`
-                : `${subject} les retiendra toutes.`;
+                ? `${subject} en retiendra ${formatBigInt(parcelsCount)}, selon le classement choisi.`
+                : `${subject} ${data.eligibleParcelsCount > 1 ? 'les retiendra toutes' : 'la retiendra'}.`;
     }
 
     return (
@@ -193,81 +170,93 @@ const EligibleCount: React.FC<EligibleCountProps> = ({
 };
 
 interface ComponentProps {
-    plan: ControlPlan;
+    userGroupUuid: string;
+    // none for a new plan: it is created with its first wave
+    plan?: ControlPlan;
     // the last wave of the group's previous plan: its criteria prefill the first wave of this one
     previousPlanWave?: ControlPlanWave | null;
+    // a new plan asked for on a collectivity (an object's sheet on the map)
+    requestedCollectivity?: ControlPlanCollectivityOption | null;
     // opened from a button: its title takes the focus
     focusOnMount?: boolean;
-    // absent for the first wave: there is no follow-up to go back to yet
+    // a later wave only: back to the follow-up
     onClose?: () => void;
-    // the first wave only: the way out of it is deleting the plan
+    // back to the group's plans (a new plan is then dropped)
+    onBackToPlans?: () => void;
+    // the first wave of a plan: the way out of it is deleting the plan
     onDeletePlan?: () => void;
+    // a new plan computed: the page shows it from now on
+    onCreated?: (plan: ControlPlan) => void;
+    // the plan already running on the picked collectivity
+    onOpenPlan: (planUuid: string) => void;
     onValidated: (report: ControlPlanValidationReport, waveNumber: number) => void;
 }
 
 const Component: React.FC<ComponentProps> = ({
-    plan,
+    userGroupUuid,
+    plan: givenPlan,
     previousPlanWave = null,
+    requestedCollectivity = null,
     focusOnMount = false,
     onClose,
+    onBackToPlans,
     onDeletePlan,
+    onCreated,
+    onOpenPlan,
     onValidated,
 }: ComponentProps) => {
     // both steps keep their main action at the bottom of the screen
     useHideSupportWidgets();
     const queryClient = useQueryClient();
     const formRef = useRef<HTMLFormElement>(null);
-    const [step, setStep] = useState<Step>(() => getInitialStep(plan));
+    // a new plan is created by its first computation: a failed one leaves it to retry on
+    const [createdPlan, setCreatedPlan] = useState<ControlPlan>();
+    const plan = givenPlan ?? createdPlan;
+    const [step, setStep] = useState<Step>(() => getInitialStep(givenPlan));
     const [formState, setFormState] = useState<CriteriaFormState>();
     const [formErrors, setFormErrors] = useState<CriteriaFormErrors>({});
-    const [advancedExpanded, setAdvancedExpanded] = useState(false);
     // bumped on each invalid submission: the first invalid field takes the focus once rendered
     const [errorsFocusRequest, setErrorsFocusRequest] = useState(0);
-    const [perimeterLabels, setPerimeterLabels] = useState<Record<string, string>>({});
     // the wave just computed, until the plan reloaded with it
     const [computedWave, setComputedWave] = useState<ControlPlanWave>();
     const [abandonOpened, setAbandonOpened] = useState(false);
     // the plan's title takes the focus when the agent comes from the criteria, not when a draft reopens
     const [arrivedFromCriteria, setArrivedFromCriteria] = useState(false);
     const [backToCriteria, setBackToCriteria] = useState(false);
-    const wave = getShownWave(plan.draftWave, computedWave);
-    // the order of the parcels is picked at the second step: the criteria keep the one picked last
-    const sort: ControlPlanSort =
-        wave?.criteria.sort ?? plan.lastValidatedWave?.criteria.sort ?? DEFAULT_CONTROL_PLAN_SORT;
-    const waveNumber = wave?.number ?? plan.validatedWavesCount + 1;
+    const wave = getShownWave(plan?.draftWave ?? null, computedWave);
+    const waveNumber = wave?.number ?? (plan?.validatedWavesCount ?? 0) + 1;
     const firstWave = waveNumber === 1;
     const steps = getSteps(firstWave);
 
-    const { data: prerequisites } = usePrerequisites(plan.userGroup.uuid);
+    const { data: prerequisites } = usePrerequisites(userGroupUuid);
     const noZone = hasNoZone(prerequisites);
 
     const { data: options, error: optionsError } = useQuery({
-        queryKey: [CONTROL_PLAN_QUERY_KEY, 'criteria-options', plan.uuid],
+        queryKey: [CONTROL_PLAN_QUERY_KEY, 'criteria-options', userGroupUuid],
         queryFn: ({ signal }) =>
-            api<ControlPlanCriteriaOptions>(controlPlanEndpoints.criteriaOptions(plan.uuid), { signal }),
+            api<ControlPlanCriteriaOptions>(controlPlanEndpoints.criteriaOptions, {
+                params: { userGroupUuid },
+                signal,
+            }),
     });
 
     // From the draft being edited, else from the last validated wave, else from the previous plan, else the
     // defaults.
-    const criteriaSource: ControlPlanWaveInput | null = plan.draftWave ?? plan.lastValidatedWave ?? previousPlanWave;
+    const criteriaSource: ControlPlanWaveInput | null = plan?.draftWave ?? plan?.lastValidatedWave ?? previousPlanWave;
     useEffect(() => {
         if (!options || formState) {
             return;
         }
 
-        setFormState(getInitialCriteriaFormState(options, criteriaSource?.criteria, criteriaSource?.parcelsCount));
-        setPerimeterLabels((labels) => ({ ...getDefaultPerimeterLabels(options), ...labels }));
-    }, [options, formState, criteriaSource]);
-
-    const missingCommunesUuids = formState?.communesUuids.filter((uuid) => !perimeterLabels[uuid]) ?? [];
-    const missingEpcisUuids = formState?.epcisUuids.filter((uuid) => !perimeterLabels[uuid]) ?? [];
-    const { data: fetchedLabels, isLoading: perimeterLabelsLoading } = useQuery({
-        queryKey: [CONTROL_PLAN_QUERY_KEY, 'perimeter-labels', missingCommunesUuids, missingEpcisUuids],
-        queryFn: () => fetchPerimeterLabels(missingCommunesUuids, missingEpcisUuids),
-        enabled: missingCommunesUuids.length + missingEpcisUuids.length > 0,
-        staleTime: Infinity,
-    });
-    const labels = useMemo(() => ({ ...fetchedLabels, ...perimeterLabels }), [fetchedLabels, perimeterLabels]);
+        setFormState(
+            getInitialCriteriaFormState(options, {
+                criteria: criteriaSource?.criteria,
+                parcelsCount: criteriaSource?.parcelsCount,
+                collectivity: plan?.collectivity,
+                requestedCollectivity,
+            }),
+        );
+    }, [options, formState, criteriaSource, plan, requestedCollectivity]);
 
     // one event per step shown, not per render (StrictMode runs effects twice)
     const trackedStepRef = useRef<Step | null>(null);
@@ -291,24 +280,30 @@ const Component: React.FC<ComponentProps> = ({
         // only on a new submission: fixing a field must not pull the focus elsewhere
     }, [errorsFocusRequest]);
 
-    const formValid = !!formState && !Object.keys(validateCriteriaFormState(formState)).length;
+    const formValid = !!formState && !Object.keys(validateCriteriaFormState(formState, plan?.uuid)).length;
     // a string: the debounce compares by value, a new object each render would never settle
-    const countBody = useMemo(
-        () =>
-            formState && options && formValid
-                ? JSON.stringify({ criteria: criteriaFormStateToInput(formState, options, sort).criteria })
-                : '',
-        [formState, options, formValid],
-    );
+    const countBody = useMemo(() => {
+        if (!formState?.collectivity || !options || !formValid) {
+            return '';
+        }
+
+        const body: ControlPlanEligibleCountInput = {
+            userGroupUuid,
+            collectivityUuid: formState.collectivity.uuid,
+            controlPlanUuid: plan?.uuid,
+            criteria: criteriaFormStateToInput(formState, options).criteria,
+        };
+        return JSON.stringify(body);
+    }, [formState, options, formValid, userGroupUuid, plan?.uuid]);
     const [debouncedCountBody] = useDebouncedValue(countBody, ELIGIBLE_COUNT_DEBOUNCE_MS);
     const {
         data: eligibleCount,
         error: eligibleCountError,
         isFetching: eligibleCountFetching,
     } = useQuery<ControlPlanEligibleCount, ApiError>({
-        queryKey: [CONTROL_PLAN_QUERY_KEY, 'eligible-count', plan.uuid, debouncedCountBody],
+        queryKey: [CONTROL_PLAN_QUERY_KEY, 'eligible-count', debouncedCountBody],
         queryFn: ({ signal }) =>
-            api<ControlPlanEligibleCount>(controlPlanEndpoints.eligibleCount(plan.uuid), {
+            api<ControlPlanEligibleCount>(controlPlanEndpoints.eligibleCount, {
                 method: 'POST',
                 body: JSON.parse(debouncedCountBody),
                 signal,
@@ -319,15 +314,46 @@ const Component: React.FC<ComponentProps> = ({
         retry: false,
     });
 
-    const generateMutation = useMutation<ControlPlanWave, ApiError, ControlPlanWaveInput>({
-        mutationFn: (input) =>
-            wave
-                ? api<ControlPlanWave>(controlPlanWaveEndpoints.detail(wave.uuid), { method: 'PATCH', body: input })
-                : api<ControlPlanWave>(controlPlanWaveEndpoints.create, {
+    const generateMutation = useMutation<
+        { computed: ControlPlanWave; target: ControlPlan },
+        ApiError,
+        { input: ControlPlanWaveInput; collectivityUuid: string }
+    >({
+        mutationFn: async ({ input, collectivityUuid }) => {
+            let target = plan;
+            let draft = wave;
+
+            if (!target) {
+                target = await api<ControlPlan>(controlPlanEndpoints.create, {
+                    method: 'POST',
+                    body: { userGroupUuid, collectivityUuid },
+                });
+                setCreatedPlan(target);
+            } else if (target.collectivity?.uuid !== collectivityUuid) {
+                // the draft and its exclusions were the previous collectivity's: the API drops them
+                target = await api<ControlPlan>(controlPlanEndpoints.detail(target.uuid), {
+                    method: 'PATCH',
+                    body: { collectivityUuid },
+                });
+                if (createdPlan) {
+                    setCreatedPlan(target);
+                }
+                setComputedWave(undefined);
+                draft = undefined;
+            }
+
+            const computed = draft
+                ? await api<ControlPlanWave>(controlPlanWaveEndpoints.detail(draft.uuid), {
+                      method: 'PATCH',
+                      body: input,
+                  })
+                : await api<ControlPlanWave>(controlPlanWaveEndpoints.create, {
                       method: 'POST',
-                      body: { ...input, controlPlanUuid: plan.uuid },
-                  }),
-        onSuccess: (computed, input) => {
+                      body: { ...input, controlPlanUuid: target.uuid },
+                  });
+            return { computed, target };
+        },
+        onSuccess: async ({ computed, target }, { input }) => {
             trackControlPlanEvent(
                 wave ? 'Proposition recalculée' : 'Proposition générée',
                 getSortTrackingName(input),
@@ -338,7 +364,12 @@ const Component: React.FC<ComponentProps> = ({
                 trackControlPlanEvent('Aucune parcelle éligible', getSortTrackingName(input));
             }
             setComputedWave(computed);
-            invalidateControlPlanQueries(queryClient);
+            await invalidateControlPlanQueries(queryClient);
+
+            if (!givenPlan && onCreated) {
+                onCreated(target);
+                return;
+            }
             setArrivedFromCriteria(true);
             setStep(2);
         },
@@ -366,55 +397,38 @@ const Component: React.FC<ComponentProps> = ({
         onError: (error) => trackControlPlanError('Abandon de la proposition', error),
     });
 
-    // the sort picks the parcels: the plan is computed again (the exclusions stay)
-    const sortMutation = useMutation<ControlPlanWave, ApiError, ControlPlanSort>({
-        mutationFn: (nextSort) => {
-            if (!wave) {
-                throw new Error('Aucune proposition en cours');
-            }
-            return api<ControlPlanWave>(controlPlanWaveEndpoints.detail(wave.uuid), {
-                method: 'PATCH',
-                body: { criteria: { ...wave.criteria, sort: nextSort } },
-            });
-        },
-        onSuccess: (computed) => {
-            setComputedWave(computed);
-            invalidateControlPlanQueries(queryClient);
-        },
-        onError: (error) => trackControlPlanError('Changement de tri', error),
-    });
-
     const generate = () => {
         if (!formState || !options) {
             return;
         }
 
-        const errors = validateCriteriaFormState(formState);
+        const errors = validateCriteriaFormState(formState, plan?.uuid);
         setFormErrors(errors);
 
-        if (Object.keys(errors).length) {
+        if (Object.keys(errors).length || !formState.collectivity) {
             trackControlPlanEvent('Critères à corriger', Object.keys(errors).join(', '));
-            if (ADVANCED_FIELDS.some((field) => errors[field])) {
-                setAdvancedExpanded(true);
-            }
             setErrorsFocusRequest((request) => request + 1);
             return;
         }
 
-        if (!isAdvancedDefault(formState)) {
-            trackControlPlanEvent('Critères avancés modifiés', getAdvancedTrackingName(formState));
+        const otherCriteria = getOtherCriteriaTrackingName(formState);
+        if (otherCriteria) {
+            trackControlPlanEvent('Autres critères modifiés', otherCriteria);
         }
-        generateMutation.mutate(criteriaFormStateToInput(formState, options, sort));
+        generateMutation.mutate({
+            input: criteriaFormStateToInput(formState, options),
+            collectivityUuid: formState.collectivity.uuid,
+        });
     };
 
-    const workspaceShown = step === 2 && !!wave;
+    const workspaceShown = step === 2 && !!wave && !!plan;
     const openAbandon = () => {
         abandonMutation.reset();
         setAbandonOpened(true);
     };
     // beside the button of the criteria's bar, as the workspace's: the first wave is the plan, a later one a draft
     let binAction: { label: string; onClick: () => void } | null = null;
-    if (firstWave && onDeletePlan) {
+    if (firstWave && givenPlan && onDeletePlan) {
         binAction = { label: 'Supprimer le plan', onClick: onDeletePlan };
     } else if (onClose && wave) {
         binAction = { label: `Abandonner la vague ${waveNumber}`, onClick: openAbandon };
@@ -423,6 +437,19 @@ const Component: React.FC<ComponentProps> = ({
         trackControlPlanEvent('Retour au suivi', STEP_TRACKING_NAMES[step - 1]);
         onClose?.();
     };
+    // a later wave goes back to the plan's follow-up, the first one (or a new plan) to the group's plans
+    let back: { label: string; onClick: () => void } | null = null;
+    if (onClose) {
+        back = { label: 'Retour au suivi du plan', onClick: backToFollowUp };
+    } else if (onBackToPlans) {
+        back = {
+            label: 'Retour aux plans de contrôle',
+            onClick: () => {
+                trackControlPlanEvent('Retour aux plans', STEP_TRACKING_NAMES[step - 1]);
+                onBackToPlans();
+            },
+        };
+    }
 
     const renderCriteriaStep = () => {
         if (optionsError) {
@@ -448,8 +475,9 @@ const Component: React.FC<ComponentProps> = ({
                 {!wave && criteriaSource ? (
                     <div className="fr-alert fr-alert--info fr-alert--sm">
                         <p>
-                            Les critères {plan.lastValidatedWave ? 'de la vague précédente' : 'de votre plan précédent'}{' '}
-                            sont repris : ajustez-les si besoin.
+                            Les critères{' '}
+                            {plan?.lastValidatedWave ? 'de la vague précédente' : 'de votre plan précédent'} sont
+                            repris&nbsp;: ajustez-les si besoin.
                         </p>
                     </div>
                 ) : null}
@@ -460,21 +488,15 @@ const Component: React.FC<ComponentProps> = ({
                     onChange={(state) => {
                         setFormState(state);
                         if (errorFields.length) {
-                            setFormErrors(validateCriteriaFormState(state));
+                            setFormErrors(validateCriteriaFormState(state, plan?.uuid));
                         }
                     }}
-                    perimeterLabels={labels}
-                    perimeterLabelsLoading={perimeterLabelsLoading}
-                    onPerimeterLabelsChange={setPerimeterLabels}
                     options={options}
                     errors={formErrors}
-                    advancedExpanded={advancedExpanded}
-                    onAdvancedExpandedChange={(expanded) => {
-                        if (expanded) {
-                            trackControlPlanEvent('Critères avancés dépliés');
-                        }
-                        setAdvancedExpanded(expanded);
-                    }}
+                    userGroupUuid={userGroupUuid}
+                    planUuid={plan?.uuid}
+                    collectivityLocked={!!plan?.validatedWavesCount}
+                    onOpenPlan={onOpenPlan}
                 />
 
                 {errorFields.length ? (
@@ -487,9 +509,6 @@ const Component: React.FC<ComponentProps> = ({
                                         href={`#${FORM_ID}-${field}`}
                                         onClick={(event) => {
                                             event.preventDefault();
-                                            if (ADVANCED_FIELDS.includes(field)) {
-                                                setAdvancedExpanded(true);
-                                            }
                                             focusField(formRef.current, field);
                                         }}
                                     >
@@ -539,10 +558,10 @@ const Component: React.FC<ComponentProps> = ({
             return renderCriteriaStep();
         }
 
-        if (!wave) {
+        if (!wave || !plan) {
             return (
                 <div className="fr-alert fr-alert--info fr-alert--sm">
-                    <p>Rien n’est encore généré : définissez d’abord les critères.</p>
+                    <p>Rien n’est encore généré&nbsp;: définissez d’abord les critères.</p>
                     <button type="button" className="fr-btn fr-btn--sm fr-mt-1w" onClick={() => setStep(1)}>
                         Définir les critères
                     </button>
@@ -558,15 +577,12 @@ const Component: React.FC<ComponentProps> = ({
                 criteria={
                     options
                         ? getCriteriaSummary(
-                              getInitialCriteriaFormState(options, wave.criteria, wave.parcelsCount),
+                              getInitialCriteriaFormState(options, { criteria: wave.criteria }),
                               options,
-                              labels,
+                              plan.collectivity,
                           )
                         : undefined
                 }
-                sortPending={sortMutation.isPending}
-                sortError={sortMutation.isError ? sortMutation.error : null}
-                onSortChange={(nextSort) => sortMutation.mutate(nextSort)}
                 onEditCriteria={() => {
                     trackControlPlanEvent('Retour aux critères');
                     setBackToCriteria(true);
@@ -574,26 +590,30 @@ const Component: React.FC<ComponentProps> = ({
                 }}
                 onAbandon={onClose ? openAbandon : undefined}
                 onDeletePlan={onDeletePlan}
-                onBack={onClose ? backToFollowUp : undefined}
+                back={back}
                 focusOnMount={arrivedFromCriteria || focusOnMount}
                 onValidated={(report) => onValidated(report, wave.number)}
             />
         );
     };
 
+    let sectionLabel = `Préparation de la vague ${waveNumber}`;
+    if (!plan) {
+        sectionLabel = 'Nouveau plan de contrôle';
+    } else if (firstWave) {
+        sectionLabel = 'Préparation du plan';
+    }
+
     return (
-        <section
-            className={classes.container}
-            aria-label={firstWave ? 'Préparation du plan' : `Préparation de la vague ${waveNumber}`}
-        >
+        <section className={classes.container} aria-label={sectionLabel}>
             {/* the workspace carries it in its own column, beside the map */}
-            {onClose && !workspaceShown ? (
+            {back && !workspaceShown ? (
                 <button
                     type="button"
                     className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-left-line fr-btn--icon-left"
-                    onClick={backToFollowUp}
+                    onClick={back.onClick}
                 >
-                    Retour au suivi du plan
+                    {back.label}
                 </button>
             ) : null}
             {/* the second step heads its own workspace */}

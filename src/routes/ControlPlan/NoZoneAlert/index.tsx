@@ -11,8 +11,8 @@ interface ComponentProps {
 const Component: React.FC<ComponentProps> = ({ className }: ComponentProps) => (
     <div className={clsx('fr-alert fr-alert--warning fr-alert--sm', className)}>
         <p>
-            Votre groupe n’a aucune zone à enjeux active : Aigle cherche les parcelles à contrôler dans ces zones, aucun
-            plan ne peut donc être généré. Pour en créer ou en activer, écrivez à l’équipe Aigle :{' '}
+            Votre groupe n’a aucune zone à enjeux active&nbsp;: Aigle cherche les parcelles à contrôler dans ces zones,
+            aucun plan ne peut donc être généré. Pour en créer ou en activer, écrivez à l’équipe Aigle :{' '}
             <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
     </div>

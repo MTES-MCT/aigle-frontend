@@ -43,7 +43,7 @@ interface ComponentProps {
     mode: ControlPlanSheetMode;
     // the parcel's objects when the sheet opened on it: one decided since stays reachable until it closes
     objects: ControlPlanParcelObject[];
-    // the parcel as it is now: on a draft, an object found legal or invalid has left it
+    // the parcel as it is now, when listed: on a draft, an object found legal or invalid has left it
     parcel?: ControlPlanParcel;
     objectUuid: string;
     // the next parcel of the list with an object still to treat
@@ -65,7 +65,8 @@ const Component: React.FC<ComponentProps> = ({
     onClose,
 }: ComponentProps) => {
     const texts = MODES[mode];
-    const live = new Map((parcel?.objects ?? []).map((object) => [object.uuid, object]));
+    // a parcel out of the listed ones (another sort, another follow-up filter) is not done: its objects as they were
+    const live = new Map((parcel?.objects ?? objects).map((object) => [object.uuid, object]));
     const isPending = (uuid: string) => {
         const object = live.get(uuid);
         return !!object && texts.isPending(object);

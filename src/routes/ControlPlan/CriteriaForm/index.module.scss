@@ -55,11 +55,11 @@
     align-self: flex-start;
 }
 
-/* one option per line: a name reads with its swatch, never with its neighbour's */
-.options {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+/* two columns from a tablet on: eight types read in four lines, each name beside its own swatch */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem 1.5rem;
 }
 
 .value {
@@ -93,37 +93,34 @@
     }
 }
 
-/* 21 stops: a track across the whole column makes each of them a pixel hunt */
-.range {
-    max-width: 30rem;
-}
-
 .error {
     margin: 0;
 }
 
-/* the DSFR accordion draws its own top and bottom rules */
-.advanced {
-    margin-top: -1rem;
+.subtitle {
+    margin: 0;
+
+    font-weight: 700;
+
+    [class~='fr-hint-text'] {
+        margin-top: 0.25rem;
+
+        font-weight: 400;
+    }
 }
 
-.advanced-title {
+/* « Autres critères » and its two choices, set apart from the required ones above */
+.others {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 1.25rem;
 }
 
-.advanced-summary {
-    font-size: 0.875rem;
-    font-weight: 400;
-    line-height: 1.5rem;
-    color: var(--text-mention-grey);
+.taken {
+    max-width: 48rem;
 }
 
-.advanced-content {
-    padding: 0.5rem 0 1rem;
-
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
+/* the alert's own padding ends at its text: the button keeps a step from the edge */
+.taken-action {
+    margin: 0.5rem 0 0.5rem;
 }

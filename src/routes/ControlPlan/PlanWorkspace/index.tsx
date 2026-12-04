@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { controlPlanParcelEndpoints } from '@/api/endpoints';
 import Stepper from '@/components/dsfr/Stepper';
@@ -8,8 +8,6 @@ import {
     ControlPlanParcel,
     ControlPlanParcelExclusion,
     ControlPlanParcelObject,
-    ControlPlanSort,
-    controlPlanSorts,
     ControlPlanValidationReport,
     ControlPlanWave,
 } from '@/models/control-plan';
@@ -17,7 +15,6 @@ import { Paginated } from '@/models/data';
 import BinButton from '@/routes/ControlPlan/BinButton';
 import { CriteriaSummary as CriteriaSummaryData } from '@/routes/ControlPlan/criteria';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
-import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
 import { useWorkspaceLayout } from '@/routes/ControlPlan/layout-context';
 import CriteriaSummary from '@/routes/ControlPlan/PlanWorkspace/CriteriaSummary';
 import ObjectSheet from '@/routes/ControlPlan/PlanWorkspace/ObjectSheet';
@@ -25,10 +22,10 @@ import ParcelCard from '@/routes/ControlPlan/PlanWorkspace/ParcelCard';
 import { DraftSection, getParcelName, getToVerifyCount, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
 import PlanMap from '@/routes/ControlPlan/PlanWorkspace/PlanMap';
 import {
+    focusParcelCard,
     formatCount,
     invalidateControlPlanQueries,
-    PRESCRIPTION_ESTIMATE_TEXT,
-    SORT_LABELS,
+    revealStackedSide,
     trackControlPlanError,
     trackControlPlanEvent,
 } from '@/routes/ControlPlan/utils';
@@ -36,7 +33,7 @@ import ValidateModal from '@/routes/ControlPlan/ValidateModal';
 import { useMap } from '@/store/slices/map';
 import api, { ApiError } from '@/utils/api';
 import { formatBigInt } from '@/utils/format';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
@@ -58,7 +55,8 @@ const useSectionParcels = (controlPlanUuid: string, section: DraftSection, limit
                 params: { controlPlanUuid, section, limit, offset: 0 },
                 signal,
             }),
-        placeholderData: keepPreviousData,
+        // the list of another section never shows under this one's buttons, while it loads
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === section ? previous : undefined),
         enabled,
     });
 
@@ -69,16 +67,13 @@ interface ComponentProps {
     steps: string[];
     // what the plan was built on; absent while the options load
     criteria?: CriteriaSummaryData;
-    sortPending: boolean;
-    sortError: ApiError | null;
-    onSortChange: (sort: ControlPlanSort) => void;
     onEditCriteria: () => void;
     // a wave after the first: it can be dropped, the follow-up is still there
     onAbandon?: () => void;
     // the first wave: the plan itself can be deleted
     onDeletePlan?: () => void;
-    // a wave after the first: back to the follow-up, the draft kept
-    onBack?: () => void;
+    // a wave after the first: back to the follow-up, the draft kept; the first one: back to the group's plans
+    back: { label: string; onClick: () => void } | null;
     focusOnMount: boolean;
     onValidated: (report: ControlPlanValidationReport) => void;
 }
@@ -88,13 +83,10 @@ const Component: React.FC<ComponentProps> = ({
     wave,
     steps,
     criteria,
-    sortPending,
-    sortError,
-    onSortChange,
     onEditCriteria,
     onAbandon,
     onDeletePlan,
-    onBack,
+    back,
     focusOnMount,
     onValidated,
 }: ComponentProps) => {
@@ -113,10 +105,11 @@ const Component: React.FC<ComponentProps> = ({
     // said where the card was, with the way back
     const [lastExclusion, setLastExclusion] = useState<{ exclusion: ControlPlanParcelExclusion; index: number }>();
     const [validateOpened, setValidateOpened] = useState(false);
+    const undoButtonRef = useRef<HTMLButtonElement>(null);
+    const sideRef = useRef<HTMLDivElement>(null);
     // the actions are shared by the cards: their variables only know the last one sent
     const [pendingUuids, setPendingUuids] = useState<Set<string>>(new Set());
     const { proposal } = wave;
-    const sort = wave.criteria.sort;
     const firstWave = wave.number === 1;
     const title = steps[steps.length - 1];
 
@@ -158,6 +151,7 @@ const Component: React.FC<ComponentProps> = ({
         // under the sheet, the map goes to the parcel: « Retour à la carte » shows what was just verified
         setFocus({ parcelUuid: parcel.uuid, nonce: Date.now() });
         scrollToCard(parcel.uuid);
+        revealStackedSide(sideRef.current);
     };
 
     const locate = (parcel: ControlPlanParcel) => {
@@ -185,7 +179,7 @@ const Component: React.FC<ComponentProps> = ({
                 next.delete(parcel.uuid);
                 return next;
             }),
-        onSuccess: (result, { parcel, action, position }) => {
+        onSuccess: async (result, { parcel, action, position }) => {
             if (action === 'exclude') {
                 trackControlPlanEvent('Parcelle écartée', tab, position);
                 setLastExclusion({ exclusion: result as ControlPlanParcelExclusion, index: position - 1 });
@@ -198,7 +192,11 @@ const Component: React.FC<ComponentProps> = ({
             } else {
                 trackControlPlanEvent(action === 'include' ? 'Parcelle ajoutée' : 'Parcelle réintégrée', tab, position);
             }
-            invalidateControlPlanQueries(queryClient);
+            await invalidateControlPlanQueries(queryClient);
+            // the card and its button are gone: the focus goes to the notice left in its place
+            if (action === 'exclude') {
+                undoButtonRef.current?.focus();
+            }
         },
         onError: (error, { action }) =>
             trackControlPlanError(action === 'exclude' ? 'Écartement' : 'Ajout ou réintégration', error),
@@ -206,10 +204,12 @@ const Component: React.FC<ComponentProps> = ({
 
     const undoMutation = useMutation<void, ApiError, ControlPlanParcelExclusion>({
         mutationFn: (exclusion) => api(controlPlanParcelEndpoints.restore(exclusion.uuid), { method: 'POST' }),
-        onSuccess: () => {
+        onSuccess: async (_, exclusion) => {
             trackControlPlanEvent('Écartement annulé');
+            await invalidateControlPlanQueries(queryClient);
             setLastExclusion(undefined);
-            invalidateControlPlanQueries(queryClient);
+            // the notice is gone: the focus goes back to the card restored in its place
+            window.setTimeout(() => focusParcelCard(exclusion.uuid), 0);
         },
         onError: (error) => trackControlPlanError('Annulation d’un écartement', error),
     });
@@ -245,6 +245,7 @@ const Component: React.FC<ComponentProps> = ({
                     {undoText}
                 </span>
                 <button
+                    ref={undoButtonRef}
                     type="button"
                     className="fr-link fr-link--sm"
                     disabled={undoMutation.isPending}
@@ -255,6 +256,16 @@ const Component: React.FC<ComponentProps> = ({
             </p>
         </li>
     ) : null;
+
+    // the notice keeps its own key wherever it sits: the list refreshed around it, it keeps the focus
+    const withUndoNotice = (cards: React.ReactNode[]) =>
+        undoNotice && undoIndex !== undefined
+            ? [
+                  ...cards.slice(0, undoIndex),
+                  <React.Fragment key="undo">{undoNotice}</React.Fragment>,
+                  ...cards.slice(undoIndex),
+              ]
+            : cards;
 
     const renderList = () => {
         if (sectionQuery.isLoading) {
@@ -270,7 +281,9 @@ const Component: React.FC<ComponentProps> = ({
                         {undoNotice ? (
                             <ul className={clsx(classes.cards, classes['undo-only'])}>{undoNotice}</ul>
                         ) : null}
-                        <p>Aucune parcelle ne répond à vos critères : élargissez-les pour trouver des parcelles.</p>
+                        <p>
+                            Aucune parcelle ne répond à vos critères&nbsp;: élargissez-les pour trouver des parcelles.
+                        </p>
                         <button type="button" className="fr-btn fr-btn--sm" onClick={onEditCriteria}>
                             Modifier les critères
                         </button>
@@ -287,10 +300,10 @@ const Component: React.FC<ComponentProps> = ({
         return (
             <>
                 <ol className={classes.cards} aria-label={tabs.find(({ value }) => value === tab)?.label}>
-                    {listedParcels.map((parcel, index) => (
-                        <React.Fragment key={parcel.uuid}>
-                            {index === undoIndex ? undoNotice : null}
+                    {withUndoNotice(
+                        listedParcels.map((parcel, index) => (
                             <ParcelCard
+                                key={parcel.uuid}
                                 parcel={parcel}
                                 // the waiting list goes on after the proposed parcels
                                 position={
@@ -300,7 +313,7 @@ const Component: React.FC<ComponentProps> = ({
                                 }
                                 section={tab}
                                 highlighted={parcel.uuid === selectedUuid}
-                                pending={pendingUuids.has(parcel.uuid) || sortPending}
+                                pending={pendingUuids.has(parcel.uuid)}
                                 canEdit={plan.canEdit}
                                 onLocate={() => {
                                     trackControlPlanEvent('Parcelle localisée', undefined, index + 1);
@@ -314,9 +327,8 @@ const Component: React.FC<ComponentProps> = ({
                                 onInclude={() => mutation.mutate({ parcel, action: 'include', position: index + 1 })}
                                 onRestore={() => mutation.mutate({ parcel, action: 'restore', position: index + 1 })}
                             />
-                        </React.Fragment>
-                    ))}
-                    {undoIndex === listedParcels.length ? undoNotice : null}
+                        )),
+                    )}
                 </ol>
                 {loaded < total ? (
                     <button
@@ -336,16 +348,16 @@ const Component: React.FC<ComponentProps> = ({
     return (
         <section className={classes.container} aria-label={title}>
             <div className={classes.main}>
-                {onBack ? (
+                {back ? (
                     <button
                         type="button"
                         className={clsx(
                             'fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-left-line fr-btn--icon-left',
                             classes.back,
                         )}
-                        onClick={onBack}
+                        onClick={back.onClick}
                     >
-                        Retour au suivi du plan
+                        {back.label}
                     </button>
                 ) : null}
                 <Stepper
@@ -386,64 +398,13 @@ const Component: React.FC<ComponentProps> = ({
                     }}
                 >
                     <div className={classes.panel}>
-                        {tab === 'PROPOSED' ? (
-                            <div className={classes.sort}>
-                                <span id={`plan-sort-${wave.uuid}`} className={classes.mention}>
-                                    Trier par
-                                </span>
-                                <ul className="fr-tags-group" aria-labelledby={`plan-sort-${wave.uuid}`}>
-                                    {controlPlanSorts.map((value) => (
-                                        <li key={value}>
-                                            <button
-                                                type="button"
-                                                className="fr-tag"
-                                                aria-pressed={sort === value}
-                                                disabled={sortPending}
-                                                onClick={() => {
-                                                    if (sort !== value) {
-                                                        trackControlPlanEvent('Tri modifié', value);
-                                                        // the order it speaks of is about to change
-                                                        setLastExclusion(undefined);
-                                                        onSortChange(value);
-                                                    }
-                                                }}
-                                            >
-                                                {SORT_LABELS[value]}
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                                {sort === 'PRESCRIPTION_SOON' ? (
-                                    <InfoTooltip
-                                        label="Définition : Bientôt prescrites"
-                                        trackingName="Prescription estimée"
-                                    >
-                                        {PRESCRIPTION_ESTIMATE_TEXT}
-                                    </InfoTooltip>
-                                ) : null}
-                            </div>
-                        ) : null}
-
                         {/* an action deep in the list fails: said where the agent is, not above the first card */}
-                        {sortError || mutation.isError ? (
+                        {mutation.isError ? (
                             <div className={classes.notices}>
-                                {sortError ? (
-                                    <ErrorAlert
-                                        error={sortError}
-                                        fallback="Le tri n’a pas pu être appliqué, veuillez réessayer."
-                                    />
-                                ) : null}
-                                {mutation.isError ? (
-                                    <ErrorAlert error={mutation.error} fallback="La parcelle n’a pas été modifiée." />
-                                ) : null}
+                                <ErrorAlert error={mutation.error} fallback="La parcelle n’a pas été modifiée." />
                             </div>
                         ) : null}
-                        <div className={classes.scroll} aria-busy={sortPending || sectionQuery.isFetching}>
-                            {sortPending ? (
-                                <p className={clsx('fr-alert fr-alert--info fr-alert--sm', classes.pending)}>
-                                    Nouveau calcul selon ce tri…
-                                </p>
-                            ) : null}
+                        <div className={classes.scroll} aria-busy={sectionQuery.isFetching}>
                             {renderList()}
                         </div>
                     </div>
@@ -478,7 +439,7 @@ const Component: React.FC<ComponentProps> = ({
                             <button
                                 type="button"
                                 className="fr-btn"
-                                disabled={!proposal.proposedCount || sortPending}
+                                disabled={!proposal.proposedCount}
                                 onClick={() => {
                                     trackControlPlanEvent('Validation ouverte', undefined, proposal.proposedCount);
                                     setValidateOpened(true);
@@ -491,7 +452,7 @@ const Component: React.FC<ComponentProps> = ({
                 ) : null}
             </div>
 
-            <div className={classes.side}>
+            <div ref={sideRef} className={classes.side}>
                 {/* the map stays mounted under the sheet: it keeps its view, and is not loaded again */}
                 <div className={clsx(classes.layer, sheet && classes.covered)}>
                     <PlanMap

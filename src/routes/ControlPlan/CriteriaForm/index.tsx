@@ -1,109 +1,185 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 
-import Accordion from '@/components/dsfr/Accordion';
+import { controlPlanEndpoints } from '@/api/endpoints';
+import Autocomplete, { AutocompleteOption } from '@/components/dsfr/Autocomplete';
 import Checkbox from '@/components/dsfr/Checkbox';
-import Range from '@/components/dsfr/Range';
-import GeoCollectivitiesMultiSelects from '@/components/FormFields/GeoCollectivitiesMultiSelects';
-import { ControlPlanCriteriaOptions, ControlPlanValidationStatus } from '@/models/control-plan';
-import { ObjectTypeMinimal } from '@/models/object-type';
+import RadioGroup from '@/components/dsfr/RadioGroup';
 import {
+    ControlPlanCollectivityOption,
+    ControlPlanCriteriaOptions,
+    controlPlanParcelCriteria,
+    controlPlanSorts,
+} from '@/models/control-plan';
+import {
+    COLLECTIVITY_TYPE_LABELS,
     CRITERIA_FIELD_ATTRIBUTE,
     CriteriaFormErrors,
     CriteriaFormState,
-    describeAdvancedCriteria,
-    isAdvancedDefault,
+    formatCollectivity,
+    getTakenBy,
     MAX_PARCELS_COUNT,
+    PARCEL_CRITERIA,
     toggleZoneGroup,
 } from '@/routes/ControlPlan/criteria';
 import InfoTooltip from '@/routes/ControlPlan/InfoTooltip';
 import NoZoneAlert from '@/routes/ControlPlan/NoZoneAlert';
+import {
+    CONTROL_PLAN_QUERY_KEY,
+    PRESCRIPTION_ESTIMATE_TEXT,
+    SORT_HINTS,
+    SORT_LABELS,
+    trackControlPlanEvent,
+} from '@/routes/ControlPlan/utils';
 import ZoneSwatch from '@/routes/ControlPlan/ZoneSwatch';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
-import { DETECTION_VALIDATION_STATUSES_NAMES_MAP, OTHER_OBJECT_TYPE } from '@/utils/constants';
-import { GeoValues } from '@/utils/geojson';
-import { useForm } from '@mantine/form';
+import api from '@/utils/api';
+import { OTHER_OBJECT_TYPE } from '@/utils/constants';
+import { useDebouncedValue } from '@mantine/hooks';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
-const formatScore = (score: number) => String(Math.round(score));
+const SEARCH_DEBOUNCE_MS = 250;
 
-const VALIDATION_STATUSES: { status: ControlPlanValidationStatus; hint?: string }[] = [
-    { status: 'SUSPECT' },
-    { status: 'DETECTED_NOT_VERIFIED', hint: 'Ils passeront «\u00a0Suspect\u00a0» à la validation.' },
-];
-
-type PerimeterLabels = Record<string, string>;
-
-interface PerimeterFieldProps {
-    communesUuids: string[];
-    epcisUuids: string[];
-    labels: PerimeterLabels;
-    onChange: (communesUuids: string[], epcisUuids: string[], labels: PerimeterLabels) => void;
+interface CollectivityFieldProps {
+    id: string;
+    userGroupUuid: string;
+    value: ControlPlanCollectivityOption | null;
+    planUuid?: string;
+    // a plan of the group runs on the picked one already
+    taken: boolean;
+    onChange: (collectivity: ControlPlanCollectivityOption | null) => void;
 }
 
-const PerimeterField: React.FC<PerimeterFieldProps> = ({
-    communesUuids,
-    epcisUuids,
-    labels,
+const describeOption = (option: ControlPlanCollectivityOption, planUuid?: string) =>
+    [
+        COLLECTIVITY_TYPE_LABELS[option.geoZoneType],
+        option.activeControlPlan && option.activeControlPlan.uuid !== planUuid ? 'un plan y est en cours' : null,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
+// One commune or one EPCI of the group's territory, searched by name or code.
+const CollectivityField: React.FC<CollectivityFieldProps> = ({
+    id,
+    userGroupUuid,
+    value,
+    planUuid,
+    taken,
     onChange,
-}: PerimeterFieldProps) => {
-    const form = useForm({
-        initialValues: { communesUuids, epcisUuids, departmentsUuids: [] as string[], regionsUuids: [] as string[] },
+}: CollectivityFieldProps) => {
+    const [query, setQuery] = useState(() => (value ? formatCollectivity(value) : ''));
+    const [debouncedQuery] = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
+    const searching = !!debouncedQuery && !value;
+    const { data: collectivities, isFetching } = useQuery({
+        queryKey: [CONTROL_PLAN_QUERY_KEY, 'collectivities', userGroupUuid, debouncedQuery],
+        queryFn: ({ signal }) =>
+            api<ControlPlanCollectivityOption[]>(controlPlanEndpoints.collectivities, {
+                params: { userGroupUuid, q: debouncedQuery },
+                signal,
+            }),
+        enabled: searching,
+        placeholderData: keepPreviousData,
     });
-    // the selects read their initial options once: they are mounted with every name known
-    const initialGeoSelectedValues: GeoValues = {
-        region: [],
-        department: [],
-        epci: epcisUuids.map((uuid) => ({ value: uuid, label: labels[uuid] ?? 'EPCI inconnu' })),
-        commune: communesUuids.map((uuid) => ({ value: uuid, label: labels[uuid] ?? 'Commune inconnue' })),
-    };
+    const options: AutocompleteOption[] = useMemo(
+        () =>
+            (collectivities ?? []).map((option) => ({
+                value: option.uuid,
+                label: formatCollectivity(option),
+                description: describeOption(option, planUuid),
+            })),
+        [collectivities, planUuid],
+    );
 
     return (
-        <GeoCollectivitiesMultiSelects
-            form={form}
-            initialGeoSelectedValues={initialGeoSelectedValues}
-            displayedCollectivityTypes={new Set(['epci', 'commune'])}
-            onChange={(values) =>
-                onChange(
-                    values.commune.map(({ value }) => value),
-                    values.epci.map(({ value }) => value),
-                    Object.fromEntries([...values.commune, ...values.epci].map(({ value, label }) => [value, label])),
-                )
-            }
-        />
+        <div {...{ [CRITERIA_FIELD_ATTRIBUTE]: 'collectivity' }} id={`${id}-collectivity`}>
+            <Autocomplete
+                label="Commune ou EPCI"
+                hint="Un plan porte sur une seule collectivité de votre territoire. Recherchez-la par son nom ou son code."
+                placeholder="Ex. : Bédarieux, 34028"
+                value={query}
+                options={options}
+                loading={isFetching || query !== debouncedQuery}
+                emptyText="Aucune commune ni aucun EPCI de votre territoire ne correspond."
+                selected={!!value && !taken}
+                unselectedError={
+                    taken
+                        ? 'Un plan est déjà en cours sur cette collectivité.'
+                        : 'Choisissez une commune ou un EPCI dans la liste.'
+                }
+                onChange={(search) => {
+                    setQuery(search);
+                    if (value) {
+                        onChange(null);
+                    }
+                }}
+                onSelect={(option) => {
+                    const picked = collectivities?.find(({ uuid }) => uuid === option.value) ?? null;
+                    setQuery(option.label);
+                    onChange(picked);
+                    trackControlPlanEvent('Collectivité choisie', picked?.geoZoneType);
+                }}
+            />
+        </div>
     );
 };
+
+interface TakenNoticeProps {
+    collectivityName: string;
+    planName: string;
+    onOpen: () => void;
+}
+
+// One plan at a time on a collectivity: the agent is sent to the one running there.
+const TakenNotice: React.FC<TakenNoticeProps> = ({ collectivityName, planName, onOpen }: TakenNoticeProps) => (
+    <div className={clsx('fr-alert fr-alert--warning fr-alert--sm', classes.taken)} role="status">
+        <h4 className="fr-alert__title">Un plan est déjà en cours sur {collectivityName}</h4>
+        <p>
+            Votre groupe ne mène qu’un plan à la fois par collectivité&nbsp;: reprenez «&nbsp;{planName}&nbsp;», ou
+            choisissez une autre commune ou un autre EPCI.
+        </p>
+        <button
+            type="button"
+            className={clsx(
+                'fr-btn fr-btn--secondary fr-btn--sm fr-btn--icon-right fr-icon-arrow-right-line',
+                classes['taken-action'],
+            )}
+            onClick={onOpen}
+        >
+            Ouvrir ce plan
+        </button>
+    </div>
+);
 
 interface ComponentProps {
     // prefixes the ids of the field containers (`${id}-zoneGroups`…), which the error summary links to
     id: string;
     state: CriteriaFormState;
     onChange: (state: CriteriaFormState) => void;
-    // every name of the perimeter, fetched by the stepper for a reloaded wave
-    perimeterLabels: PerimeterLabels;
-    perimeterLabelsLoading: boolean;
-    onPerimeterLabelsChange: (labels: PerimeterLabels) => void;
     options: ControlPlanCriteriaOptions;
     errors: CriteriaFormErrors;
-    advancedExpanded: boolean;
-    onAdvancedExpandedChange: (expanded: boolean) => void;
+    userGroupUuid: string;
+    // the plan being prepared, none for a new one
+    planUuid?: string;
+    // a validated plan keeps its collectivity
+    collectivityLocked: boolean;
+    onOpenPlan: (planUuid: string) => void;
 }
 
 const Component: React.FC<ComponentProps> = ({
     id,
     state,
     onChange,
-    perimeterLabels: labels,
-    perimeterLabelsLoading,
-    onPerimeterLabelsChange,
     options,
     errors,
-    advancedExpanded,
-    onAdvancedExpandedChange,
+    userGroupUuid,
+    planUuid,
+    collectivityLocked,
+    onOpenPlan,
 }: ComponentProps) => {
     const update = (patch: Partial<CriteriaFormState>) => onChange({ ...state, ...patch });
 
-    const objectTypesToDisplay: ObjectTypeMinimal[] = useMemo(() => {
+    const objectTypesToDisplay = useMemo(() => {
         const types = options.objectTypes
             .filter(({ status }) => status !== 'OTHER_CATEGORY')
             .map(({ uuid, name, color }) => ({ uuid, name, color }));
@@ -138,46 +214,53 @@ const Component: React.FC<ComponentProps> = ({
         [CRITERIA_FIELD_ATTRIBUTE]: field,
     });
 
-    const advancedDefault = isAdvancedDefault(state);
+    const takenBy = getTakenBy(state, planUuid);
+    const collectivityFixed = collectivityLocked || options.singleCollectivity;
 
     return (
         <div className={classes.container}>
             <section className={classes.section} aria-labelledby={`${id}-where`}>
                 <h3 id={`${id}-where`} className={classes.title}>
-                    Où chercher
+                    Dans quelle collectivité souhaitez-vous intervenir&nbsp;?
                 </h3>
-                {options.singleCommune ? (
+                {collectivityFixed && state.collectivity ? (
                     <div>
-                        <p className={classes.legend}>Périmètre</p>
+                        <p className={classes.legend}>{COLLECTIVITY_TYPE_LABELS[state.collectivity.geoZoneType]}</p>
                         <p className={classes.value}>
-                            {options.singleCommune.name} ({options.singleCommune.code}), la seule commune de votre
-                            groupe.
+                            {formatCollectivity(state.collectivity)}
+                            <span className="fr-hint-text">
+                                {options.singleCollectivity
+                                    ? 'La seule commune de votre groupe.'
+                                    : 'Le plan est validé : sa collectivité ne change plus.'}
+                            </span>
                         </p>
                     </div>
                 ) : (
-                    <fieldset className={classes.fieldset}>
-                        <legend className={classes.legend}>
-                            Périmètre
-                            <span className="fr-hint-text">
-                                Sans commune ni EPCI, la recherche couvre tout le territoire du groupe.
-                            </span>
-                        </legend>
-                        {perimeterLabelsLoading ? (
-                            <p className={classes.hint}>Chargement du périmètre…</p>
-                        ) : (
-                            <PerimeterField
-                                communesUuids={state.communesUuids}
-                                epcisUuids={state.epcisUuids}
-                                labels={labels}
-                                onChange={(communesUuids, epcisUuids, selectedLabels) => {
-                                    onPerimeterLabelsChange({ ...labels, ...selectedLabels });
-                                    update({ communesUuids, epcisUuids });
-                                }}
-                            />
-                        )}
-                    </fieldset>
+                    <CollectivityField
+                        id={id}
+                        userGroupUuid={userGroupUuid}
+                        value={state.collectivity}
+                        planUuid={planUuid}
+                        taken={!!takenBy}
+                        onChange={(collectivity) => update({ collectivity })}
+                    />
                 )}
+                {takenBy && state.collectivity ? (
+                    <TakenNotice
+                        collectivityName={state.collectivity.name}
+                        planName={takenBy.name}
+                        onOpen={() => {
+                            trackControlPlanEvent('Plan en cours ouvert depuis les critères');
+                            onOpenPlan(takenBy.uuid);
+                        }}
+                    />
+                ) : null}
+            </section>
 
+            <section className={classes.section} aria-labelledby={`${id}-which`}>
+                <h3 id={`${id}-which`} className={classes.title}>
+                    Quelles parcelles souhaitez-vous cibler&nbsp;?
+                </h3>
                 <fieldset
                     className={classes.fieldset}
                     aria-describedby={errors.zoneGroups ? `${id}-zoneGroups-error` : undefined}
@@ -190,7 +273,7 @@ const Component: React.FC<ComponentProps> = ({
                         </span>
                     </legend>
                     {state.zoneGroups.length ? (
-                        <div className={classes.options}>
+                        <div className={classes.grid}>
                             {state.zoneGroups.map((group) => (
                                 <div key={group.key} className={classes['option-row']}>
                                     <Checkbox
@@ -210,7 +293,7 @@ const Component: React.FC<ComponentProps> = ({
                                     />
                                     {group.description ? (
                                         <InfoTooltip
-                                            label={`Définition : ${group.name}`}
+                                            label={`Définition : ${group.name}`}
                                             trackingName="Description de zone à enjeux"
                                         >
                                             {group.description}
@@ -224,12 +307,7 @@ const Component: React.FC<ComponentProps> = ({
                     )}
                     {renderError('zoneGroups')}
                 </fieldset>
-            </section>
 
-            <section className={classes.section} aria-labelledby={`${id}-objects`}>
-                <h3 id={`${id}-objects`} className={classes.title}>
-                    Quels objets
-                </h3>
                 <fieldset
                     className={classes.fieldset}
                     aria-describedby={errors.objectTypesUuids ? `${id}-objectTypesUuids-error` : undefined}
@@ -249,7 +327,7 @@ const Component: React.FC<ComponentProps> = ({
                     >
                         {state.objectTypesUuids.length ? 'Tout désélectionner' : 'Tout sélectionner'}
                     </button>
-                    <div className={classes.options}>
+                    <div className={classes.grid}>
                         {objectTypesToDisplay.map(({ uuid, name, color }) => (
                             <div key={uuid} className={classes['option-row']}>
                                 <Checkbox
@@ -270,7 +348,7 @@ const Component: React.FC<ComponentProps> = ({
                                         label={`Types regroupés sous « ${OTHER_OBJECT_TYPE.name} »`}
                                         trackingName="Autres types d’objets"
                                     >
-                                        {`${OTHER_OBJECT_TYPE.name} regroupe : ${otherTypeNames.join(', ')}.`}
+                                        {`${OTHER_OBJECT_TYPE.name} regroupe : ${otherTypeNames.join(', ')}.`}
                                     </InfoTooltip>
                                 ) : null}
                             </div>
@@ -278,12 +356,67 @@ const Component: React.FC<ComponentProps> = ({
                     </div>
                     {renderError('objectTypesUuids')}
                 </fieldset>
+
+                <div className={classes.others}>
+                    <p className={classes.subtitle}>
+                        Autres critères
+                        <span className="fr-hint-text">
+                            Par défaut, les parcelles avec une procédure en cours ou une autorisation d’urbanisme sont
+                            écartées.
+                        </span>
+                    </p>
+                    {(['officialReportParcels', 'authorizedParcels'] as const).map((field) => (
+                        <RadioGroup
+                            key={field}
+                            inline
+                            legend={PARCEL_CRITERIA[field].legend}
+                            legendAside={
+                                <InfoTooltip
+                                    label={`Définition : ${PARCEL_CRITERIA[field].legend}`}
+                                    trackingName={PARCEL_CRITERIA[field].legend}
+                                >
+                                    {PARCEL_CRITERIA[field].definition}
+                                </InfoTooltip>
+                            }
+                            value={state[field]}
+                            options={controlPlanParcelCriteria.map((value) => ({
+                                value,
+                                label: PARCEL_CRITERIA[field].labels[value],
+                            }))}
+                            onChange={(value) => update({ [field]: value })}
+                        />
+                    ))}
+                </div>
             </section>
 
-            <section className={classes.section} aria-labelledby={`${id}-count`}>
-                <h3 id={`${id}-count`} className={classes.title}>
-                    Combien de parcelles
+            <section className={classes.section} aria-labelledby={`${id}-order`}>
+                <h3 id={`${id}-order`} className={classes.title}>
+                    Dans quel ordre les traiter&nbsp;?
                 </h3>
+                <RadioGroup
+                    legend="Classer les parcelles par"
+                    hint="Le classement choisit aussi les parcelles retenues : les premières, jusqu’au nombre maximum."
+                    value={state.sort}
+                    options={controlPlanSorts.map((value) => ({
+                        value,
+                        label: SORT_LABELS[value],
+                        hint: SORT_HINTS[value],
+                        aside:
+                            value === 'PRESCRIPTION_SOON' ? (
+                                <InfoTooltip
+                                    label={'Définition : Bientôt prescrites'}
+                                    trackingName="Prescription estimée"
+                                >
+                                    {PRESCRIPTION_ESTIMATE_TEXT}
+                                </InfoTooltip>
+                            ) : undefined,
+                    }))}
+                    onChange={(sort) => {
+                        trackControlPlanEvent('Tri choisi', sort);
+                        update({ sort });
+                    }}
+                />
+
                 <div
                     className={clsx(
                         'fr-input-group',
@@ -295,7 +428,8 @@ const Component: React.FC<ComponentProps> = ({
                     <label className="fr-label" htmlFor={`${id}-parcels-count`}>
                         Nombre maximum de parcelles
                         <span className="fr-hint-text">
-                            Selon vos capacités de contrôle. Vous pourrez en ajouter plus tard.
+                            Selon vos capacités de contrôle. Vous pourrez ajouter des parcelles plus tard, depuis la
+                            carte.
                         </span>
                     </label>
                     <input
@@ -312,146 +446,6 @@ const Component: React.FC<ComponentProps> = ({
                     {renderError('parcelsCount')}
                 </div>
             </section>
-
-            <div className={classes.advanced}>
-                <Accordion
-                    flush
-                    titleAs="h3"
-                    expanded={advancedExpanded}
-                    onToggle={onAdvancedExpandedChange}
-                    title={
-                        <span className={classes['advanced-title']}>
-                            <span>
-                                Critères avancés
-                                {advancedDefault ? null : (
-                                    <span className="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon fr-ml-1w">
-                                        Modifiés
-                                    </span>
-                                )}
-                            </span>
-                            <span className={classes['advanced-summary']}>{describeAdvancedCriteria(state)}</span>
-                        </span>
-                    }
-                >
-                    <div className={classes['advanced-content']}>
-                        <fieldset
-                            className={classes.fieldset}
-                            aria-describedby={errors.validationStatuses ? `${id}-validationStatuses-error` : undefined}
-                            {...fieldProps('validationStatuses')}
-                        >
-                            <legend className={classes.legend}>
-                                États de conformité
-                                <span className="fr-hint-text">
-                                    Seuls les objets «&nbsp;Non contrôlé&nbsp;» peuvent entrer dans le plan.
-                                </span>
-                            </legend>
-                            {VALIDATION_STATUSES.map(({ status, hint }) => (
-                                <Checkbox
-                                    key={status}
-                                    className={classes.checkbox}
-                                    label={
-                                        <>
-                                            {DETECTION_VALIDATION_STATUSES_NAMES_MAP[status]}
-                                            {hint ? <span className="fr-hint-text">{hint}</span> : null}
-                                        </>
-                                    }
-                                    checked={state.validationStatuses.includes(status)}
-                                    onChange={(checked) =>
-                                        update({
-                                            validationStatuses: toggle(state.validationStatuses, status, checked),
-                                        })
-                                    }
-                                />
-                            ))}
-                            {renderError('validationStatuses')}
-                        </fieldset>
-
-                        <div className={classes.fieldset} {...fieldProps('scoreMin')}>
-                            <p className={classes.legend} id={`${id}-score`}>
-                                Score de fiabilité minimum
-                            </p>
-                            <div className={classes.range}>
-                                <Range
-                                    label="Score de fiabilité minimum"
-                                    labelHidden
-                                    min={0}
-                                    max={100}
-                                    step={5}
-                                    value={Math.round(state.scoreMin * 100)}
-                                    formatValue={formatScore}
-                                    describedBy={`${id}-score ${id}-score-hint`}
-                                    onChange={(value) => update({ scoreMin: value / 100 })}
-                                />
-                            </div>
-                            <p id={`${id}-score-hint`} className={classes.hint}>
-                                Plus le score est élevé, plus l’IA est sûre de sa détection. Les objets dessinés ou
-                                rendus visibles par un agent sont retenus quel que soit leur score.
-                            </p>
-                        </div>
-
-                        <fieldset className={classes.fieldset}>
-                            <legend className={classes.legend}>
-                                Objets et parcelles à écarter
-                                <span className="fr-hint-text">Décochez une case pour les inclure dans le plan.</span>
-                            </legend>
-                            {/* every box reads as an exclusion: the prescribed objects are stored the other way */}
-                            <Checkbox
-                                className={classes.checkbox}
-                                label="Objets prescrits"
-                                checked={!state.includePrescribed}
-                                onChange={(excluded) => update({ includePrescribed: !excluded })}
-                            />
-                            <Checkbox
-                                className={classes.checkbox}
-                                label="Parcelles ayant une autorisation d’urbanisme"
-                                checked={state.excludeAuthorizedParcels}
-                                onChange={(excludeAuthorizedParcels) => update({ excludeAuthorizedParcels })}
-                            />
-                            <div className={classes['option-row']}>
-                                <Checkbox
-                                    className={classes.checkbox}
-                                    label="Parcelles ayant déjà un PV"
-                                    checked={state.excludeOfficialReportParcels}
-                                    onChange={(excludeOfficialReportParcels) =>
-                                        update({ excludeOfficialReportParcels })
-                                    }
-                                />
-                                <InfoTooltip
-                                    label="Définition : Parcelles ayant déjà un PV"
-                                    trackingName="Parcelles ayant déjà un PV"
-                                >
-                                    Un objet de la parcelle est ou a été «&nbsp;PV dressé&nbsp;», «&nbsp;Astreinte
-                                    administrative&nbsp;» ou «&nbsp;En jugement&nbsp;».
-                                </InfoTooltip>
-                            </div>
-                        </fieldset>
-
-                        <div
-                            className={clsx(
-                                'fr-input-group',
-                                errors.minObjectsCount && 'fr-input-group--error',
-                                classes['number-field'],
-                            )}
-                            {...fieldProps('minObjectsCount')}
-                        >
-                            <label className="fr-label" htmlFor={`${id}-min-objects`}>
-                                Nombre minimum d’objets sur la parcelle
-                            </label>
-                            <input
-                                className={clsx('fr-input', errors.minObjectsCount && 'fr-input--error')}
-                                type="number"
-                                id={`${id}-min-objects`}
-                                min={1}
-                                step={1}
-                                value={Number.isNaN(state.minObjectsCount) ? '' : state.minObjectsCount}
-                                aria-describedby={errors.minObjectsCount ? `${id}-minObjectsCount-error` : undefined}
-                                onChange={(event) => update({ minObjectsCount: event.currentTarget.valueAsNumber })}
-                            />
-                            {renderError('minObjectsCount')}
-                        </div>
-                    </div>
-                </Accordion>
-            </div>
         </div>
     );
 };
