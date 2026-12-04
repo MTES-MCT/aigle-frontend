@@ -40,7 +40,13 @@ export type DetectionValidationStatusChangeReason = (typeof detectionValidationS
 export const detectionPrescriptionStatuses = ['PRESCRIBED', 'NOT_PRESCRIBED'] as const;
 export type DetectionPrescriptionStatus = (typeof detectionPrescriptionStatuses)[number];
 
-export const detectionSources = ['INTERFACE_DRAWN', 'ANALYSIS'];
+export const detectionSources = [
+    'INTERFACE_DRAWN',
+    'INTERFACE_FORCED_VISIBLE',
+    'ANALYSIS',
+    'BDTOPO',
+    'OPEN_STREET_MAP',
+] as const;
 export type DetectionSource = (typeof detectionSources)[number];
 
 export interface DetectionProperties {
