@@ -437,22 +437,20 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                                 <IconCalendarClock size={16} />{' '}
                                 <span className={classes['general-informations-content-item-text']}>
                                     Dernière mise à jour :&nbsp;
-                                    <div>
-                                        <div>
-                                            <OptionalText
-                                                text={
-                                                    detectionObject.userGroupLastUpdate ? (
-                                                        <div className={classes['user-group-last-update']}>
-                                                            {detectionObject.userGroupLastUpdate.name}
-                                                        </div>
-                                                    ) : undefined
-                                                }
-                                                emptyText="Aucun groupe"
-                                            />
-                                        </div>
-
+                                    {/* spans: a <p> holds no <div> */}
+                                    <span className={classes['last-update']}>
+                                        <OptionalText
+                                            text={
+                                                detectionObject.userGroupLastUpdate ? (
+                                                    <span className={classes['user-group-last-update']}>
+                                                        {detectionObject.userGroupLastUpdate.name}
+                                                    </span>
+                                                ) : undefined
+                                            }
+                                            emptyText="Aucun groupe"
+                                        />
                                         <DateInfo date={detectionObject.updatedAt} />
-                                    </div>
+                                    </span>
                                 </span>
                             </p>
                             <p className={classes['general-informations-content-item']}>

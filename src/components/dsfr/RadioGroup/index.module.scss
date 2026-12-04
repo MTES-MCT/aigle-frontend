@@ -1,6 +1,10 @@
-/* the form lays out its own fields: no DSFR outer margins */
+/* the form lays out its own fields: no DSFR outer margins, nor the last option's */
 .fieldset {
     margin: 0;
+
+    > :last-child {
+        margin-bottom: 0;
+    }
 }
 
 .legend {

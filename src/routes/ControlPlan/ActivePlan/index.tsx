@@ -152,7 +152,7 @@ const Component: React.FC<ComponentProps> = ({
             <ConfirmModal
                 opened={!!pendingAction}
                 title={pendingAction === 'delete' ? 'Supprimer le plan de contrôle' : 'Clôturer le plan de contrôle'}
-                confirmLabel={pendingAction === 'delete' ? 'Supprimer' : 'Clôturer'}
+                confirmLabel={pendingAction === 'delete' ? 'Supprimer le plan' : 'Clôturer le plan'}
                 pending={actionMutation.isPending}
                 error={actionMutation.isError ? actionMutation.error : null}
                 errorFallback="L’opération a échoué, veuillez réessayer."

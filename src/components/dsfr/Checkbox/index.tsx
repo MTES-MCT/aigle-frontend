@@ -3,6 +3,8 @@ import React, { ReactNode, useId } from 'react';
 
 interface ComponentProps {
     label: ReactNode;
+    // under the label, inside it: read with it
+    hint?: ReactNode;
     checked: boolean;
     onChange: (checked: boolean) => void;
     className?: string;
@@ -10,7 +12,7 @@ interface ComponentProps {
 
 // The input must stay the immediate previous sibling of the label: every DSFR checkbox
 // rule is written as `input[type=checkbox] + label`.
-const Component: React.FC<ComponentProps> = ({ label, checked, onChange, className }: ComponentProps) => {
+const Component: React.FC<ComponentProps> = ({ label, hint, checked, onChange, className }: ComponentProps) => {
     const id = `checkbox-${useId()}`;
 
     return (
@@ -24,6 +26,7 @@ const Component: React.FC<ComponentProps> = ({ label, checked, onChange, classNa
             />
             <label className="fr-label" htmlFor={id}>
                 {label}
+                {hint ? <span className="fr-hint-text">{hint}</span> : null}
             </label>
         </div>
     );
