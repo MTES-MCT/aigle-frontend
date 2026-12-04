@@ -13,7 +13,7 @@ export const publicRoutes: RouteGroup = {
             requiresAuth: false,
         },
         {
-            path: '/login/proconnect',
+            path: '/login/proconnect/callback',
             component: ProConnectCallback,
             requiresAuth: false,
         },

@@ -80,7 +80,7 @@ const validateUrl = (value: string) => {
     }
 };
 
-// DRF nests the errors of the links ({ links: [{ url: [...] }, {}] }): Mantine wants « links.0.url »
+// DRF nests the errors of the links ({ links: { 1: { url: [...] } } }, a list before DRF 3.18): Mantine wants « links.1.url »
 const flattenErrors = (value: unknown, path = ''): Record<string, string> => {
     if (typeof value === 'string') {
         return { [path]: value };
