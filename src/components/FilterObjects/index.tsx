@@ -23,7 +23,6 @@ import {
     OTHER_OBJECT_TYPE,
 } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
-import { rememberControlPlanView } from '@/utils/objects-filter';
 import {
     CUSTOM_PRESET_ID,
     CUSTOM_PRESET_LABEL,
@@ -109,7 +108,7 @@ interface ComponentProps {
     trackingCategory?: string;
     // Called on every change the agent makes, never on a restored or programmatic one.
     onUserChange?: () => void;
-    // « Mon plan de contrôle » on top: the map's panel (the Suivi page has its own bar)
+    // « Mon plan de contrôle » on top: the map's panel only (the table lists every parcel)
     controlPlanShown?: boolean;
 }
 
@@ -263,7 +262,6 @@ const Component: React.FC<ComponentProps> = ({
                     objectsFilter={objectsFilter}
                     onChange={(checked) => {
                         trackFilterEvent('Filtre modifié', `Plan de contrôle : ${checked ? '+' : '-'}`);
-                        rememberControlPlanView(checked);
                         updateFromUser({ controlPlan: checked, controlPlanUuid: null });
                     }}
                 />

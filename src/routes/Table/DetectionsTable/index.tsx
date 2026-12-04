@@ -1,10 +1,11 @@
 import { detectionEndpoints } from '@/api/endpoints';
-import Table from '@/components/dsfr/Table';
+import Table, { SortOrder, TableSortHeader } from '@/components/dsfr/Table';
 import Loader from '@/components/ui/Loader';
+import OptionalText from '@/components/ui/OptionalText';
 import { DetectionListItem } from '@/models/detection';
 import ObjectTypeSquare from '@/routes/Table/ObjectTypeSquare';
 import TagsCell from '@/routes/Table/TagsCell';
-import { DataTableFilter } from '@/routes/Table/utils';
+import { DataTableFilter, TableOrder, getOrdering } from '@/routes/Table/utils';
 import api from '@/utils/api';
 import {
     DETECTION_CONTROL_STATUSES_BADGE_CLASSES,
@@ -27,6 +28,7 @@ const ENDPOINT = detectionEndpoints.getList();
 
 interface ParcelDataTableFilter extends DataTableFilter {
     parcelsUuids: string[];
+    ordering?: string;
 }
 
 // Opens the map in a new tab: same-host links are invisible to Matomo's link tracking.
@@ -45,8 +47,7 @@ interface ComponentProps {
     parcelUuid: string;
     parcelLabel: string;
     dataTableFilter: DataTableFilter;
-    // the agent may edit several objects at once: each row gets a checkbox
-    selectable: boolean;
+    selectionShowed: boolean;
     selectedUuids: string[];
     setSelectedUuids: React.Dispatch<React.SetStateAction<string[]>>;
 }
@@ -55,20 +56,23 @@ const Component: React.FC<ComponentProps> = ({
     parcelUuid,
     parcelLabel,
     dataTableFilter,
-    selectable,
+    selectionShowed,
     selectedUuids,
     setSelectedUuids,
 }: ComponentProps) => {
     const checkboxIdPrefix = `detection-select-${useId()}`;
-    const filter: ParcelDataTableFilter = { ...dataTableFilter, parcelsUuids: [parcelUuid] };
+    const [order, setOrder] = React.useState<TableOrder | undefined>();
+    const filter: ParcelDataTableFilter = {
+        ...dataTableFilter,
+        parcelsUuids: [parcelUuid],
+        ...(order ? { ordering: getOrdering(order) } : {}),
+    };
 
     // keyed under the `[ENDPOINT]` prefix that the bulk edit invalidates
     const { data, isFetching, error } = useQuery({
         queryKey: [ENDPOINT, ...Object.values(filter)],
         queryFn: ({ signal }) => api<DetectionListItem[]>(ENDPOINT, { params: { ...filter }, signal }),
         placeholderData: keepPreviousData,
-        // statuses are edited on the map, in another tab
-        refetchOnWindowFocus: true,
     });
 
     if (error) {
@@ -83,13 +87,11 @@ const Component: React.FC<ComponentProps> = ({
         return <Loader />;
     }
 
-    const colsCount = 6 + (selectable ? 1 : 0);
-    const uuids = data.map(({ uuid }) => uuid);
-    const allSelected = uuids.length > 0 && uuids.every((uuid) => selectedUuids.includes(uuid));
+    const colsCount = 8 + (selectionShowed ? 1 : 0);
 
     return (
         <Table
-            caption={`Objets de la parcelle ${parcelLabel}`}
+            caption={`Détections de la parcelle ${parcelLabel}`}
             size="sm"
             bordered
             busy={isFetching}
@@ -97,40 +99,32 @@ const Component: React.FC<ComponentProps> = ({
         >
             <thead>
                 <tr>
-                    {selectable ? (
+                    {selectionShowed ? (
                         <th scope="col" className="fr-cell--fixed">
-                            <div className="fr-checkbox-group fr-checkbox-group--sm">
-                                <input
-                                    type="checkbox"
-                                    id={`${checkboxIdPrefix}-all`}
-                                    checked={allSelected}
-                                    disabled={!uuids.length}
-                                    onChange={(event) => {
-                                        const { checked } = event.currentTarget;
-                                        setSelectedUuids((selected) => [
-                                            ...selected.filter((uuid) => !uuids.includes(uuid)),
-                                            ...(checked ? uuids : []),
-                                        ]);
-                                    }}
-                                />
-                                <label className="fr-label" htmlFor={`${checkboxIdPrefix}-all`}>
-                                    {`Sélectionner tous les objets de la parcelle ${parcelLabel}`}
-                                </label>
-                            </div>
+                            <span className="fr-sr-only">Sélection</span>
                         </th>
                     ) : null}
                     <th scope="col">Objet n°</th>
+                    <th scope="col">Commune</th>
+                    <th scope="col">Zones à enjeux</th>
                     <th scope="col">Type</th>
                     <th scope="col">Millésime</th>
-                    <th scope="col">Validation</th>
-                    <th scope="col">Contrôle</th>
+                    <TableSortHeader
+                        sortOrder={order?.field === 'detectionControlStatus' ? order.sortOrder : undefined}
+                        onOrderChange={(sortOrder?: SortOrder) =>
+                            setOrder(sortOrder ? { sortOrder, field: 'detectionControlStatus' } : undefined)
+                        }
+                    >
+                        Statut de contrôle
+                    </TableSortHeader>
                     <th scope="col">Prescription</th>
+                    <th scope="col">Statut de validation</th>
                 </tr>
             </thead>
             <tbody>
                 {!data.length ? (
                     <tr>
-                        <td colSpan={colsCount}>Aucun objet</td>
+                        <td colSpan={colsCount}>Aucun résultat</td>
                     </tr>
                 ) : null}
                 {data.map((item) => {
@@ -139,8 +133,8 @@ const Component: React.FC<ComponentProps> = ({
                     const prescriptionStatus = item.detectionPrescriptionStatus || 'NOT_PRESCRIBED';
 
                     return (
-                        <tr key={item.uuid} aria-selected={selectable ? selected : undefined}>
-                            {selectable ? (
+                        <tr key={item.uuid} aria-selected={selectionShowed ? selected : undefined}>
+                            {selectionShowed ? (
                                 <td className="fr-cell--fixed">
                                     <div className="fr-checkbox-group fr-checkbox-group--sm">
                                         <input
@@ -180,6 +174,16 @@ const Component: React.FC<ComponentProps> = ({
                                 </Link>
                             </td>
                             <td>
+                                <OptionalText text={`${item.communeName} (${item.communeIsoCode})`} />
+                            </td>
+                            <td>
+                                <TagsCell
+                                    labels={item.geoCustomZones.map(
+                                        (zone) => zone.geoCustomZoneCategory?.name || zone.name,
+                                    )}
+                                />
+                            </td>
+                            <td>
                                 <span className={classes['object-type']}>
                                     <ObjectTypeSquare color={item.objectType.color} />
                                     {item.objectType.name}
@@ -187,14 +191,6 @@ const Component: React.FC<ComponentProps> = ({
                             </td>
                             <td>
                                 <TagsCell labels={item.tileSets.map((tileSet) => tileSet.name)} />
-                            </td>
-                            <td className={classes.nowrap}>
-                                <Badge
-                                    label={DETECTION_VALIDATION_STATUSES_NAMES_MAP[item.detectionValidationStatus]}
-                                    className={
-                                        DETECTION_VALIDATION_STATUSES_BADGE_CLASSES[item.detectionValidationStatus]
-                                    }
-                                />
                             </td>
                             <td className={classes.nowrap}>
                                 <Badge
@@ -206,6 +202,14 @@ const Component: React.FC<ComponentProps> = ({
                                 <Badge
                                     label={DETECTION_PRESCRIPTION_STATUSES_NAMES_MAP[prescriptionStatus]}
                                     className={DETECTION_PRESCRIPTION_STATUSES_BADGE_CLASSES[prescriptionStatus]}
+                                />
+                            </td>
+                            <td className={classes.nowrap}>
+                                <Badge
+                                    label={DETECTION_VALIDATION_STATUSES_NAMES_MAP[item.detectionValidationStatus]}
+                                    className={
+                                        DETECTION_VALIDATION_STATUSES_BADGE_CLASSES[item.detectionValidationStatus]
+                                    }
                                 />
                             </td>
                         </tr>

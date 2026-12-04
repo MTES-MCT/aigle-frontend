@@ -82,32 +82,6 @@ export const setObjectFilters = (objectsFilter: ObjectsFilter) => {
     window.history.replaceState({}, '', url.toString());
 };
 
-// The view the agent last picked between its control plans and all the parcels: the Suivi page opens on the
-// plans unless « Toutes les parcelles » was chosen.
-const CONTROL_PLAN_VIEW_STORAGE_KEY = 'aigle.control-plan-view';
-
-export const rememberControlPlanView = (controlPlan: boolean) => {
-    try {
-        localStorage.setItem(CONTROL_PLAN_VIEW_STORAGE_KEY, controlPlan ? 'PLANS' : 'ALL');
-    } catch {
-        // storage unavailable: the Suivi page opens on the plans again
-    }
-};
-
-// `controlPlan=false`: a link to a filter over all the parcels, which the Suivi page must not narrow to the
-// plans. Read at page load: the bootstrap rewrites the query from the filter, which drops the param.
-const ALL_PARCELS_VIEW_REQUESTED = new URLSearchParams(window.location.search).get(CONTROL_PLAN_PARAM) === 'false';
-
-export const isAllParcelsViewRequested = () => ALL_PARCELS_VIEW_REQUESTED;
-
-export const isAllParcelsViewChosen = () => {
-    try {
-        return localStorage.getItem(CONTROL_PLAN_VIEW_STORAGE_KEY) === 'ALL';
-    } catch {
-        return false;
-    }
-};
-
 export const DEFAULT_DETECTION_VALIDATION_STATUSES: DetectionValidationStatus[] = [
     'DETECTED_NOT_VERIFIED',
     'SUSPECT',

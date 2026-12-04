@@ -20,63 +20,37 @@
     padding: 0 1rem 1rem;
 }
 
-.search-hint {
-    margin: 0 0 1rem;
+.search-notice[class~='fr-alert'] {
+    margin-top: 1rem;
 
-    font-size: 0.875rem;
-    line-height: 1.5rem;
-    color: var(--text-mention-grey);
-}
-
-/* what the page lists on the left, the export on the right: one band above the table */
-.head {
-    margin-bottom: 1rem;
-
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem 1.5rem;
-}
-
-.head-main {
-    flex: 1 1 20rem;
-    min-width: 0;
-
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-/* nothing to say nor to export yet (no plan, no perimeter): the band leaves no gap */
-.head-main:empty {
-    display: none;
-}
-
-.head:has(> .head-main:empty:only-child) {
-    display: none;
-}
-
-/* nothing listed yet: what to do, and the one button that does it */
-.empty {
-    max-width: 36rem;
-    padding: 1.5rem 0;
-
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-
+    // the app shrinks paragraphs: the alert gets the DSFR size back
     p {
-        margin: 0;
+        font-size: 0.875rem;
+        line-height: 1.5rem;
     }
 }
 
-.empty-title {
-    margin: 0;
+// the bulk edit switch on the left, the exports on the right
+.toolbar {
+    margin-bottom: 1.5rem;
 
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+
+    [class~='fr-btns-group'] {
+        margin-bottom: -0.75rem;
+    }
+
+    > [class~='fr-toggle'] {
+        flex: 0 0 auto;
+
+        label {
+            white-space: nowrap;
+        }
+    }
 }
 
 // floats over the table, clear of the side panel (`--table-side-panel-open` is set on .page)

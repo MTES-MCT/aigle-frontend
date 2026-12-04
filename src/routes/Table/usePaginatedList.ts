@@ -10,8 +10,6 @@ interface Options<T_DATA> {
     enabled: boolean;
     // each result set the list settles on, never the previous page shown while loading
     onDataSettled?: (data: T_DATA[]) => void;
-    // for a list whose rows are edited in another tab (the map): up to date when the agent comes back
-    refetchOnWindowFocus?: boolean;
 }
 
 /**
@@ -22,7 +20,7 @@ interface Options<T_DATA> {
 export const usePaginatedList = <T_DATA, T_FILTER extends object>(
     endpoint: string,
     filter: T_FILTER,
-    { initialLimit, enabled, onDataSettled, refetchOnWindowFocus = false }: Options<T_DATA>,
+    { initialLimit, enabled, onDataSettled }: Options<T_DATA>,
 ) => {
     const [pagination, setPagination] = useState<PaginationOffsetLimit>({ offset: 0, limit: initialLimit });
 
@@ -43,7 +41,6 @@ export const usePaginatedList = <T_DATA, T_FILTER extends object>(
         },
         placeholderData: keepPreviousData,
         enabled,
-        refetchOnWindowFocus,
     });
 
     // a refresh can leave the page past the end (edited rows leaving the filter): back to the last page

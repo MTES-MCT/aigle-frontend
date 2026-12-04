@@ -1,5 +1,6 @@
 import { detectionEndpoints, parcelEndpoints } from '@/api/endpoints';
 import { SortOrder } from '@/components/dsfr/Table';
+import ToggleSwitch from '@/components/dsfr/ToggleSwitch';
 import EditMultipleDetectionsModal from '@/components/EditMultipleDetectionsModal';
 import FilterObjects from '@/components/FilterObjects';
 import GeoCollectivitiesMultiSelects, {
@@ -14,12 +15,11 @@ import { ObjectsFilter } from '@/models/detection-filter';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType } from '@/models/object-type';
 import { ParcelListItem } from '@/models/parcel';
-import ControlPlanBar from '@/routes/Table/ControlPlanBar';
 import DetectionsTable from '@/routes/Table/DetectionsTable';
 import ParcelsTable, { ParcelsOrder, ParcelsSortField } from '@/routes/Table/ParcelsTable';
 import TableDownloadButton from '@/routes/Table/TableDownloadButton';
 import TableHeader from '@/routes/Table/TableHeader';
-import { DataTableFilter, FormValues, getOrdering } from '@/routes/Table/utils';
+import { DataTableFilter, FormValues, getOrdering, withoutControlPlan } from '@/routes/Table/utils';
 import { useAuth } from '@/store/slices/auth';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
@@ -31,7 +31,7 @@ import { isObjectsFilterDefault } from '@/utils/objects-filter';
 import { TRACKING_CATEGORIES, getFilterTrackingName } from '@/utils/tracking';
 import { UseFormReturnType, useForm } from '@mantine/form';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import classes from './index.module.scss';
 
 const ENDPOINT = parcelEndpoints.listItems;
@@ -45,6 +45,29 @@ const COLLECTIVITY_CHANGE_TRACKING_NAMES: Record<GeoCollectivitiesUserChange, st
 
 const trackSort = (field: string, sortOrder?: SortOrder) =>
     trackEvent(TRACKING_CATEGORIES.table, 'Tri modifié', `${field} : ${sortOrder ?? 'aucun'}`);
+
+// The DSFR info alert, closable for the visit.
+const SearchNotice: React.FC = () => {
+    const [shown, setShown] = useState(true);
+
+    if (!shown) {
+        return null;
+    }
+
+    return (
+        <div className={`fr-alert fr-alert--info fr-alert--sm ${classes['search-notice']}`}>
+            <p>Vous devez sélectionner au moins une commune ou un EPCI pour afficher les parcelles.</p>
+            <button
+                type="button"
+                className="fr-btn--close fr-btn"
+                title="Masquer le message"
+                onClick={() => setShown(false)}
+            >
+                Masquer le message
+            </button>
+        </div>
+    );
+};
 
 interface ComponentInnerProps {
     allObjectTypes: ObjectType[];
@@ -65,9 +88,12 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
 }: ComponentInnerProps) => {
     const [selectedUuids, setSelectedUuids] = React.useState<string[]>([]);
     const [order, setOrder] = React.useState<ParcelsOrder | undefined>();
+    const [selectionShowed, setSelectionShowed] = React.useState(false);
     const [editMultipleDetectionsModalShowed, setEditMultipleDetectionsModalShowed] = React.useState(false);
-    // the page opens on the list: the perimeter and the filters are one click away on the rail
-    const [sidePanelSection, setSidePanelSection] = React.useState<SidePanelSectionId | undefined>();
+    // below 992px the panel covers the table, which has to show first
+    const [sidePanelSection, setSidePanelSection] = React.useState<SidePanelSectionId | undefined>(() =>
+        window.matchMedia('(max-width: 992px)').matches ? undefined : 'FILTER',
+    );
     const { getAccessibleGeozones, userMe } = useAuth();
     // The API only applies a bulk edit with WRITE rights (a scoped SUPER_ADMIN gets them on its group).
     const canEditMultiple =
@@ -94,13 +120,6 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
     // The export lists detections: it can follow the parcel sort, but has no detections count to sort on (API 500).
     const exportOrdering = order?.field === 'parcel' ? orderParams.ordering : undefined;
     const filter = useMemo(() => ({ ...dataTableFilter, ...orderParams }), [objectsFilter, form.getValues(), order]);
-    const planView = !!objectsFilter.controlPlan;
-    // a selection belongs to the list it was ticked in: another view, perimeter or filter drops it
-    const listKey = JSON.stringify(dataTableFilter);
-    useEffect(() => setSelectedUuids([]), [listKey]);
-    // the plan narrows the list enough: no perimeter needed to follow it
-    const queryEnabled =
-        planView || form.getValues().communesUuids.length > 0 || form.getValues().epcisUuids.length > 0;
 
     const sidePanelSections: SidePanelSection<SidePanelSectionId>[] = [
         {
@@ -109,11 +128,6 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
             icon: 'fr-icon-search-line',
             content: (
                 <div className={classes.search}>
-                    <p className={classes['search-hint']}>
-                        {planView
-                            ? 'Restreint la liste aux parcelles de ces communes ou EPCI.'
-                            : 'Choisissez au moins une commune ou un EPCI pour afficher leurs parcelles.'}
-                    </p>
                     <GeoCollectivitiesMultiSelects
                         form={form}
                         initialGeoSelectedValues={{
@@ -132,6 +146,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                             )
                         }
                     />
+
+                    <SearchNotice />
                 </div>
             ),
         },
@@ -140,8 +156,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
             title: 'Filtres',
             icon: 'fr-icon-filter-line',
             indicator: !isObjectsFilterDefault(
-                // the plan view is picked above the table, not in the filters
-                { ...objectsFilter, controlPlan: false },
+                objectsFilter,
                 Array.from(visibleObjectTypesUuids),
                 mapGeoCustomZoneLayers.flatMap(({ customZoneUuids }) => customZoneUuids),
             ),
@@ -165,7 +180,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
             className={classes.page}
             style={{ '--table-side-panel-open': sidePanelSection ? 1 : 0 } as React.CSSProperties}
         >
-            <h1 className="fr-sr-only">Suivi des parcelles</h1>
+            <h1 className="fr-sr-only">Tableau des détections</h1>
             <SidePanel
                 layout="column"
                 sections={sidePanelSections}
@@ -174,33 +189,32 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
             />
 
             <div className={classes.content}>
-                {/* what the page lists and how far it is, the export on the right */}
-                <div className={classes.head}>
-                    <div className={classes['head-main']}>
-                        <ControlPlanBar objectsFilter={objectsFilter} updateObjectsFilter={updateObjectsFilter} />
-                        {/* the plan carries its own progress */}
-                        {planView ? null : <TableHeader {...form.getValues()} />}
-                    </div>
-                    {queryEnabled ? <TableDownloadButton {...form.getValues()} ordering={exportOrdering} /> : null}
+                <TableHeader {...form.getValues()} />
+
+                <div className={classes.toolbar}>
+                    {canEditMultiple ? (
+                        <ToggleSwitch
+                            label="Edition multiple"
+                            checked={selectionShowed}
+                            onChange={(checked) => {
+                                setSelectionShowed(checked);
+                                if (checked) {
+                                    trackEvent(TRACKING_CATEGORIES.bulkEdit, 'Mode activé', 'Tableau');
+                                } else {
+                                    setSelectedUuids([]);
+                                }
+                            }}
+                        />
+                    ) : (
+                        <span />
+                    )}
+                    <TableDownloadButton {...form.getValues()} ordering={exportOrdering} />
                 </div>
 
                 <ParcelsTable<DataTableFilter>
                     endpoint={ENDPOINT}
                     filter={filter}
-                    queryEnabled={queryEnabled}
-                    placeholder={
-                        <div className={classes.empty}>
-                            <h2 className={classes['empty-title']}>Choisissez un périmètre</h2>
-                            <p>Sélectionnez au moins une commune ou un EPCI pour afficher leurs parcelles.</p>
-                            <button
-                                type="button"
-                                className="fr-btn fr-btn--icon-left fr-icon-search-line"
-                                onClick={() => setSidePanelSection('SEARCH')}
-                            >
-                                Choisir un périmètre
-                            </button>
-                        </div>
-                    }
+                    queryEnabled={form.getValues().communesUuids.length > 0 || form.getValues().epcisUuids.length > 0}
                     initialLimit={50}
                     order={order}
                     onOrderChange={(field: ParcelsSortField, sortOrder?: SortOrder) => {
@@ -230,7 +244,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                             parcelUuid={item.uuid}
                             parcelLabel={formatParcel(item, false)}
                             dataTableFilter={dataTableFilter}
-                            selectable={canEditMultiple}
+                            selectionShowed={selectionShowed}
                             selectedUuids={selectedUuids}
                             setSelectedUuids={setSelectedUuids}
                         />
@@ -288,7 +302,7 @@ const Component: React.FC = () => {
 
     if (!objectsFilter || !allObjectTypes || !visibleObjectTypesUuids || !customZoneLayers || !otherObjectTypesUuids) {
         return (
-            <LayoutBase title="Suivi">
+            <LayoutBase title="Tableau">
                 <Loader />
             </LayoutBase>
         );
@@ -296,14 +310,21 @@ const Component: React.FC = () => {
 
     return (
         <>
-            <title>{getPageTitle('Suivi')}</title>
+            <title>{getPageTitle('Tableau')}</title>
             <Header />
             <ComponentInner
                 allObjectTypes={allObjectTypes}
                 visibleObjectTypesUuids={visibleObjectTypesUuids}
-                objectsFilter={objectsFilter}
+                objectsFilter={withoutControlPlan(objectsFilter)}
                 mapGeoCustomZoneLayers={customZoneLayers}
-                updateObjectsFilter={updateObjectsFilter}
+                // a filter edited here leaves the map's « Mon plan de contrôle » as it is
+                updateObjectsFilter={(next) =>
+                    updateObjectsFilter({
+                        ...next,
+                        controlPlan: objectsFilter.controlPlan,
+                        controlPlanUuid: objectsFilter.controlPlanUuid,
+                    })
+                }
                 otherObjectTypesUuids={otherObjectTypesUuids}
             />
         </>

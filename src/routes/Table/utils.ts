@@ -10,6 +10,13 @@ export interface FormValues {
 
 export interface DataTableFilter extends ObjectsFilter, FormValues {}
 
+// The table lists every parcel: the map's « Mon plan de contrôle », in the shared filter, does not narrow it.
+export const withoutControlPlan = (objectsFilter: ObjectsFilter): ObjectsFilter => ({
+    ...objectsFilter,
+    controlPlan: false,
+    controlPlanUuid: null,
+});
+
 export interface TableOrder<F extends string = string> {
     sortOrder?: SortOrder;
     field: F;
