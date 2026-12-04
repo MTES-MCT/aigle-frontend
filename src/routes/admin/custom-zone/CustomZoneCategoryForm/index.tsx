@@ -4,13 +4,14 @@ import { customZoneEndpoints } from '@/api/endpoints';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import { trackAdminFormRejectedByServer } from '@/components/admin/tracking';
+import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
 import ErrorCard from '@/components/ui/ErrorCard';
 import InfoCard from '@/components/ui/InfoCard';
 import Loader from '@/components/ui/Loader';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useAuth } from '@/store/slices/auth';
 import api, { ApiError } from '@/utils/api';
-import { Button, ColorInput, TextInput } from '@mantine/core';
+import { Button, ColorInput, TextInput, Textarea } from '@mantine/core';
 import { UseFormReturnType, useForm } from '@mantine/form';
 import { IconHexagonalPrismPlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
@@ -24,20 +25,26 @@ interface FormValues {
     name: string;
     nameShort: string;
     color: string;
+    description: string;
 }
 
 const FORM_FIELD_NAMES: (keyof FormValues)[] = ['name', 'nameShort', 'color'];
 
 const postForm = (values: FormValues, uuid?: string) => {
+    const values_ = {
+        ...values,
+        description: values.description.trim() || null,
+    };
+
     if (!uuid) {
         return api<GeoCustomZoneCategory>(customZoneEndpoints.category.create, {
             method: 'POST',
-            body: values,
+            body: values_,
         });
     }
     return api<GeoCustomZoneCategory>(customZoneEndpoints.category.detail(uuid), {
         method: 'PATCH',
-        body: values,
+        body: values_,
     });
 };
 
@@ -59,6 +66,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
     const mutation: UseMutationResult<GeoCustomZoneCategory, ApiError, FormValues> = useMutation({
         mutationFn: (values: FormValues) => postForm(values, uuid),
         onSuccess: () => {
+            form.resetDirty();
             navigate(BACK_URL);
         },
         onError: (error) => {
@@ -77,6 +85,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
 
     return (
         <form onSubmit={form.onSubmit(handleSubmit)}>
+            <UnsavedChangesGuard isDirty={form.isDirty} />
             <h1>{label}</h1>
             {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
             {readOnly ? (
@@ -100,6 +109,17 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
                 placeholder="Cat"
                 key={form.key('nameShort')}
                 {...form.getInputProps('nameShort')}
+            />
+            <Textarea
+                mt="md"
+                label="Description"
+                description="Texte indicatif affiché sous la couche dans le panneau « Couches » de la carte"
+                placeholder="Texte indicatif sur la couche si nécessaire."
+                autosize
+                minRows={2}
+                maxRows={6}
+                key={form.key('description')}
+                {...form.getInputProps('description')}
             />
             <ColorInput
                 mt="md"
@@ -139,6 +159,7 @@ const EMPTY_FORM_VALUES: FormValues = {
     color: '',
     name: '',
     nameShort: '',
+    description: '',
 };
 
 interface ComponentInnerProps {
@@ -156,6 +177,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ uuid }) => {
             name: data.name,
             nameShort: data.nameShort,
             color: data.color,
+            description: data.description || '',
         };
 
         return initialValues;

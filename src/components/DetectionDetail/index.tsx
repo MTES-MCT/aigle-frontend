@@ -1,4 +1,5 @@
 import { detectionEndpoints } from '@/api/endpoints';
+import DetectionControlPlan from '@/components/DetectionDetail/DetectionControlPlan';
 import DetectionDetailDetectionData from '@/components/DetectionDetail/DetectionDetailDetectionData';
 import DetectionDetailDetectionObject from '@/components/DetectionDetail/DetectionDetailDetectionObject';
 import DetectionTileHistory from '@/components/DetectionDetail/DetectionTileHistory';
@@ -47,6 +48,10 @@ import classes from './index.module.scss';
 
 type SignalementPDFType = 'detectionObject' | 'parcel';
 
+// The sheet inside the control plan: no report, letter or outside map to issue from there. Its objects are verified
+// (the validation status alone) while a wave is prepared, then followed up (the control status too).
+export type ControlPlanSheetMode = 'verify' | 'follow-up';
+
 const getGoogleMapLink = (point: Position) => `https://www.google.com/maps/?t=k&q=${point[1]},${point[0]}`;
 
 const getLoadErrorMessage = (error: Error) => {
@@ -68,6 +73,8 @@ interface ComponentInnerProps {
     detectionHidden?: boolean;
     setDetectionUnhidden?: () => void;
     onClose: () => void;
+    // in the control plan: no main map to point at
+    controlPlanMode?: ControlPlanSheetMode;
 }
 
 const ComponentInner: React.FC<ComponentInnerProps> = ({
@@ -77,6 +84,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
     detectionHidden,
     setDetectionUnhidden,
     onClose,
+    controlPlanMode,
 }) => {
     const { eventEmitter } = useMap();
     const { objectsFilter, updateObjectsFilter } = useObjectsFilter();
@@ -160,6 +168,18 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
         setTileSetSelected(tileSet);
     };
 
+    const detectionData = (
+        <DetectionDetailDetectionData
+            detectionObject={detectionObject}
+            compact={!!controlPlanMode}
+            validationOnly={controlPlanMode === 'verify'}
+            detectionRefreshing={detectionObjectRefreshing}
+            initialDetection={initialDetection}
+            tileSetSelected={tileSetSelected}
+            setTileSetSelected={setTileSetSelected}
+        />
+    );
+
     return (
         <ScrollArea scrollbars="y" offsetScrollbars={true} classNames={{ root: classes.container }}>
             <div className={classes.inner}>
@@ -200,114 +220,128 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                     ) : null}
                 </div>
 
-                <div>
-                    <p className="input-label">Fiches de signalement</p>
-                    <Button.Group>
-                        <Tooltip label="Télécharger la fiche de signalement à l'objet" position="bottom-start">
+                {/* the control plan's sheet: the image and the validation status first */}
+                {controlPlanMode ? detectionData : null}
+
+                {/* the plan verifies objects: no report, letter or outside map to issue from here */}
+                {controlPlanMode ? null : (
+                    <>
+                        <div>
+                            <p className="input-label">Fiches de signalement</p>
+                            <Button.Group>
+                                <Tooltip label="Télécharger la fiche de signalement à l'objet" position="bottom-start">
+                                    <Button
+                                        fullWidth
+                                        variant="outline"
+                                        disabled={!detectionObject.parcel?.uuid || !!signalementPdfGenerating}
+                                        size="xs"
+                                        onClick={() => {
+                                            notifications.show({
+                                                title: "Génération de la fiche de signalement à l'objet en cours",
+                                                message: 'Le téléchargement se lancera dans quelques instants',
+                                            });
+                                            startSignalement('detectionObject', 'Fiche objet');
+                                        }}
+                                        loading={signalementPdfGenerating === 'detectionObject'}
+                                        leftSection={<IconDownload size={20} />}
+                                    >
+                                        A l&apos;objet
+                                    </Button>
+                                </Tooltip>
+                                <Tooltip
+                                    label="Télécharger la fiche de signalement à la parcelle"
+                                    position="bottom-start"
+                                >
+                                    <Button
+                                        fullWidth
+                                        variant="outline"
+                                        disabled={!detectionObject.parcel?.uuid || !!signalementPdfGenerating}
+                                        size="xs"
+                                        onClick={() => {
+                                            notifications.show({
+                                                title: 'Génération de la fiche de signalement à la parcelle en cours',
+                                                message: 'Le téléchargement se lancera dans quelques instants',
+                                            });
+                                            startSignalement('parcel', 'Fiche parcelle');
+                                        }}
+                                        loading={signalementPdfGenerating === 'parcel'}
+                                        leftSection={<IconMapDown size={20} />}
+                                    >
+                                        A la parcelle
+                                    </Button>
+                                </Tooltip>
+                            </Button.Group>
+                            {!!signalementPdfGenerating ? (
+                                <SignalementPDFData
+                                    previewParams={[
+                                        {
+                                            parcelUuid: String(detectionObject.parcel?.uuid),
+                                            detectionObjectUuid:
+                                                signalementPdfGenerating === 'detectionObject'
+                                                    ? String(detectionObject.uuid)
+                                                    : undefined,
+                                        },
+                                    ]}
+                                    onGenerationFinished={finishSignalement}
+                                />
+                            ) : null}
+                        </div>
+                        <Tooltip label="Télécharger le courrier préalable à la parcelle" position="bottom-start">
                             <Button
                                 fullWidth
                                 variant="outline"
-                                disabled={!detectionObject.parcel?.uuid || !!signalementPdfGenerating}
+                                disabled={!detectionObject.parcel?.uuid || isDownloading}
                                 size="xs"
-                                onClick={() => {
-                                    notifications.show({
-                                        title: "Génération de la fiche de signalement à l'objet en cours",
-                                        message: 'Le téléchargement se lancera dans quelques instants',
-                                    });
-                                    startSignalement('detectionObject', 'Fiche objet');
+                                onClick={async () => {
+                                    // the backend moves the object to PRIOR_LETTER_SENT on download
+                                    const controlStatusBeforeDownload =
+                                        initialDetection.detectionData.detectionControlStatus;
+
+                                    // a fiche already generating keeps going, under its own source
+                                    if (!signalementPdfGenerating) {
+                                        startSignalement('parcel', 'Courrier préalable');
+                                    }
+
+                                    try {
+                                        await downloadPriorLetter(detectionObject.uuid);
+                                    } catch {
+                                        // usePriorLetterDownload has notified the user
+                                        return;
+                                    }
+
+                                    trackEvent(
+                                        TRACKING_CATEGORIES.signalement,
+                                        'Courrier préalable téléchargé',
+                                        controlStatusBeforeDownload,
+                                    );
+                                    eventEmitter.emit('UPDATE_DETECTION_DETAIL');
                                 }}
-                                loading={signalementPdfGenerating === 'detectionObject'}
-                                leftSection={<IconDownload size={20} />}
+                                loading={isDownloading}
+                                leftSection={<IconMailDown size={20} />}
                             >
-                                A l&apos;objet
+                                Courrier préalable à la parcelle
                             </Button>
                         </Tooltip>
-                        <Tooltip label="Télécharger la fiche de signalement à la parcelle" position="bottom-start">
+
+                        <Tooltip label="Ouvrir dans Google Maps" position="bottom-start">
                             <Button
-                                fullWidth
-                                variant="outline"
-                                disabled={!detectionObject.parcel?.uuid || !!signalementPdfGenerating}
+                                variant="light"
+                                component={Link}
                                 size="xs"
-                                onClick={() => {
-                                    notifications.show({
-                                        title: 'Génération de la fiche de signalement à la parcelle en cours',
-                                        message: 'Le téléchargement se lancera dans quelques instants',
-                                    });
-                                    startSignalement('parcel', 'Fiche parcelle');
-                                }}
-                                loading={signalementPdfGenerating === 'parcel'}
-                                leftSection={<IconMapDown size={20} />}
+                                leftSection={<IconMapPinFilled size={20} />}
+                                to={getGoogleMapLink(centerPoint)}
+                                target="_blank"
+                                // link tracking would log the coordinates of the property as an outlink
+                                className="matomo_ignore"
+                                onClick={() =>
+                                    trackEvent(TRACKING_CATEGORIES.detection, 'Google Maps ouvert', 'Bouton')
+                                }
                             >
-                                A la parcelle
+                                GMaps
                             </Button>
                         </Tooltip>
-                    </Button.Group>
-                    {!!signalementPdfGenerating ? (
-                        <SignalementPDFData
-                            previewParams={[
-                                {
-                                    parcelUuid: String(detectionObject.parcel?.uuid),
-                                    detectionObjectUuid:
-                                        signalementPdfGenerating === 'detectionObject'
-                                            ? String(detectionObject.uuid)
-                                            : undefined,
-                                },
-                            ]}
-                            onGenerationFinished={finishSignalement}
-                        />
-                    ) : null}
-                </div>
-                <Tooltip label="Télécharger le courrier préalable à la parcelle" position="bottom-start">
-                    <Button
-                        fullWidth
-                        variant="outline"
-                        disabled={!detectionObject.parcel?.uuid || isDownloading}
-                        size="xs"
-                        onClick={async () => {
-                            // the backend moves the object to PRIOR_LETTER_SENT on download
-                            const controlStatusBeforeDownload = initialDetection.detectionData.detectionControlStatus;
-
-                            // a fiche already generating keeps going, under its own source
-                            if (!signalementPdfGenerating) {
-                                startSignalement('parcel', 'Courrier préalable');
-                            }
-
-                            try {
-                                await downloadPriorLetter(detectionObject.uuid);
-                            } catch {
-                                // usePriorLetterDownload has notified the user
-                                return;
-                            }
-
-                            trackEvent(
-                                TRACKING_CATEGORIES.signalement,
-                                'Courrier préalable téléchargé',
-                                controlStatusBeforeDownload,
-                            );
-                            eventEmitter.emit('UPDATE_DETECTION_DETAIL');
-                        }}
-                        loading={isDownloading}
-                        leftSection={<IconMailDown size={20} />}
-                    >
-                        Courrier préalable à la parcelle
-                    </Button>
-                </Tooltip>
-
-                <Tooltip label="Ouvrir dans Google Maps" position="bottom-start">
-                    <Button
-                        variant="light"
-                        component={Link}
-                        size="xs"
-                        leftSection={<IconMapPinFilled size={20} />}
-                        to={getGoogleMapLink(centerPoint)}
-                        target="_blank"
-                        // link tracking would log the coordinates of the property as an outlink
-                        className="matomo_ignore"
-                        onClick={() => trackEvent(TRACKING_CATEGORIES.detection, 'Google Maps ouvert', 'Bouton')}
-                    >
-                        GMaps
-                    </Button>
-                </Tooltip>
+                    </>
+                )}
 
                 {detectionHidden ? (
                     <WarningCard title="Détection cachée">
@@ -328,7 +362,6 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                                     detectionObject.detections[0],
                                 );
                                 updateObjectsFilter(newFilters);
-                                eventEmitter.emit('OBJECTS_FILTER_UPDATED', newFilters);
                                 trackEvent(
                                     TRACKING_CATEGORIES.detection,
                                     'Détection rendue visible',
@@ -439,7 +472,10 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                             <p className={classes['general-informations-content-item']}>
                                 <IconMap size={16} />
                                 <span className={classes['general-informations-content-item-text']}>
-                                    {detectionObject.parcel ? (
+                                    {detectionObject.parcel && controlPlanMode ? (
+                                        <>Parcelle :&nbsp;{formatParcel(detectionObject.parcel)}</>
+                                    ) : null}
+                                    {detectionObject.parcel && !controlPlanMode ? (
                                         <>
                                             Parcelle :&nbsp;
                                             <Link
@@ -454,9 +490,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                                                 {formatParcel(detectionObject.parcel)}
                                             </Link>
                                         </>
-                                    ) : (
-                                        <i>Parcelle non-spécifiée</i>
-                                    )}
+                                    ) : null}
+                                    {detectionObject.parcel ? null : <i>Parcelle non-spécifiée</i>}
                                 </span>
                             </p>
 
@@ -479,14 +514,10 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                     </Accordion.Item>
                 </Accordion>
                 <DetectionDetailDetectionObject detectionObject={detectionObject} />
-                <DetectionDetailDetectionData
-                    detectionObject={detectionObject}
-                    detectionRefreshing={detectionObjectRefreshing}
-                    initialDetection={initialDetection}
-                    tileSetSelected={tileSetSelected}
-                    setTileSetSelected={setTileSetSelected}
-                />
+                {controlPlanMode ? null : detectionData}
                 <DetectionTileHistory detectionObject={detectionObject} setTileSetSelected={selectTileSetFromHistory} />
+                {/* the plan's own sheet is already in the plan */}
+                {controlPlanMode ? null : <DetectionControlPlan detectionObject={detectionObject} />}
             </div>
         </ScrollArea>
     );
@@ -498,6 +529,7 @@ interface ComponentProps {
     detectionHidden?: boolean;
     setDetectionUnhidden?: () => void;
     onClose: () => void;
+    controlPlanMode?: ControlPlanSheetMode;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -506,13 +538,15 @@ const Component: React.FC<ComponentProps> = ({
     detectionHidden = false,
     setDetectionUnhidden,
     onClose,
+    controlPlanMode,
 }: ComponentProps) => {
     const {
         detectionObject,
         isRefetching: detectionObjectRefreshing,
         isLoading,
         error,
-    } = useDetectionObjectDetail(detectionObjectUuid);
+        // the main map is not there to jump to
+    } = useDetectionObjectDetail(detectionObjectUuid, { jumpToDetection: !controlPlanMode });
     const { trackEvent } = useDetectionTracking();
 
     useEffect(() => {
@@ -551,6 +585,7 @@ const Component: React.FC<ComponentProps> = ({
 
     return (
         <ComponentInner
+            controlPlanMode={controlPlanMode}
             detectionHidden={detectionHidden}
             detectionObject={detectionObject}
             detectionObjectRefreshing={detectionObjectRefreshing}

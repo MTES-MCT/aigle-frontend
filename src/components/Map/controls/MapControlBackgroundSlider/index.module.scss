@@ -1,21 +1,31 @@
-@use '@/constants.scss' as constants;
+// first of the bottom-left row, whatever order mapbox added the controls in
+.control {
+    order: 1;
+}
 
 .content {
-    bottom: 46px; // 20px (switch height) + 10px (switch margin) + 16px (switch padding)
+    padding: 4px;
+}
 
-    left: 0;
+.years {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
 
-    margin-left: constants.$margin-map-elements;
-    margin-bottom: constants.$margin-map-elements;
+    // nested to outrank the DSFR button rules, which load after the CSS modules
+    .year {
+        --hover: rgba(0, 0, 0, 0.04);
+        --active: rgba(0, 0, 0, 0.08);
 
-    padding: 8px 12px;
-    border-radius: 18px;
+        justify-content: center;
 
-    z-index: 92;
+        margin: 0;
+    }
 
-    background: #ffffff;
-
-    .controller {
-        background: #ffffff;
+    // the grey fill of the design alone is under the 3:1 a state needs: the 1px blue ring of a checked
+    // DSFR segmented control marks the year shown
+    .year[aria-pressed='true'] {
+        background-color: rgba(0, 0, 0, 0.08);
+        box-shadow: inset 0 0 0 1px var(--border-active-blue-france);
     }
 }

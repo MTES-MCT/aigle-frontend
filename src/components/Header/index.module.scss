@@ -1,126 +1,56 @@
 @use '@/constants.scss' as constants;
 
-.container {
-    top: 0;
-    padding-right: 0;
-    padding-left: 0;
-
-    .avatar-button {
-        border: 0;
-
-        cursor: pointer;
-    }
-
-    .logo-container {
-        display: flex;
-        align-items: center;
-        height: 100%;
-
-        padding-left: constants.$content-padding;
-        padding-right: constants.$content-padding;
-
-        &:hover {
-            background-color: var(--mantine-color-gray-0);
-        }
-
-        img {
-            padding: 8px;
-        }
-    }
+.marianne-logo {
+    height: 32px;
+    width: auto;
 }
 
-.link-icon {
-    margin-right: var(--mantine-spacing-xs);
-}
-
-/* From the burger breakpoint up to 90em the desktop nav does not fit with its icons: the last
-   items get clipped and the brand squeezed (see also the admin rule in index.scss). */
-@media (min-width: 62em) and (max-width: 89.99em) {
-    .link-icon {
-        display: none;
-    }
-}
-
-.group-selector-li {
+.service-title {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
 }
 
-.tabs,
-.tabs-list,
-.tab {
-    height: 100%;
+.aigle-logo {
+    width: 95.727px;
+    height: auto;
 }
 
-.menu {
-    padding: 16px !important;
-
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-
-    .user-infos {
-        display: none;
-    }
+.user-menu {
+    // .fr-menu is absolute: this is what it anchors to, so it follows the button
+    position: relative;
 }
 
-.user-infos {
-    display: flex;
-    height: 100%;
-    align-items: center;
-    padding-right: constants.$content-padding;
-    padding-left: constants.$content-padding;
-
-    cursor: pointer;
-
-    &:hover {
-        background-color: var(--mantine-color-gray-0);
-    }
-
-    .user-infos-details {
-        margin-right: var(--mantine-spacing-md);
-
-        .user-infos-details-email,
-        .user-infos-details-role {
-            text-align: end;
-        }
-
-        .user-infos-details-email {
-            font-weight: 700;
-            font-size: 0.9rem;
-        }
-
-        .user-infos-details-role {
-            font-size: 0.75rem;
-        }
-    }
+// .fr-menu is already absolute at top:100% on desktop: this pins it to the right edge of the button
+.user-menu-panel {
+    right: 0;
 }
 
-@media screen and (max-width: 768px) {
-    .user-infos {
-        .user-infos-details {
+.user-menu-email {
+    display: block;
+    max-width: 16rem;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-menu-list {
+    min-width: 100%;
+
+    white-space: nowrap;
+
+    background-color: var(--background-overlap-grey);
+}
+
+// higher specificity than the global `header.fr-header` height
+header.header-without-nav:global(.fr-header) {
+    height: calc(#{constants.$header-body-height} + #{constants.$site-banner-height});
+
+    // on desktop the menu modal is the nav row: nothing left to show in it
+    @media (min-width: 62em) {
+        :global(.fr-header__menu) {
             display: none;
         }
     }
-
-    .menu {
-        .user-infos {
-            display: flex;
-
-            .user-infos-details {
-                display: block;
-            }
-        }
-    }
-}
-
-.mobile-menu {
-    padding-top: 0.5em;
-
-    position: fixed;
-    top: constants.$header-height;
-    right: 0;
-    left: 0;
-
-    background: #ffffff;
 }

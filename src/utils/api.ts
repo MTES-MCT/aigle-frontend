@@ -119,6 +119,8 @@ const doFetch = async (path: string, options: ApiFetchOptions): Promise<Response
     });
 };
 
+const NON_REPLAYABLE_PATHS = new Set<string>([authEndpoints.refreshToken, authEndpoints.login]);
+
 // Single-flight refresh: concurrent 401s share one refresh promise instead of
 // each firing its own refresh request and racing to overwrite the token.
 let refreshPromise: Promise<string> | null = null;
@@ -269,6 +271,7 @@ const handleRefreshFailure = (refreshError: unknown) => {
         accessToken: undefined,
         refreshToken: undefined,
         userMe: undefined,
+        proConnectLogoutUrl: undefined,
     });
     clearStoredUserGroupUuid();
     // ponytail: clears the persisted visitor; this soft-logout doesn't reload, so a
@@ -284,7 +287,9 @@ const handleRefreshFailure = (refreshError: unknown) => {
 const fetchWithAuth = async (path: string, options: ApiFetchOptions): Promise<Response> => {
     let response = await fetchRequest(path, options);
 
-    if (response.status === 401 && path !== authEndpoints.refreshToken) {
+    // Un 401 sur ces routes n'est pas un jeton expiré : refresh EST la route de refresh, et
+    // login répond 401 sur identifiants invalides. Les rejouer masquerait l'erreur réelle.
+    if (response.status === 401 && !NON_REPLAYABLE_PATHS.has(path)) {
         let newToken: string;
 
         try {

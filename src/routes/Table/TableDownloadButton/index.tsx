@@ -3,7 +3,7 @@ import React from 'react';
 import { DownloadOutputFormat, detectionEndpoints } from '@/api/endpoints';
 import { objectsFilterToApiParams } from '@/components/Map/utils/api';
 import { ObjectsFilter } from '@/models/detection-filter';
-import { FormValues } from '@/routes/Table/utils';
+import { FormValues, withoutControlPlan } from '@/routes/Table/utils';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
 import { apiFetchRaw } from '@/utils/api';
@@ -11,9 +11,7 @@ import { triggerDownload } from '@/utils/download';
 import { formatBigInt } from '@/utils/format';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES, getErrorTrackingName, getFilterTrackingName } from '@/utils/tracking';
-import { Button } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconDownload } from '@tabler/icons-react';
 import { UseMutationResult, useMutation } from '@tanstack/react-query';
 import { format } from 'date-fns';
 
@@ -79,6 +77,8 @@ const download = async (
 const getElapsedSeconds = (context?: ExportContext) =>
     context ? Math.round((Date.now() - context.startedAt) / 1000) : undefined;
 
+const DOWNLOAD_FORMATS: DownloadOutputFormat[] = ['csv', 'xlsx'];
+
 interface ComponentProps extends FormValues {
     ordering?: string;
 }
@@ -88,7 +88,7 @@ const Component: React.FC<ComponentProps> = ({ ordering, ...collectivities }: Co
 
     const apiObjectsFilter =
         objectsFilter && otherObjectTypesUuids
-            ? objectsFilterToApiParams(objectsFilter, otherObjectTypesUuids)
+            ? objectsFilterToApiParams(withoutControlPlan(objectsFilter), otherObjectTypesUuids)
             : objectsFilter;
 
     const mutation: UseMutationResult<ExportFile, Error, DownloadOutputFormat, ExportContext> = useMutation({
@@ -127,31 +127,26 @@ const Component: React.FC<ComponentProps> = ({ ordering, ...collectivities }: Co
         },
     });
 
+    const pendingFormat = mutation.isPending ? mutation.variables : undefined;
+
     return (
-        <Button.Group>
-            <Button
-                fullWidth
-                loading={mutation.isPending}
-                rightSection={<IconDownload size={14} />}
-                mb="md"
-                variant="outline"
-                disabled={!objectsFilter || mutation.isPending}
-                onClick={() => mutation.mutate('csv')}
-            >
-                Télécharger csv
-            </Button>
-            <Button
-                fullWidth
-                loading={mutation.isPending}
-                rightSection={<IconDownload size={14} />}
-                mb="md"
-                variant="outline"
-                disabled={!objectsFilter || mutation.isPending}
-                onClick={() => mutation.mutate('xlsx')}
-            >
-                Télécharger xlsx
-            </Button>
-        </Button.Group>
+        <ul className="fr-btns-group fr-btns-group--inline-sm fr-btns-group--icon-left" aria-live="polite">
+            {DOWNLOAD_FORMATS.map((outputFormat) => (
+                <li key={outputFormat}>
+                    <button
+                        type="button"
+                        className="fr-btn fr-btn--secondary fr-btn--sm fr-icon-download-line"
+                        disabled={!objectsFilter || mutation.isPending}
+                        aria-busy={pendingFormat === outputFormat || undefined}
+                        onClick={() => mutation.mutate(outputFormat)}
+                    >
+                        {pendingFormat === outputFormat
+                            ? `Génération du ${outputFormat}…`
+                            : `Télécharger ${outputFormat}`}
+                    </button>
+                </li>
+            ))}
+        </ul>
     );
 };
 

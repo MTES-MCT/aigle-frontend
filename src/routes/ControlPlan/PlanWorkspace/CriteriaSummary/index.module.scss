@@ -1,0 +1,98 @@
+.container {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+}
+
+/* the counts as a sentence: it wraps between the parts, never inside one */
+.line {
+    margin: 0;
+}
+
+.part {
+    white-space: nowrap;
+}
+
+.separator,
+.label {
+    color: var(--text-mention-grey);
+}
+
+/* inline in the sentence, a step away from its last part */
+.toggle[class~='fr-link'] {
+    margin-left: 0.75rem;
+
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+/* doubled: DSFR, loaded after the modules, indents every dl, dt and dd */
+.list.list {
+    margin: 0;
+    padding: 0.75rem 0 0.25rem;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+/* the name of each criterion in a column of its own, what was picked beside it */
+.list .row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 0 1rem;
+
+    > dt,
+    > dd {
+        margin: 0;
+        padding: 0;
+    }
+
+    > dt {
+        color: var(--text-mention-grey);
+    }
+}
+
+/* in columns of equal width: the names line up from one row to the next, however long */
+.items {
+    --ul-type: none;
+    --ul-start: 0;
+    --li-bottom: 0;
+
+    margin: 0;
+    padding: 0;
+
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 0 1rem;
+
+    list-style: none;
+
+    > li {
+        min-width: 0;
+        padding: 0;
+
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+}
+
+/* one box for both kinds of swatch: centred on the first line of the name, which may wrap */
+.swatch {
+    flex: 0 0 1rem;
+    height: 1.5rem;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    > span {
+        margin: 0;
+    }
+}
+
+@media (max-width: 35.99em) {
+    .list .row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -1,15 +1,29 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 
-import LayerRow from '@/components/Map/MapSidePanel/LayersPanel/LayerRow';
+import Collapse from '@/components/dsfr/Collapse';
+import LayerRow, { ExpandButton, VisibilityButton } from '@/components/Map/MapSidePanel/LayersPanel/LayerRow';
+import { getZoneLayerTrackingName } from '@/components/Map/utils/tracking';
+import SortableRows, { SortableRowProps } from '@/components/SortableRows';
 import { MapGeoCustomZoneLayer, MapTileSetLayer } from '@/models/map-layer';
-import { TileSetType, tileSetTypes } from '@/models/tile-set';
+import { TileSetType } from '@/models/tile-set';
 import { useMap } from '@/store/slices/map';
-import { CUSTOM_ZONE_NEGATIVE_COLOR, CUSTOM_ZONE_NEGATIVE_OPACITY, TILE_SET_TYPES_NAMES_MAP } from '@/utils/constants';
+import { TILE_SET_TYPES_NAMES_MAP } from '@/utils/constants';
+import { getCustomZoneLayerKey } from '@/utils/layers-order';
+import { trackEvent } from '@/utils/matomo';
+import { TRACKING_CATEGORIES } from '@/utils/tracking';
+import clsx from 'clsx';
 import classes from './index.module.scss';
 
 type OverlayTileSetType = Exclude<TileSetType, 'BACKGROUND'>;
 
 type LayersMap = Record<OverlayTileSetType, MapTileSetLayer[]>;
+
+// the annotation grid ranks among the indicative tile sets
+type IndicativeRow = { kind: 'grid' } | { kind: 'tileSet'; layer: MapTileSetLayer };
+
+const ANNOTATION_GRID_ROW_KEY = 'annotation-grid';
+const ANNOTATION_GRID_NAME = "Grille d'annotation";
+const LAYER_MOVE_HINT = 'Flèches haut et bas pour déplacer la couche';
 
 const TILE_SET_TYPE_ICONS: Record<OverlayTileSetType, string> = {
     PARTIAL: 'fr-icon-image-line',
@@ -18,44 +32,74 @@ const TILE_SET_TYPE_ICONS: Record<OverlayTileSetType, string> = {
 
 interface SectionProps extends React.PropsWithChildren {
     title: string;
+    // whether at least one of its layers is shown: the eye then hides them all, otherwise shows them all
+    anyDisplayed: boolean;
+    onToggleDisplayed: (displayed: boolean) => void;
 }
 
-const Section: React.FC<SectionProps> = ({ title, children }: SectionProps) => (
-    <section className={classes.section}>
-        <h3 className={classes['section-title']}>{title}</h3>
-        {children}
-    </section>
-);
+const Section: React.FC<SectionProps> = ({ title, anyDisplayed, onToggleDisplayed, children }: SectionProps) => {
+    const contentId = `layers-section-${useId()}`;
+    const [expanded, setExpanded] = useState(true);
+    const toggleLabel = anyDisplayed ? `Masquer toutes les couches ${title}` : `Afficher toutes les couches ${title}`;
+
+    return (
+        <section>
+            <div className={classes['section-header']}>
+                {/* the slot of a drag handle: the groups do not move, but the folder lines up with the thumbnails */}
+                <span className={classes['section-handle-slot']} aria-hidden="true" />
+                <span className={clsx(classes['section-vignette'], 'fr-icon-folder-2-line')} aria-hidden="true" />
+                <h3 className={classes['section-title']}>{title}</h3>
+                <VisibilityButton
+                    displayed={anyDisplayed}
+                    label={toggleLabel}
+                    onClick={() => onToggleDisplayed(!anyDisplayed)}
+                />
+                <ExpandButton
+                    name={title}
+                    expanded={expanded}
+                    controls={contentId}
+                    onClick={() => setExpanded((previous) => !previous)}
+                />
+            </div>
+            <Collapse id={contentId} expanded={expanded}>
+                <div className={classes['section-content']}>{children}</div>
+            </Collapse>
+        </section>
+    );
+};
 
 interface ComponentProps {
     layers: MapTileSetLayer[];
     customZoneLayers: MapGeoCustomZoneLayer[];
     displayLayersSelection: boolean;
+    tracked: boolean;
 }
 
-const Component: React.FC<ComponentProps> = ({ layers, customZoneLayers, displayLayersSelection }: ComponentProps) => {
+const Component: React.FC<ComponentProps> = ({
+    layers,
+    customZoneLayers,
+    displayLayersSelection,
+    tracked,
+}: ComponentProps) => {
     const {
         setTileSetVisibility,
+        setTileSetsVisibility,
         setCustomZoneVisibility,
         setCustomZoneOpacity,
+        moveTileSetLayer,
+        moveCustomZoneLayer,
         annotationLayerVisible,
         setAnnotationLayerVisibility,
-        customZoneNegativeFilterVisible,
-        setCustomZoneNegativeFilterVisibility,
-        backgroundLayerYears,
-        getBackgroundTileSetYearDisplayed,
-        setBackgroundTileSetYearDisplayed,
-        eventEmitter,
+        annotationGridUnder,
+        setAnnotationGridUnder,
+        settings,
     } = useMap();
-    const backgroundYearsGroupId = `background-years-${useId()}`;
-    const [backgroundYearSelected, setBackgroundYearSelected] = useState<string>(
-        getBackgroundTileSetYearDisplayed() || '',
-    );
 
+    // The orthos are switched with the year selector, and the admin can leave a tile set out of the panel.
     const layersMap: LayersMap = useMemo(
         () =>
             layers
-                .filter((layer) => layer.tileSet.tileSetType !== 'BACKGROUND')
+                .filter(({ tileSet }) => tileSet.tileSetType !== 'BACKGROUND' && tileSet.shownInLayersPanel !== false)
                 .reduce<LayersMap>(
                     (prev, curr) => {
                         prev[curr.tileSet.tileSetType as OverlayTileSetType].push(curr);
@@ -66,98 +110,175 @@ const Component: React.FC<ComponentProps> = ({ layers, customZoneLayers, display
         [layers],
     );
 
-    useEffect(() => {
-        const updateBackgroundYearSelected = () => {
-            const yearDisplayed = getBackgroundTileSetYearDisplayed();
+    // From the rows only: the add-object tool also resets the layers through the store.
+    const trackLayerToggled = (visible: boolean, layerName: string) => {
+        if (tracked) {
+            trackEvent(TRACKING_CATEGORIES.mapLayers, 'Couche modifiée', `${visible ? '+' : '-'}${layerName}`);
+        }
+    };
 
-            if (yearDisplayed) {
-                setBackgroundYearSelected(yearDisplayed);
-            }
-        };
+    const trackSectionToggled = (visible: boolean, sectionName: string) => {
+        if (tracked) {
+            trackEvent(
+                TRACKING_CATEGORIES.mapLayers,
+                'Groupe de couches modifié',
+                `${visible ? '+' : '-'}${sectionName}`,
+            );
+        }
+    };
 
-        eventEmitter.on('LAYERS_UPDATED', updateBackgroundYearSelected);
+    const setTileSetLayersDisplayed = (type: OverlayTileSetType, displayed: boolean) =>
+        setTileSetsVisibility(
+            layersMap[type].map(({ tileSet }) => tileSet.uuid),
+            displayed,
+        );
 
-        return () => {
-            eventEmitter.off('LAYERS_UPDATED', updateBackgroundYearSelected);
-        };
-    }, [eventEmitter, getBackgroundTileSetYearDisplayed]);
+    const indicativeTileSetsShown = useMemo(
+        () => (displayLayersSelection ? layersMap.INDICATIVE : []),
+        [displayLayersSelection, layersMap],
+    );
+
+    // the grid under the row of `annotationGridUnder`, on top when that row is gone
+    const indicativeRows: IndicativeRow[] = useMemo(() => {
+        const tileSetRows: IndicativeRow[] = indicativeTileSetsShown.map((layer) => ({ kind: 'tileSet', layer }));
+        const gridIndex = indicativeTileSetsShown.findIndex(({ tileSet }) => tileSet.uuid === annotationGridUnder) + 1;
+        tileSetRows.splice(gridIndex, 0, { kind: 'grid' });
+
+        return tileSetRows;
+    }, [indicativeTileSetsShown, annotationGridUnder]);
+
+    const moveIndicativeRow = (row: IndicativeRow, target: IndicativeRow) => {
+        const moved = [...indicativeRows];
+        moved.splice(indicativeRows.indexOf(target), 0, ...moved.splice(indicativeRows.indexOf(row), 1));
+
+        if (row.kind === 'tileSet' && target.kind === 'tileSet') {
+            moveTileSetLayer(row.layer.tileSet.uuid, target.layer.tileSet.uuid);
+        }
+
+        const rowAboveGrid = moved[moved.findIndex(({ kind }) => kind === 'grid') - 1];
+        setAnnotationGridUnder(rowAboveGrid?.kind === 'tileSet' ? rowAboveGrid.layer.tileSet.uuid : null);
+    };
+
+    const renderAnnotationGridRow = (sortable?: SortableRowProps) => (
+        <LayerRow
+            name={ANNOTATION_GRID_NAME}
+            icon="fr-icon-layout-grid-line"
+            displayed={!!annotationLayerVisible}
+            sortable={sortable}
+            pinned={!sortable}
+            onToggleDisplayed={(isDisplayed) => {
+                trackLayerToggled(isDisplayed, 'Grille d’annotation');
+                setAnnotationLayerVisibility(isDisplayed);
+            }}
+        />
+    );
+
+    const renderTileSetRow = (layer: MapTileSetLayer, sortable: SortableRowProps) => (
+        <LayerRow
+            name={layer.tileSet.name}
+            icon={TILE_SET_TYPE_ICONS[layer.tileSet.tileSetType as OverlayTileSetType]}
+            displayed={layer.displayed}
+            sortable={sortable}
+            onToggleDisplayed={(displayed) => {
+                trackLayerToggled(displayed, `${layer.tileSet.tileSetType} : ${layer.tileSet.name}`);
+                setTileSetVisibility(layer.tileSet.uuid, displayed);
+            }}
+        />
+    );
+
+    const renderTileSetRows = (type: OverlayTileSetType) => (
+        <SortableRows
+            items={layersMap[type]}
+            hint={LAYER_MOVE_HINT}
+            getKey={({ tileSet }) => tileSet.uuid}
+            getName={({ tileSet }) => tileSet.name}
+            onMove={(layer, target) => moveTileSetLayer(layer.tileSet.uuid, target.tileSet.uuid)}
+            renderRow={renderTileSetRow}
+        />
+    );
 
     return (
         <>
-            {displayLayersSelection ? (
-                <>
-                    <Section title={TILE_SET_TYPES_NAMES_MAP.BACKGROUND}>
-                        <div className={classes['radio-list']} role="radiogroup" aria-label="Année du fond de carte">
-                            {(backgroundLayerYears || []).map((year) => (
-                                <div className="fr-radio-group fr-radio-group--sm" key={year}>
-                                    <input
-                                        type="radio"
-                                        id={`${backgroundYearsGroupId}-${year}`}
-                                        name={backgroundYearsGroupId}
-                                        value={year}
-                                        checked={backgroundYearSelected === year}
-                                        onChange={() => setBackgroundTileSetYearDisplayed(year)}
-                                    />
-                                    <label className="fr-label" htmlFor={`${backgroundYearsGroupId}-${year}`}>
-                                        {year}
-                                    </label>
-                                </div>
-                            ))}
-                        </div>
-                    </Section>
-
-                    {tileSetTypes
-                        .filter((type): type is OverlayTileSetType => type !== 'BACKGROUND')
-                        .map((type) =>
-                            layersMap[type].length ? (
-                                <Section key={type} title={TILE_SET_TYPES_NAMES_MAP[type]}>
-                                    {layersMap[type].map((layer) => (
-                                        <LayerRow
-                                            key={layer.tileSet.uuid}
-                                            name={layer.tileSet.name}
-                                            icon={TILE_SET_TYPE_ICONS[type]}
-                                            displayed={layer.displayed}
-                                            onToggleDisplayed={(displayed) =>
-                                                setTileSetVisibility(layer.tileSet.uuid, displayed)
-                                            }
-                                        />
-                                    ))}
-                                </Section>
-                            ) : null,
-                        )}
-                </>
+            {displayLayersSelection && layersMap.PARTIAL.length ? (
+                <Section
+                    title={TILE_SET_TYPES_NAMES_MAP.PARTIAL}
+                    anyDisplayed={layersMap.PARTIAL.some(({ displayed }) => displayed)}
+                    onToggleDisplayed={(displayed) => {
+                        trackSectionToggled(displayed, TILE_SET_TYPES_NAMES_MAP.PARTIAL);
+                        setTileSetLayersDisplayed('PARTIAL', displayed);
+                    }}
+                >
+                    {renderTileSetRows('PARTIAL')}
+                </Section>
             ) : null}
 
-            <Section title="Zones à enjeux">
-                {customZoneLayers.map(({ name, color, customZoneUuids, displayed, opacity, description }) => (
-                    <LayerRow
-                        key={customZoneUuids.join(',')}
-                        name={name}
-                        color={color}
-                        displayed={displayed}
-                        opacity={opacity}
-                        description={description}
-                        onToggleDisplayed={(isDisplayed) => setCustomZoneVisibility(customZoneUuids, isDisplayed)}
-                        onOpacityChange={(value) => setCustomZoneOpacity(customZoneUuids, value)}
+            <Section
+                title={TILE_SET_TYPES_NAMES_MAP.INDICATIVE}
+                anyDisplayed={!!annotationLayerVisible || indicativeTileSetsShown.some(({ displayed }) => displayed)}
+                onToggleDisplayed={(displayed) => {
+                    trackSectionToggled(displayed, TILE_SET_TYPES_NAMES_MAP.INDICATIVE);
+                    setAnnotationLayerVisibility(displayed);
+                    if (displayLayersSelection) {
+                        setTileSetLayersDisplayed('INDICATIVE', displayed);
+                    }
+                }}
+            >
+                {indicativeRows.length > 1 ? (
+                    <SortableRows
+                        items={indicativeRows}
+                        hint={LAYER_MOVE_HINT}
+                        getKey={(row) => (row.kind === 'grid' ? ANNOTATION_GRID_ROW_KEY : row.layer.tileSet.uuid)}
+                        getName={(row) => (row.kind === 'grid' ? ANNOTATION_GRID_NAME : row.layer.tileSet.name)}
+                        onMove={moveIndicativeRow}
+                        renderRow={(row, sortable) =>
+                            row.kind === 'grid'
+                                ? renderAnnotationGridRow(sortable)
+                                : renderTileSetRow(row.layer, sortable)
+                        }
                     />
-                ))}
-                <LayerRow
-                    name="Zones exclues par les filtres"
-                    color={CUSTOM_ZONE_NEGATIVE_COLOR}
-                    opacity={CUSTOM_ZONE_NEGATIVE_OPACITY}
-                    displayed={!!customZoneNegativeFilterVisible}
-                    onToggleDisplayed={setCustomZoneNegativeFilterVisibility}
-                />
+                ) : (
+                    renderAnnotationGridRow()
+                )}
             </Section>
 
-            <Section title="Annotation">
-                <LayerRow
-                    name="Grille d'annotation"
-                    icon="fr-icon-layout-grid-line"
-                    displayed={!!annotationLayerVisible}
-                    onToggleDisplayed={setAnnotationLayerVisibility}
-                />
-            </Section>
+            {customZoneLayers.length ? (
+                <Section
+                    title="Zones à enjeux"
+                    anyDisplayed={customZoneLayers.some(({ displayed }) => displayed)}
+                    onToggleDisplayed={(displayed) => {
+                        trackSectionToggled(displayed, 'Zones à enjeux');
+                        customZoneLayers.forEach(({ customZoneUuids }) =>
+                            setCustomZoneVisibility(customZoneUuids, displayed),
+                        );
+                    }}
+                >
+                    <SortableRows
+                        items={customZoneLayers}
+                        hint={LAYER_MOVE_HINT}
+                        getKey={getCustomZoneLayerKey}
+                        getName={({ name }) => name}
+                        onMove={(layer, target) => moveCustomZoneLayer(layer.customZoneUuids, target.customZoneUuids)}
+                        renderRow={({ name, color, customZoneUuids, displayed, opacity, description }, sortable) => (
+                            <LayerRow
+                                name={name}
+                                color={color}
+                                displayed={displayed}
+                                opacity={opacity}
+                                description={description}
+                                sortable={sortable}
+                                onToggleDisplayed={(isDisplayed) => {
+                                    trackLayerToggled(
+                                        isDisplayed,
+                                        `Zone : ${getZoneLayerTrackingName({ name, customZoneUuids }, settings)}`,
+                                    );
+                                    setCustomZoneVisibility(customZoneUuids, isDisplayed);
+                                }}
+                                onOpacityChange={(value) => setCustomZoneOpacity(customZoneUuids, value)}
+                            />
+                        )}
+                    />
+                </Section>
+            ) : null}
         </>
     );
 };

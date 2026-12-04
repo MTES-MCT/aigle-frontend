@@ -7,6 +7,7 @@ const BASE_RUN_COMMAND = `${BASE_API}run-command/`;
 const BASE_USER_ACTION_LOG = `${BASE_API}user-action-log/`;
 const BASE_DEPLOYED_DATA = `${BASE_API}statistics/deployed-data/`;
 const BASE_DATA_DEPLOYMENT = `${BASE_API}utils/data-deployment/`;
+const BASE_DETECTION_TYPE_OVERLAP_REPORT = `${BASE_API}detection-type-overlap-report/`;
 
 export const objectTypeEndpoints = {
     list: BASE_OBJECT_TYPE,
@@ -43,6 +44,11 @@ export const userActionLogEndpoints = {
     detail: (uuid: string) => `${BASE_USER_ACTION_LOG}${uuid}/`,
 };
 
+export const detectionTypeOverlapReportEndpoints = {
+    list: BASE_DETECTION_TYPE_OVERLAP_REPORT,
+    detail: (uuid: string) => `${BASE_DETECTION_TYPE_OVERLAP_REPORT}${uuid}/`,
+};
+
 export const deployedDataEndpoints = {
     list: BASE_DEPLOYED_DATA,
     detail: (uuid: string) => `${BASE_DEPLOYED_DATA}${uuid}/`,
@@ -52,7 +58,11 @@ export const dataDeploymentEndpoints = {
     list: BASE_DATA_DEPLOYMENT,
     batches: `${BASE_DATA_DEPLOYMENT}batches/`,
     zae: `${BASE_DATA_DEPLOYMENT}zae/`,
+    plans: `${BASE_DATA_DEPLOYMENT}plans/`,
     run: (geozoneId: string) => `${BASE_DATA_DEPLOYMENT}${geozoneId}/run/`,
     runBatch: (geozoneId: string, batchId: number) => `${BASE_DATA_DEPLOYMENT}${geozoneId}/batch/${batchId}/run/`,
+    // onto the collectivity given in the body, whatever the batch's own
+    runBatchOnGeozone: (batchId: number) => `${BASE_DATA_DEPLOYMENT}batch/${batchId}/run/`,
     runZae: (geozoneId: string, zaeId: number) => `${BASE_DATA_DEPLOYMENT}${geozoneId}/zae/${zaeId}/run/`,
+    runPlan: (planId: number) => `${BASE_DATA_DEPLOYMENT}plan/${planId}/run/`,
 };

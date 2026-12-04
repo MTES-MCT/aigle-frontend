@@ -1,74 +1,77 @@
 import { detectionEndpoints, parcelEndpoints } from '@/api/endpoints';
-import PillsDataCell from '@/components/DataCells/PillsDataCell';
-import DataTable from '@/components/DataTable';
-import DataTableSortableHeaderColumn, { SortOrder } from '@/components/DataTable/DataTableSortableHeaderColumn';
+import { SortOrder } from '@/components/dsfr/Table';
+import ToggleSwitch from '@/components/dsfr/ToggleSwitch';
 import EditMultipleDetectionsModal from '@/components/EditMultipleDetectionsModal';
 import FilterObjects from '@/components/FilterObjects';
 import GeoCollectivitiesMultiSelects, {
     GeoCollectivitiesUserChange,
 } from '@/components/FormFields/GeoCollectivitiesMultiSelects';
+import Header from '@/components/Header';
 import LayoutBase from '@/components/LayoutBase';
 import { objectsFilterToApiParams } from '@/components/Map/utils/api';
-import SoloAccordion from '@/components/SoloAccordion';
-import InfoCard from '@/components/ui/InfoCard';
+import SidePanel, { SidePanelSection } from '@/components/SidePanel';
 import Loader from '@/components/ui/Loader';
-import OptionalText from '@/components/ui/OptionalText';
 import { ObjectsFilter } from '@/models/detection-filter';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType } from '@/models/object-type';
 import { ParcelListItem } from '@/models/parcel';
-import DetectionCountCell from '@/routes/Table/DetectionCountCell';
 import DetectionsTable from '@/routes/Table/DetectionsTable';
+import ParcelsTable, { ParcelsOrder, ParcelsSortField } from '@/routes/Table/ParcelsTable';
 import TableDownloadButton from '@/routes/Table/TableDownloadButton';
 import TableHeader from '@/routes/Table/TableHeader';
-import { FormValues } from '@/routes/Table/utils';
+import { DataTableFilter, FormValues, getOrdering, withoutControlPlan } from '@/routes/Table/utils';
 import { useAuth } from '@/store/slices/auth';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
 import { formatParcel } from '@/utils/format';
 import { geoZoneToGeoOption } from '@/utils/geojson';
+import { MAIN_CONTENT_ID, getPageTitle } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
+import { isObjectsFilterDefault } from '@/utils/objects-filter';
 import { TRACKING_CATEGORIES, getFilterTrackingName } from '@/utils/tracking';
-import { ActionIcon, Affix, Button, Switch, Table, Tooltip } from '@mantine/core';
 import { UseFormReturnType, useForm } from '@mantine/form';
-import { IconChevronDown, IconEdit } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useMemo, useRef } from 'react';
-
-const getOrderParams = (
-    order?: FieldOrder,
-): {
-    ordering?: string;
-} => {
-    if (!order) {
-        return {};
-    }
-    return {
-        ordering: order.sortOrder === 'asc' ? order.field : `-${order.field}`,
-    };
-};
+import React, { useMemo, useRef, useState } from 'react';
+import classes from './index.module.scss';
 
 const ENDPOINT = parcelEndpoints.listItems;
+
+type SidePanelSectionId = 'SEARCH' | 'FILTER';
 
 const COLLECTIVITY_CHANGE_TRACKING_NAMES: Record<GeoCollectivitiesUserChange, string> = {
     added: 'ajout',
     removed: 'retrait',
-    codesPasted: 'codes collés',
-    codesRejected: 'codes ignorés',
 };
 
 const trackSort = (field: string, sortOrder?: SortOrder) =>
     trackEvent(TRACKING_CATEGORIES.table, 'Tri modifié', `${field} : ${sortOrder ?? 'aucun'}`);
 
-interface FieldOrder {
-    sortOrder?: SortOrder;
-    field: string;
-}
+// The DSFR info alert, closable for the visit.
+const SearchNotice: React.FC = () => {
+    const [shown, setShown] = useState(true);
 
-interface DataTableFilter extends ObjectsFilter, FormValues {}
+    if (!shown) {
+        return null;
+    }
+
+    return (
+        <div className={`fr-alert fr-alert--info fr-alert--sm ${classes['search-notice']}`}>
+            <p>Vous devez sélectionner au moins une commune ou un EPCI pour afficher les parcelles.</p>
+            <button
+                type="button"
+                className="fr-btn--close fr-btn"
+                title="Masquer le message"
+                onClick={() => setShown(false)}
+            >
+                Masquer le message
+            </button>
+        </div>
+    );
+};
 
 interface ComponentInnerProps {
     allObjectTypes: ObjectType[];
+    visibleObjectTypesUuids: Set<string>;
     objectsFilter: ObjectsFilter;
     mapGeoCustomZoneLayers: MapGeoCustomZoneLayer[];
     updateObjectsFilter: (objectsFilter: ObjectsFilter) => void;
@@ -77,15 +80,20 @@ interface ComponentInnerProps {
 
 const ComponentInner: React.FC<ComponentInnerProps> = ({
     allObjectTypes,
+    visibleObjectTypesUuids,
     objectsFilter,
     mapGeoCustomZoneLayers,
     updateObjectsFilter,
     otherObjectTypesUuids,
 }: ComponentInnerProps) => {
     const [selectedUuids, setSelectedUuids] = React.useState<string[]>([]);
-    const [order, setOrder] = React.useState<FieldOrder | undefined>();
+    const [order, setOrder] = React.useState<ParcelsOrder | undefined>();
     const [selectionShowed, setSelectionShowed] = React.useState(false);
     const [editMultipleDetectionsModalShowed, setEditMultipleDetectionsModalShowed] = React.useState(false);
+    // below 992px the panel covers the table, which has to show first
+    const [sidePanelSection, setSidePanelSection] = React.useState<SidePanelSectionId | undefined>(() =>
+        window.matchMedia('(max-width: 992px)').matches ? undefined : 'FILTER',
+    );
     const { getAccessibleGeozones, userMe } = useAuth();
     // The API only applies a bulk edit with WRITE rights (a scoped SUPER_ADMIN gets them on its group).
     const canEditMultiple =
@@ -108,201 +116,191 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
         ...objectsFilterToApiParams(objectsFilter, otherObjectTypesUuids),
         ...form.getValues(),
     };
-    const orderParams = getOrderParams(order);
+    const orderParams = order ? { ordering: getOrdering(order) } : {};
     // The export lists detections: it can follow the parcel sort, but has no detections count to sort on (API 500).
     const exportOrdering = order?.field === 'parcel' ? orderParams.ordering : undefined;
     const filter = useMemo(() => ({ ...dataTableFilter, ...orderParams }), [objectsFilter, form.getValues(), order]);
 
-    return (
-        <div>
-            <DataTable<ParcelListItem, DataTableFilter>
-                endpoint={ENDPOINT}
-                filter={filter}
-                queryEnabled={form.getValues().communesUuids.length > 0 || form.getValues().epcisUuids.length > 0}
-                layout="auto"
-                onRowExpand={(_, rank) => trackEvent(TRACKING_CATEGORIES.table, 'Parcelle dépliée', undefined, rank)}
-                onDataSettled={(items) => {
-                    const filterKey = JSON.stringify(dataTableFilter);
-                    if (filterKey === lastSettledFilterKeyRef.current) {
-                        return;
-                    }
-
-                    lastSettledFilterKeyRef.current = filterKey;
-                    if (!items.length) {
-                        trackEvent(
-                            TRACKING_CATEGORIES.tableFilters,
-                            'Aucun résultat affiché',
-                            getFilterTrackingName(objectsFilter),
-                        );
-                    }
-                }}
-                getExpandedContent={(item: ParcelListItem) => (
-                    <DetectionsTable
-                        parcelUuid={item.uuid}
-                        dataTableFilter={dataTableFilter}
-                        selectionShowed={selectionShowed}
-                        selectedUuids={selectedUuids}
-                        setSelectedUuids={setSelectedUuids}
-                    />
-                )}
-                striped={false}
-                highlightOnHover={false}
-                SoloAccordion={
-                    <SoloAccordion opened>
-                        <GeoCollectivitiesMultiSelects
-                            form={form}
-                            initialGeoSelectedValues={{
-                                commune: getAccessibleGeozones('COMMUNE').map((com) => geoZoneToGeoOption(com)),
-                                epci: getAccessibleGeozones('EPCI').map((epci) => geoZoneToGeoOption(epci)),
-                                region: [],
-                                department: [],
-                            }}
-                            displayedCollectivityTypes={new Set(['epci', 'commune'])}
-                            onUserChange={(collectivityType, change, count) =>
-                                trackEvent(
-                                    TRACKING_CATEGORIES.table,
-                                    'Périmètre modifié',
-                                    `${collectivityType} : ${COLLECTIVITY_CHANGE_TRACKING_NAMES[change]}`,
-                                    count,
-                                )
-                            }
-                        />
-
-                        <InfoCard>
-                            Vous devez sélectionner au moins une commune ou un EPCI pour afficher les parcelles.
-                        </InfoCard>
-
-                        <FilterObjects
-                            objectTypes={allObjectTypes}
-                            objectsFilter={objectsFilter}
-                            mapGeoCustomZoneLayers={mapGeoCustomZoneLayers}
-                            updateObjectsFilter={updateObjectsFilter}
-                            otherObjectTypesUuids={otherObjectTypesUuids}
-                            trackingCategory={TRACKING_CATEGORIES.tableFilters}
-                        />
-                    </SoloAccordion>
-                }
-                beforeTable={
-                    <div>
-                        <TableDownloadButton {...form.getValues()} ordering={exportOrdering} />
-                        <TableHeader {...form.getValues()} />
-                        {canEditMultiple ? (
-                            <Switch
-                                mt="md"
-                                label="Edition multiple"
-                                checked={selectionShowed}
-                                onChange={(event) => {
-                                    setSelectionShowed(event.currentTarget.checked);
-                                    if (event.currentTarget.checked) {
-                                        trackEvent(TRACKING_CATEGORIES.bulkEdit, 'Mode activé', 'Tableau');
-                                    } else {
-                                        setSelectedUuids([]);
-                                    }
-                                }}
-                            />
-                        ) : null}
-                    </div>
-                }
-                tableHeader={[
-                    <Table.Th key="commune">Commune</Table.Th>,
-                    <Table.Th key="geoCustomZones">Zones à enjeux</Table.Th>,
-                    <DataTableSortableHeaderColumn
-                        key="detectionsCount"
-                        onOrderChange={(sortOrder?: SortOrder) => {
-                            setOrder(sortOrder ? { sortOrder, field: 'detectionsCount' } : undefined);
-                            trackSort('detectionsCount', sortOrder);
+    const sidePanelSections: SidePanelSection<SidePanelSectionId>[] = [
+        {
+            id: 'SEARCH',
+            title: 'Recherche',
+            icon: 'fr-icon-search-line',
+            content: (
+                <div className={classes.search}>
+                    <GeoCollectivitiesMultiSelects
+                        form={form}
+                        initialGeoSelectedValues={{
+                            commune: getAccessibleGeozones('COMMUNE').map((com) => geoZoneToGeoOption(com)),
+                            epci: getAccessibleGeozones('EPCI').map((epci) => geoZoneToGeoOption(epci)),
+                            region: [],
+                            department: [],
                         }}
-                        sortOrder={order?.field === 'detectionsCount' ? order.sortOrder : undefined}
-                    >
-                        Nombre de détections
-                    </DataTableSortableHeaderColumn>,
-                    <DataTableSortableHeaderColumn
-                        key="parcel"
-                        onOrderChange={(sortOrder?: SortOrder) => {
-                            setOrder(sortOrder ? { sortOrder, field: 'parcel' } : undefined);
-                            trackSort('parcel', sortOrder);
-                        }}
-                        sortOrder={order?.field === 'parcel' ? order.sortOrder : undefined}
-                    >
-                        Parcelle
-                    </DataTableSortableHeaderColumn>,
-                    <Table.Th key="actions" />,
-                ]}
-                tableBodyRenderFns={[
-                    (item: ParcelListItem) => <OptionalText text={`${item.commune.name} (${item.commune.code})`} />,
-                    (item: ParcelListItem) => (
-                        <PillsDataCell<string> direction="column" items={item.zoneNames} getLabel={(zone) => zone} />
-                    ),
-                    (item: ParcelListItem) => <DetectionCountCell parcel={item} />,
-                    (item: ParcelListItem) => (
-                        <OptionalText
-                            text={
-                                <Tooltip label={item.idParcellaire}>
-                                    <span>{formatParcel(item, false)}</span>
-                                </Tooltip>
-                            }
-                        />
-                    ),
-                    () => (
-                        <Tooltip label="Afficher les détections associées à cette parcelle">
-                            <ActionIcon variant="subtle">
-                                <IconChevronDown size={16} />
-                            </ActionIcon>
-                        </Tooltip>
-                    ),
-                ]}
-                initialLimit={50}
-            />
-
-            {selectedUuids?.length ? (
-                <Affix position={{ bottom: 16, left: 16 }}>
-                    <Button
-                        leftSection={<IconEdit />}
-                        radius="xl"
-                        onClick={() => {
-                            if (editMultipleDetectionsModalShowed) {
-                                return;
-                            }
-
-                            setEditMultipleDetectionsModalShowed(true);
+                        displayedCollectivityTypes={new Set(['epci', 'commune'])}
+                        onUserChange={(collectivityType, change, count) =>
                             trackEvent(
-                                TRACKING_CATEGORIES.bulkEdit,
-                                'Formulaire ouvert',
-                                'Tableau',
-                                selectedUuids.length,
-                            );
-                        }}
-                    >
-                        Editer la sélection ({selectedUuids?.length})
-                    </Button>
-                </Affix>
-            ) : null}
+                                TRACKING_CATEGORIES.table,
+                                'Périmètre modifié',
+                                `${collectivityType} : ${COLLECTIVITY_CHANGE_TRACKING_NAMES[change]}`,
+                                count,
+                            )
+                        }
+                    />
 
-            <EditMultipleDetectionsModal
-                isShowed={editMultipleDetectionsModalShowed}
-                hide={(dataUpdated?: boolean) => {
-                    setEditMultipleDetectionsModalShowed(false);
-                    setSelectedUuids([]);
+                    <SearchNotice />
+                </div>
+            ),
+        },
+        {
+            id: 'FILTER',
+            title: 'Filtres',
+            icon: 'fr-icon-filter-line',
+            indicator: !isObjectsFilterDefault(
+                objectsFilter,
+                Array.from(visibleObjectTypesUuids),
+                mapGeoCustomZoneLayers.flatMap(({ customZoneUuids }) => customZoneUuids),
+            ),
+            content: (
+                <FilterObjects
+                    objectTypes={allObjectTypes}
+                    objectsFilter={objectsFilter}
+                    mapGeoCustomZoneLayers={mapGeoCustomZoneLayers}
+                    updateObjectsFilter={updateObjectsFilter}
+                    otherObjectTypesUuids={otherObjectTypesUuids}
+                    trackingCategory={TRACKING_CATEGORIES.tableFilters}
+                />
+            ),
+        },
+    ];
 
-                    if (dataUpdated) {
-                        // DataTable keys start with their endpoint alone: one prefix per list, plus the header counts.
-                        [ENDPOINT, detectionEndpoints.getList(), parcelEndpoints.overview].forEach((endpoint) =>
-                            queryClient.invalidateQueries({ queryKey: [endpoint] }),
-                        );
-                    }
-                }}
-                detectionsUuids={selectedUuids}
-                trackingSource="Tableau"
+    return (
+        // the bulk edit button reads this to clear the side panel
+        <main
+            id={MAIN_CONTENT_ID}
+            className={classes.page}
+            style={{ '--table-side-panel-open': sidePanelSection ? 1 : 0 } as React.CSSProperties}
+        >
+            <h1 className="fr-sr-only">Tableau des détections</h1>
+            <SidePanel
+                layout="column"
+                sections={sidePanelSections}
+                section={sidePanelSection}
+                setSection={setSidePanelSection}
             />
-        </div>
+
+            <div className={classes.content}>
+                <TableHeader {...form.getValues()} />
+
+                <div className={classes.toolbar}>
+                    {canEditMultiple ? (
+                        <ToggleSwitch
+                            label="Edition multiple"
+                            checked={selectionShowed}
+                            onChange={(checked) => {
+                                setSelectionShowed(checked);
+                                if (checked) {
+                                    trackEvent(TRACKING_CATEGORIES.bulkEdit, 'Mode activé', 'Tableau');
+                                } else {
+                                    setSelectedUuids([]);
+                                }
+                            }}
+                        />
+                    ) : (
+                        <span />
+                    )}
+                    <TableDownloadButton {...form.getValues()} ordering={exportOrdering} />
+                </div>
+
+                <ParcelsTable<DataTableFilter>
+                    endpoint={ENDPOINT}
+                    filter={filter}
+                    queryEnabled={form.getValues().communesUuids.length > 0 || form.getValues().epcisUuids.length > 0}
+                    initialLimit={50}
+                    order={order}
+                    onOrderChange={(field: ParcelsSortField, sortOrder?: SortOrder) => {
+                        setOrder(sortOrder ? { sortOrder, field } : undefined);
+                        trackSort(field, sortOrder);
+                    }}
+                    onRowExpand={(_, rank) =>
+                        trackEvent(TRACKING_CATEGORIES.table, 'Parcelle dépliée', undefined, rank)
+                    }
+                    onDataSettled={(items) => {
+                        const filterKey = JSON.stringify(dataTableFilter);
+                        if (filterKey === lastSettledFilterKeyRef.current) {
+                            return;
+                        }
+
+                        lastSettledFilterKeyRef.current = filterKey;
+                        if (!items.length) {
+                            trackEvent(
+                                TRACKING_CATEGORIES.tableFilters,
+                                'Aucun résultat affiché',
+                                getFilterTrackingName(objectsFilter),
+                            );
+                        }
+                    }}
+                    getExpandedContent={(item: ParcelListItem) => (
+                        <DetectionsTable
+                            parcelUuid={item.uuid}
+                            parcelLabel={formatParcel(item, false)}
+                            dataTableFilter={dataTableFilter}
+                            selectionShowed={selectionShowed}
+                            selectedUuids={selectedUuids}
+                            setSelectedUuids={setSelectedUuids}
+                        />
+                    )}
+                />
+
+                {selectedUuids.length ? (
+                    <div className={classes['edit-selection']}>
+                        <button
+                            type="button"
+                            className="fr-btn fr-icon-edit-line fr-btn--icon-left"
+                            onClick={() => {
+                                if (editMultipleDetectionsModalShowed) {
+                                    return;
+                                }
+
+                                setEditMultipleDetectionsModalShowed(true);
+                                trackEvent(
+                                    TRACKING_CATEGORIES.bulkEdit,
+                                    'Formulaire ouvert',
+                                    'Tableau',
+                                    selectedUuids.length,
+                                );
+                            }}
+                        >
+                            Editer la sélection ({selectedUuids.length})
+                        </button>
+                    </div>
+                ) : null}
+
+                <EditMultipleDetectionsModal
+                    isShowed={editMultipleDetectionsModalShowed}
+                    hide={(dataUpdated?: boolean) => {
+                        setEditMultipleDetectionsModalShowed(false);
+                        setSelectedUuids([]);
+
+                        if (dataUpdated) {
+                            // each list key starts with its endpoint: one prefix per list, plus the header counts
+                            [ENDPOINT, detectionEndpoints.getList(), parcelEndpoints.overview].forEach((endpoint) =>
+                                queryClient.invalidateQueries({ queryKey: [endpoint] }),
+                            );
+                        }
+                    }}
+                    detectionsUuids={selectedUuids}
+                    trackingSource="Tableau"
+                />
+            </div>
+        </main>
     );
 };
 
 const Component: React.FC = () => {
-    const { allObjectTypes, customZoneLayers, otherObjectTypesUuids } = useStatistics();
+    const { allObjectTypes, visibleObjectTypesUuids, customZoneLayers, otherObjectTypesUuids } = useStatistics();
     const { objectsFilter, updateObjectsFilter } = useObjectsFilter();
 
-    if (!objectsFilter || !allObjectTypes || !customZoneLayers || !otherObjectTypesUuids) {
+    if (!objectsFilter || !allObjectTypes || !visibleObjectTypesUuids || !customZoneLayers || !otherObjectTypesUuids) {
         return (
             <LayoutBase title="Tableau">
                 <Loader />
@@ -311,15 +309,25 @@ const Component: React.FC = () => {
     }
 
     return (
-        <LayoutBase title="Tableau">
+        <>
+            <title>{getPageTitle('Tableau')}</title>
+            <Header />
             <ComponentInner
                 allObjectTypes={allObjectTypes}
-                objectsFilter={objectsFilter}
+                visibleObjectTypesUuids={visibleObjectTypesUuids}
+                objectsFilter={withoutControlPlan(objectsFilter)}
                 mapGeoCustomZoneLayers={customZoneLayers}
-                updateObjectsFilter={updateObjectsFilter}
+                // a filter edited here leaves the map's « Mon plan de contrôle » as it is
+                updateObjectsFilter={(next) =>
+                    updateObjectsFilter({
+                        ...next,
+                        controlPlan: objectsFilter.controlPlan,
+                        controlPlanUuid: objectsFilter.controlPlanUuid,
+                    })
+                }
                 otherObjectTypesUuids={otherObjectTypesUuids}
             />
-        </LayoutBase>
+        </>
     );
 };
 

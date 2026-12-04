@@ -11,6 +11,7 @@ import ObjectTypeCategoryList from '@/routes/admin/object-type-category/ObjectTy
 import ObjectTypeForm from '@/routes/admin/object-type/ObjectTypeForm';
 import ObjectTypeList from '@/routes/admin/object-type/ObjectTypeList';
 import RunCommand from '@/routes/admin/run-command';
+import SiteBannerForm from '@/routes/admin/site-banner/SiteBannerForm';
 import TileSetForm from '@/routes/admin/tile-set/TileSetForm';
 import TileSetList from '@/routes/admin/tile-set/TileSetList';
 import UserActionLogList from '@/routes/admin/user-action-log/UserActionLogList';
@@ -18,6 +19,8 @@ import UserGroupForm from '@/routes/admin/user-group/UserGroupForm';
 import UserGroupList from '@/routes/admin/user-group/UserGroupList';
 import UserForm from '@/routes/admin/user/UserForm';
 import UserList from '@/routes/admin/user/UserList';
+import WebinarForm from '@/routes/admin/webinar/WebinarForm';
+import WebinarList from '@/routes/admin/webinar/WebinarList';
 import { RouteGroup } from './types';
 
 export const adminRoutes: RouteGroup = {
@@ -183,6 +186,31 @@ export const adminRoutes: RouteGroup = {
             requiresAuth: true,
         },
 
+        {
+            path: '/admin/webinars',
+            component: WebinarList,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
+        {
+            path: '/admin/webinars/form',
+            component: WebinarForm,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
+        {
+            path: '/admin/webinars/form/:uuid',
+            component: WebinarForm,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
+
+        {
+            path: '/admin/site-banner',
+            component: SiteBannerForm,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
         {
             path: '/admin/deployed-data',
             component: DeployedDataList,

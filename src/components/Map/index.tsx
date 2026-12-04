@@ -6,18 +6,15 @@ import DetectionDetail from '@/components/DetectionDetail';
 import { markDetectionObjectOpened } from '@/components/DetectionDetail/tracking';
 import EditMultipleDetectionsModal from '@/components/EditMultipleDetectionsModal';
 import MapAddAnnotationModal from '@/components/Map/MapAddAnnotationModal';
+import MapSidePanel, { MapSidePanelSection } from '@/components/Map/MapSidePanel';
 import MapControlBackgroundSlider from '@/components/Map/controls/MapControlBackgroundSlider';
-import MapControlFilterDetection from '@/components/Map/controls/MapControlFilterDetection';
-import MapControlLayerDisplay from '@/components/Map/controls/MapControlLayerDisplay';
 import MapControlLegend from '@/components/Map/controls/MapControlLegend';
-import MapControlSearchAddress from '@/components/Map/controls/MapControlSearchAddress';
-import MapControlSearchParcel from '@/components/Map/controls/MapControlSearchParcel';
 import { objectsFilterToApiParams } from '@/components/Map/utils/api';
 import { processDetections } from '@/components/Map/utils/process-detections';
 import {
     DRAW_TOOL_TRACKING_NAMES,
     DrawMode,
-    MapPanel,
+    MAP_SIDE_PANEL_TRACKING_NAMES,
     trackMapPanelOpened,
     trackSignalementCancelled,
     trackSignalementDownloaded,
@@ -33,22 +30,27 @@ import { MapTileSetLayer } from '@/models/map-layer';
 import { useMap } from '@/store/slices/map';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import api, { ApiError } from '@/utils/api';
-import { MAPBOX_TOKEN, PARCEL_COLOR } from '@/utils/constants';
+import { getCustomZoneOpacities } from '@/utils/colors';
+import {
+    CUSTOM_ZONE_NEGATIVE_COLOR,
+    CUSTOM_ZONE_NEGATIVE_OPACITY,
+    DEFAULT_CUSTOM_ZONE_LAYER_OPACITY,
+    MAPBOX_TOKEN,
+    PARCEL_COLOR,
+} from '@/utils/constants';
 import { formatDateOnly } from '@/utils/format';
 import { getViewStateFromUrl, setViewStateInUrl } from '@/utils/map-url';
 import { trackEvent } from '@/utils/matomo';
 import { getErrorTrackingName, getFilterTrackingName, TRACKING_CATEGORIES } from '@/utils/tracking';
-import { Button, LoadingOverlay, Loader as MantineLoader, Progress } from '@mantine/core';
-import { useViewportSize } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
-import { IconCancel } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { bbox, bboxPolygon, booleanIntersects, centroid, feature, featureCollection, getCoord } from '@turf/turf';
+import clsx from 'clsx';
 import { FeatureCollection, Polygon } from 'geojson';
 import { isEqual } from 'lodash';
-import mapboxgl from 'mapbox-gl';
+import mapboxgl, { DataDrivenPropertyValueSpecification } from 'mapbox-gl';
 import DrawRectangle, { DrawStyles } from 'mapbox-gl-draw-rectangle-restrict-area';
 import classes from './index.module.scss';
 
@@ -159,22 +161,68 @@ const buildDrawControl = () =>
         },
     });
 
-// mapbox ships these in english and exposes no option to translate them
-const MAP_CONTROLS_TITLES: { querySelector: string; title: string }[] = [
-    { querySelector: '.mapbox-gl-draw_point', title: DRAW_MODE_TITLES_MAP.ADD_DETECTION },
-    { querySelector: '.mapbox-gl-draw_polygon', title: DRAW_MODE_TITLES_MAP.MULTIPLE_EDIT },
-    { querySelector: '.mapbox-gl-draw_line', title: DRAW_MODE_TITLES_MAP.MULTIPLE_DOWNLOAD },
-    { querySelector: '.mapboxgl-ctrl-fullscreen', title: 'Plein écran' },
-    { querySelector: '.mapboxgl-ctrl-fullscreen > .mapboxgl-ctrl-icon', title: 'Plein écran' },
-    { querySelector: '.mapboxgl-ctrl-zoom-in', title: 'Zoomer' },
-    { querySelector: '.mapboxgl-ctrl-zoom-in > .mapboxgl-ctrl-icon', title: 'Zoomer' },
-    { querySelector: '.mapboxgl-ctrl-zoom-out', title: 'Dézoomer' },
-    { querySelector: '.mapboxgl-ctrl-zoom-out > .mapboxgl-ctrl-icon', title: 'Dézoomer' },
-    { querySelector: '.mapboxgl-ctrl-compass', title: 'Boussole' },
-    { querySelector: '.mapboxgl-ctrl-compass > .mapboxgl-ctrl-icon', title: 'Boussole' },
-    { querySelector: '.mapboxgl-ctrl-geolocate', title: 'Ma position' },
-    { querySelector: '.mapboxgl-ctrl-geolocate > .mapboxgl-ctrl-icon', title: 'Ma position' },
+// mapbox and mapbox-gl-draw build their own control buttons, in English and with their own
+// glyphs. These give each one a French label and a DSFR icon; index.scss hides the glyph the
+// library painted.
+const MAP_CONTROLS: { querySelector: string; title: string; icon: string }[] = [
+    { querySelector: '.mapbox-gl-draw_point', title: DRAW_MODE_TITLES_MAP.ADD_DETECTION, icon: 'fr-icon-pencil-line' },
+    { querySelector: '.mapbox-gl-draw_polygon', title: DRAW_MODE_TITLES_MAP.MULTIPLE_EDIT, icon: 'fr-icon-shape-line' },
+    {
+        querySelector: '.mapbox-gl-draw_line',
+        title: DRAW_MODE_TITLES_MAP.MULTIPLE_DOWNLOAD,
+        icon: 'fr-icon-download-line',
+    },
+    { querySelector: '.mapboxgl-ctrl-fullscreen', title: 'Plein écran', icon: 'fr-icon-fullscreen-line' },
+    // mapbox renames the fullscreen button rather than keeping a state attribute, so this is
+    // the same button once fullscreen is on. DSFR ships no exit-fullscreen glyph: index.scss declares it.
+    {
+        querySelector: '.mapboxgl-ctrl-shrink',
+        title: 'Quitter le plein écran',
+        icon: 'fr-icon-fullscreen-exit-line',
+    },
+    { querySelector: '.mapboxgl-ctrl-zoom-in', title: 'Zoomer', icon: 'fr-icon-add-line' },
+    { querySelector: '.mapboxgl-ctrl-zoom-out', title: 'Dézoomer', icon: 'fr-icon-subtract-line' },
+    { querySelector: '.mapboxgl-ctrl-geolocate', title: 'Ma position', icon: 'fr-icon-focus-3-line' },
 ];
+
+const MAP_CONTROL_ICONS = MAP_CONTROLS.map(({ icon }) => icon);
+
+// mapbox-gl-draw builds its buttons as line, polygon, point: the toolbar reads pencil, shape, download
+const DRAW_BUTTONS_ORDER = ['.mapbox-gl-draw_point', '.mapbox-gl-draw_polygon', '.mapbox-gl-draw_line'];
+
+// Re-runnable: every icon this owns is cleared before the right one goes back on, so a
+// button mapbox has renamed (fullscreen -> shrink) ends up with one icon, not two.
+const syncMapControls = (container: HTMLElement) => {
+    for (const { querySelector, title, icon } of MAP_CONTROLS) {
+        const control = container.querySelector(querySelector);
+
+        if (!control) {
+            continue;
+        }
+
+        control.setAttribute('title', title);
+        control.setAttribute('aria-label', title);
+        control.classList.remove(...MAP_CONTROL_ICONS);
+        control.classList.add(icon);
+        control.querySelector('.mapboxgl-ctrl-icon')?.setAttribute('title', title);
+    }
+
+    // moved in the DOM rather than with CSS order, so the keyboard follows the same order
+    const drawGroup = container.querySelector(DRAW_BUTTONS_ORDER[0])?.parentElement;
+    if (drawGroup) {
+        DRAW_BUTTONS_ORDER.forEach((selector) => {
+            const button = drawGroup.querySelector(selector);
+
+            if (button) {
+                drawGroup.appendChild(button);
+            }
+        });
+    }
+
+    // mapbox stacks a bottom corner in reverse order of addition: geolocation goes back on top
+    const geolocateGroup = container.querySelector('.mapboxgl-ctrl-geolocate')?.parentElement;
+    geolocateGroup?.parentElement?.prepend(geolocateGroup);
+};
 
 const MAP_PADDINGS = {
     detailSectionShowed: {
@@ -198,22 +246,58 @@ const DETECTION_ENDPOINT = detectionEndpoints.getList(false, true);
 
 const GEOJSON_CUSTOM_ZONES_LAYER_ID = 'custom-zones-geojson-layer';
 const GEOJSON_CUSTOM_ZONES_LAYER_OUTLINE_ID = 'custom-zones-geojson-layer-outline';
-
 const GEOJSON_CUSTOM_ZONE_NEGATIVE_LAYER_ID = 'custom-zone-negative-geojson-layer';
 
 const GEOJSON_DETECTIONS_LAYER_ID = 'detections-geojson-layer';
 const GEOJSON_DETECTION_FROM_COORDINATES_LAYER_ID = 'detection-from-coordinates-geojson-layer';
 const GEOJSON_DETECTIONS_LAYER_OUTLINE_ID = 'detections-geojson-layer-outline';
-const GEOJSON_LAYER_EXTRA_ID = 'geojson-layer-data-extra';
 const GEOJSON_LAYER_EXTRA_BOUNDINGS_ID = 'geojson-layer-data-extra-boundings';
 const GEOJSON_PARCEL_LAYER_ID = 'parcel-geojson-layer';
 const GEOJSON_ANNOTATION_GRID_LAYER_ID = 'annotation-grid-geojson-layer';
 const GEOJSON_ANNOTATION_GRID_LABEL_LAYER_ID = 'annotation-grid-label-geojson-layer';
 const GEOJSON_ANNOTATION_GRID_FILL_LAYER_ID = 'annotation-grid-fill-geojson-layer';
+// the grid layers from bottom to top
+const ANNOTATION_GRID_LAYER_IDS = [
+    GEOJSON_ANNOTATION_GRID_FILL_LAYER_ID,
+    GEOJSON_ANNOTATION_GRID_LABEL_LAYER_ID,
+    GEOJSON_ANNOTATION_GRID_LAYER_ID,
+];
+
+// mapbox has no public cheap layer order: `getStyle()` serialises the geojson sources too
+const getLayerOrder = (map: mapboxgl.Map): string[] =>
+    (map as unknown as { style?: { _order?: string[] } }).style?._order ??
+    (map.getStyle()?.layers ?? []).map(({ id }) => id);
+
+/**
+ * Moves the grid layers, together and in their order, right under `beforeId` (the top of the
+ * style when undefined). A no-op once they sit there, so it can run on every style change.
+ */
+const placeAnnotationGrid = (map: mapboxgl.Map, beforeId: string | undefined) => {
+    if (!ANNOTATION_GRID_LAYER_IDS.every((id) => map.getLayer(id)) || (beforeId && !map.getLayer(beforeId))) {
+        return;
+    }
+
+    const order = getLayerOrder(map);
+    const start = order.indexOf(ANNOTATION_GRID_LAYER_IDS[0]);
+    const placed =
+        ANNOTATION_GRID_LAYER_IDS.every((id, index) => order[start + index] === id) &&
+        order[start + ANNOTATION_GRID_LAYER_IDS.length] === beforeId;
+
+    if (placed) {
+        return;
+    }
+
+    const [fillId, labelId, lineId] = ANNOTATION_GRID_LAYER_IDS;
+    map.moveLayer(lineId, beforeId);
+    map.moveLayer(labelId, lineId);
+    map.moveLayer(fillId, labelId);
+};
 
 const GEOJSON_LAYER_EXTRA_COLOR = '#FF0000';
 
 const MULTIPLE_SELECTION_MAX = 500;
+
+const DRAW_HINT_NOTIFICATION_ID = 'map-draw-hint';
 
 interface MultipleDownloadPage {
     detectionObjectUuid: string;
@@ -233,43 +317,60 @@ const MultipleDownloadBlocker: React.FC<{ state: MultipleDownloadState; onCancel
     state,
     onCancel,
 }) => {
+    const dialogRef = useRef<HTMLDialogElement>(null);
     const total = state.pages?.length;
     const fetching = total === undefined;
     const assembling = total !== undefined && state.nbrProcessed >= total;
 
+    // a modal <dialog>: the page behind is inert and keeps no focus until the run ends
+    useEffect(() => {
+        dialogRef.current?.showModal();
+    }, []);
+
     return (
-        <>
-            <h2>Génération des rapports...</h2>
-            <p>
-                {fetching
-                    ? `Récupération des ${state.nbrDetections} détections sélectionnées...`
-                    : assembling
-                      ? 'Assemblage du document PDF...'
-                      : `Fiche ${state.nbrProcessed + 1} / ${total}`}
-            </p>
-            <p>Cette opération peut prendre quelques minutes</p>
-            <p>Veuillez ne pas fermer cette fenêtre</p>
-            <Progress
-                aria-label="Progression de la génération des rapports"
-                mt="md"
-                value={fetching || assembling ? 100 : 100 * (state.nbrProcessed / (total || 1))}
-                animated={fetching || assembling}
-            />
-            <Button
-                mt="md"
-                fullWidth
-                variant="outline"
-                color="red"
-                leftSection={<IconCancel size={20} />}
-                onClick={onCancel}
-            >
-                Annuler
-            </Button>
-        </>
+        <dialog
+            ref={dialogRef}
+            className={classes['multiple-download-backdrop']}
+            aria-labelledby="multiple-download-title"
+            // cancelling is the only way out: Escape (stopped at keydown, before the browser closes it) does nothing
+            onKeyDown={(event) => event.key === 'Escape' && event.preventDefault()}
+            onCancel={(event) => event.preventDefault()}
+        >
+            <div className={classes['multiple-download-dialog']}>
+                <h2 id="multiple-download-title" className="fr-h5">
+                    Génération des rapports...
+                </h2>
+                <p aria-live="polite">
+                    {fetching
+                        ? `Récupération des ${state.nbrDetections} détections sélectionnées...`
+                        : assembling
+                          ? 'Assemblage du document PDF...'
+                          : `Fiche ${state.nbrProcessed + 1} / ${total}`}
+                </p>
+                <p>Cette opération peut prendre quelques minutes</p>
+                <p>Veuillez ne pas fermer cette fenêtre</p>
+                {/* without a value the bar is indeterminate, as while fetching or assembling */}
+                <progress
+                    className={classes['multiple-download-progress']}
+                    aria-label="Progression de la génération des rapports"
+                    max={total || 1}
+                    {...(fetching || assembling ? {} : { value: state.nbrProcessed })}
+                />
+                <button
+                    type="button"
+                    className={clsx(
+                        'fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-close-circle-line',
+                        classes['multiple-download-cancel'],
+                    )}
+                    autoFocus
+                    onClick={onCancel}
+                >
+                    Annuler
+                </button>
+            </div>
+        </dialog>
     );
 };
-
-type LeftSection = 'SEARCH_ADDRESS' | 'FILTER_DETECTION' | 'LEGEND' | 'LAYER_DISPLAY' | 'SEARCH_PARCEL';
 
 type MapDataQuery = 'detections' | 'customZones' | 'annotationGrid';
 
@@ -309,7 +410,7 @@ interface MapBounds {
 
 const getAnnotationGridFilters = (objectsFilter: ObjectsFilter) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { detectionValidationStatuses, ...annotationFilter } = objectsFilter;
+    const { detectionValidationStatuses, controlPlan, controlPlanUuid, ...annotationFilter } = objectsFilter;
     return annotationFilter;
 };
 
@@ -368,7 +469,8 @@ const Component: React.FC<ComponentProps> = ({
               }
             : null,
     );
-    const [leftSectionShowed, setLeftSectionShowed] = useState<LeftSection>();
+    const [sidePanelSection, setSidePanelSection] = useState<MapSidePanelSection>();
+    const [legendShowed, setLegendShowed] = useState(false);
     const [drawMode, setDrawMode] = useState<DrawMode | null>(null);
 
     const [isDragging, setIsDragging] = useState(false);
@@ -391,7 +493,7 @@ const Component: React.FC<ComponentProps> = ({
         settings,
         customZoneLayers,
         annotationLayerVisible,
-        customZoneNegativeFilterVisible,
+        annotationGridUnder,
         otherObjectTypesUuids,
         isDetailFetching,
     } = useMap();
@@ -421,14 +523,67 @@ const Component: React.FC<ComponentProps> = ({
     // the object whose opening was last tracked: a re-click on it, or the click following a tap, is not a new one
     const trackedDetectionObjectUuidRef = useRef<string | null>(initialDetectionObjectUuid ?? null);
 
-    const { width } = useViewportSize();
-
+    // sorted: reordering the layers in the « Couches » panel must not refetch their geometries
     const customZoneLayersDisplayedUuids = (customZoneLayers || [])
         .filter(({ displayed }) => displayed)
         .map(({ customZoneUuids }) => customZoneUuids)
-        .flat();
+        .flat()
+        .sort();
+
+    const customZoneLayersDisplayed = useMemo(
+        () =>
+            (customZoneLayers || []).filter(
+                ({ displayed: isDisplayed, customZoneUuids }) => isDisplayed && customZoneUuids.length,
+            ),
+        [customZoneLayers],
+    );
+
+    // Every zone à enjeux shares one fill layer and one line layer, so the per-layer opacity
+    // slider has to be a data-driven match on the feature uuid, not a paint constant.
+    const customZoneOpacity = useMemo(() => {
+        const build = (pick: (opacity: number) => number): DataDrivenPropertyValueSpecification<number> => {
+            const fallback = pick(DEFAULT_CUSTOM_ZONE_LAYER_OPACITY);
+
+            if (!customZoneLayersDisplayed.length) {
+                return fallback;
+            }
+
+            return [
+                'match',
+                ['get', 'uuid'],
+                ...customZoneLayersDisplayed.flatMap(({ customZoneUuids, opacity }) => [
+                    customZoneUuids,
+                    pick(opacity),
+                ]),
+                fallback,
+            ] as unknown as DataDrivenPropertyValueSpecification<number>;
+        };
+
+        return {
+            fill: build((opacity) => getCustomZoneOpacities(opacity).fill),
+            line: build((opacity) => getCustomZoneOpacities(opacity).line),
+        };
+    }, [customZoneLayersDisplayed]);
+
+    // the layer listed first in the « Couches » panel is drawn above the others
+    const customZoneSortKey = useMemo(
+        (): DataDrivenPropertyValueSpecification<number> =>
+            customZoneLayersDisplayed.length > 1
+                ? ([
+                      'match',
+                      ['get', 'uuid'],
+                      ...customZoneLayersDisplayed.flatMap(({ customZoneUuids }, index) => [
+                          customZoneUuids,
+                          customZoneLayersDisplayed.length - index,
+                      ]),
+                      0,
+                  ] as unknown as DataDrivenPropertyValueSpecification<number>)
+                : 0,
+        [customZoneLayersDisplayed],
+    );
 
     // we get detections for all the layers available for the user, even if they are not displayed
+    // (sorted: reordering the layers in the « Couches » panel must not refetch the detections)
     const tileSetsUuidsDetection = useMemo(
         () =>
             layers
@@ -437,7 +592,8 @@ const Component: React.FC<ComponentProps> = ({
                         ['BACKGROUND', 'PARTIAL'].includes(layer.tileSet.tileSetType) &&
                         ['VISIBLE', 'HIDDEN'].includes(layer.tileSet.tileSetStatus),
                 )
-                .map((layer) => layer.tileSet.uuid),
+                .map((layer) => layer.tileSet.uuid)
+                .sort(),
         [layers],
     );
 
@@ -551,7 +707,8 @@ const Component: React.FC<ComponentProps> = ({
         }
 
         const controls: { control: mapboxgl.IControl; position: mapboxgl.ControlPosition }[] = [
-            { control: new mapboxgl.ScaleControl(), position: 'bottom-right' },
+            // in the bottom-left row, clear of the support chat button in the bottom-right corner
+            { control: new mapboxgl.ScaleControl(), position: 'bottom-left' },
             { control: new mapboxgl.FullscreenControl(), position: 'bottom-right' },
             {
                 control: new mapboxgl.NavigationControl({
@@ -572,21 +729,15 @@ const Component: React.FC<ComponentProps> = ({
         controls.forEach(({ control, position }) => mapRef.addControl(control, position));
 
         const container = mapRef.getContainer();
-        const translateTitlesTimeout = setTimeout(() => {
-            for (const { querySelector, title } of MAP_CONTROLS_TITLES) {
-                const control = container.querySelector(querySelector);
+        const translateTitlesTimeout = setTimeout(() => syncMapControls(container), 100);
 
-                if (!control) {
-                    continue;
-                }
-
-                control.setAttribute('title', title);
-                control.setAttribute('aria-label', title);
-            }
-        }, 100);
+        // mapbox swaps the fullscreen button's class in its own listener; defer so this runs after
+        const onFullscreenChange = () => setTimeout(() => syncMapControls(container), 0);
+        document.addEventListener('fullscreenchange', onFullscreenChange);
 
         return () => {
             clearTimeout(translateTitlesTimeout);
+            document.removeEventListener('fullscreenchange', onFullscreenChange);
             controls.forEach(({ control }) => {
                 if (mapRef.hasControl(control)) {
                     mapRef.removeControl(control);
@@ -700,6 +851,8 @@ const Component: React.FC<ComponentProps> = ({
             // leaving a draw mode also happens on the click that closes the shape: that
             // click is still on its way to onMapClick and must not be read as a map click
             drawEndedGestureRef.current = true;
+            // one hint at a time, gone with its drawing: the modal a drawing opens would show it through its overlay
+            notifications.hide(DRAW_HINT_NOTIFICATION_ID);
 
             if (!newDrawMode) {
                 return;
@@ -710,11 +863,12 @@ const Component: React.FC<ComponentProps> = ({
                 trackEvent(TRACKING_CATEGORIES.mapTools, 'Outil activé', DRAW_TOOL_TRACKING_NAMES[newDrawMode]);
             }
 
-            setLeftSectionShowed(undefined);
+            setSidePanelSection(undefined);
 
             if (newDrawMode === 'ADD_DETECTION') {
                 resetLayersForAddDetectionRef.current();
                 notifications.show({
+                    id: DRAW_HINT_NOTIFICATION_ID,
                     title: DRAW_MODE_TITLES_MAP.ADD_DETECTION,
                     message:
                         "L'affichage des couches a été réinitialisé. Dessinez un rectangle autour de l'objet, Échap pour annuler.",
@@ -723,6 +877,7 @@ const Component: React.FC<ComponentProps> = ({
             }
 
             notifications.show({
+                id: DRAW_HINT_NOTIFICATION_ID,
                 title: DRAW_MODE_TITLES_MAP[newDrawMode],
                 message:
                     'Cliquez pour poser les points de la zone, puis cliquez sur le premier point ou double-cliquez pour la fermer. Échap pour annuler.',
@@ -734,6 +889,7 @@ const Component: React.FC<ComponentProps> = ({
             const drawnFeature = event.features?.[0];
 
             drawEndedGestureRef.current = true;
+            notifications.hide(DRAW_HINT_NOTIFICATION_ID);
             // always drop the drawn shape first: every branch below can bail out, and a
             // leftover polygon would stay on the map with no way to remove it
             drawControlRef.current?.deleteAll();
@@ -860,6 +1016,8 @@ const Component: React.FC<ComponentProps> = ({
             drawControl.changeMode('simple_select');
             drawModeRef.current = null;
             setDrawMode(null);
+            // neither draw.modechange nor draw.create fires here, which is where the hint goes otherwise
+            notifications.hide(DRAW_HINT_NOTIFICATION_ID);
         };
 
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -969,8 +1127,11 @@ const Component: React.FC<ComponentProps> = ({
         }
     }, [annotationGridError]);
 
+    // « Zones exclues par les filtres »: always shown with the detections, never listed in « Couches »
+    const customZonesNegativeUuids = displayDetections ? objectsFilter?.customZonesUuids || [] : [];
+
     const fetchCustomZoneGeometries = async (signal: AbortSignal, mapBounds?: MapBounds) => {
-        if (!mapBounds || (customZoneLayersDisplayedUuids.length === 0 && !customZoneNegativeFilterVisible)) {
+        if (!mapBounds || (customZoneLayersDisplayedUuids.length === 0 && customZonesNegativeUuids.length === 0)) {
             return null;
         }
 
@@ -978,7 +1139,7 @@ const Component: React.FC<ComponentProps> = ({
             params: {
                 ...mapBounds,
                 uuids: customZoneLayersDisplayedUuids,
-                uuidsNegative: customZoneNegativeFilterVisible ? objectsFilter?.customZonesUuids || [] : [],
+                uuidsNegative: customZonesNegativeUuids,
             },
             signal,
         });
@@ -988,8 +1149,7 @@ const Component: React.FC<ComponentProps> = ({
             utilsEndpoints.customGeometry,
             ...Object.values(mapBounds || {}),
             customZoneLayersDisplayedUuids.join(','),
-            (objectsFilter?.customZonesUuids || []).join(','),
-            customZoneNegativeFilterVisible,
+            customZonesNegativeUuids.join(','),
         ],
         queryFn: ({ signal }) => fetchCustomZoneGeometries(signal, mapBounds),
         placeholderData: keepPreviousData,
@@ -1067,10 +1227,6 @@ const Component: React.FC<ComponentProps> = ({
         }
     };
 
-    const onAddressSearch = useCallback(() => {
-        setLeftSectionShowed('SEARCH_ADDRESS');
-    }, []);
-
     const cancelMultipleDownload = useCallback(() => {
         const cancelledRun = multipleDownloadRef.current;
         multipleDownloadRef.current = undefined;
@@ -1094,7 +1250,7 @@ const Component: React.FC<ComponentProps> = ({
     const closeDetectionDetail = useCallback(() => {
         trackedDetectionObjectUuidRef.current = null;
         setDetectionDetailsShowed(null);
-        setLeftSectionShowed(undefined);
+        setSidePanelSection(undefined);
         setObjectFromCoordinates(() => ({
             fetchStatus: 'IDLE',
             objectFromCoordinates: undefined,
@@ -1192,7 +1348,7 @@ const Component: React.FC<ComponentProps> = ({
                 return;
             }
 
-            const noSectionOpen = !detectionDetailsShowed && !leftSectionShowed;
+            const noSectionOpen = !detectionDetailsShowed && !sidePanelSection;
 
             closeDetectionDetail();
 
@@ -1305,12 +1461,68 @@ const Component: React.FC<ComponentProps> = ({
             return GEOJSON_CUSTOM_ZONE_NEGATIVE_LAYER_ID;
         }
 
+        // under the outline of the tile set areas (the admin previews)
         if (displayLayersGeometry) {
-            return GEOJSON_LAYER_EXTRA_ID;
+            return GEOJSON_LAYER_EXTRA_BOUNDINGS_ID;
         }
 
         return undefined;
     };
+    // Right above the detections by default; once the agent ranks it among the indicative tile sets
+    // in « Couches », right under the closest one shown above it. null: the layers are not there yet.
+    const getAnnotationGridBeforeId = (map: mapboxgl.Map): string | undefined | null => {
+        const underIndex = annotationGridUnder
+            ? layers.findIndex(({ tileSet }) => tileSet.uuid === annotationGridUnder)
+            : -1;
+
+        if (underIndex === -1) {
+            const order = getLayerOrder(map).filter((id) => !ANNOTATION_GRID_LAYER_IDS.includes(id));
+            const detectionsIndex = order.indexOf(GEOJSON_DETECTIONS_LAYER_ID);
+
+            return detectionsIndex === -1 ? null : order[detectionsIndex + 1];
+        }
+
+        const closestAbove = layers
+            .slice(0, underIndex + 1)
+            .filter(({ displayed }) => displayed)
+            .pop();
+
+        return closestAbove ? getLayerId(closestAbove) : getLayerBeforeId(0);
+    };
+
+    // react-map-gl stacks each raster under the previous one, which can lift one over the grid:
+    // it is put back after every render and every style change
+    const placeAnnotationGridRef = useRef<() => void>(() => {});
+    placeAnnotationGridRef.current = () => {
+        const map = mapRef ? (mapRef as unknown as MapRef).getMap() : undefined;
+
+        if (!map?.style) {
+            return;
+        }
+
+        const beforeId = getAnnotationGridBeforeId(map);
+
+        if (beforeId !== null) {
+            placeAnnotationGrid(map, beforeId);
+        }
+    };
+
+    useEffect(() => placeAnnotationGridRef.current());
+
+    useEffect(() => {
+        if (!mapRef) {
+            return;
+        }
+
+        const map = (mapRef as unknown as MapRef).getMap();
+        const onStyleData = () => placeAnnotationGridRef.current();
+        map.on('styledata', onStyleData);
+
+        return () => {
+            map.off('styledata', onStyleData);
+        };
+    }, [mapRef]);
+
     const handleTouchStart = () => {
         setIsDragging(false);
     };
@@ -1343,12 +1555,12 @@ const Component: React.FC<ComponentProps> = ({
         }
     };
 
-    // from the controls' own buttons: draw mode and closeDetectionDetail also close the sections
-    const showLeftSection = (section: LeftSection, panel: MapPanel) => (state: boolean) => {
-        if (state && syncViewStateToUrl) {
-            trackMapPanelOpened(panel);
+    // from the rail's own buttons: draw mode and closeDetectionDetail also close the panel
+    const showSidePanelSection = (section?: MapSidePanelSection) => {
+        if (section && syncViewStateToUrl) {
+            trackMapPanelOpened(MAP_SIDE_PANEL_TRACKING_NAMES[section]);
         }
-        setLeftSectionShowed(state ? section : undefined);
+        setSidePanelSection(section);
     };
 
     // a flyTo/easeTo has no originalEvent: a tap made during that animation is still a tap
@@ -1362,8 +1574,22 @@ const Component: React.FC<ComponentProps> = ({
         setIsDragging(false);
     };
 
+    const loadingTexts = [
+        isDetectionsFetching ? 'Chargement des détections' : null,
+        objectFromCoordinates.fetchStatus === 'LOADING' ? "Recherche d'une détection" : null,
+    ].filter((text): text is string => !!text);
+
     return (
-        <div className={classes.container}>
+        // the map controls read these to clear the side panel and the detail panel
+        <div
+            className={classes.container}
+            style={
+                {
+                    '--map-side-panel-open': sidePanelSection ? 1 : 0,
+                    '--map-detail-panel-open': detectionDetailsShowed ? 1 : 0,
+                } as React.CSSProperties
+            }
+        >
             <Map
                 reuseMaps={true}
                 ref={handleMapRef}
@@ -1397,19 +1623,8 @@ const Component: React.FC<ComponentProps> = ({
                 mapStyle="mapbox://styles/mapbox/streets-v12"
                 {...(settings?.globalGeometryBbox ? { maxBounds: bbox(settings.globalGeometryBbox) } : {})}
             >
-                {/* first, so the search bar stays at the far left of the top-left controls */}
-                <MapControlSearchAddress onSearch={onAddressSearch} tracked={syncViewStateToUrl} />
                 <GeolocateControl
-                    position="top-left"
-                    style={{
-                        position: 'absolute',
-                        top: '24px',
-                        right: '0px',
-                        zIndex: 10,
-                        transform:
-                            width < 992 ? 'translate(-50%, -50%)' : 'translate(calc(-50% - 36px*3 - 10px*3), -50%)', // if screen is big, there is button at the right, if small, no buttons
-                        background: 'none',
-                    }}
+                    position="bottom-right"
                     onGeolocate={() => trackGeolocate('Succès')}
                     // 1 is PERMISSION_DENIED, 2 and 3 a position that could not be obtained in time
                     onError={(error) => trackGeolocate(error.code === 1 ? 'Refusée' : 'Indisponible')}
@@ -1418,29 +1633,26 @@ const Component: React.FC<ComponentProps> = ({
                 />
                 {displayDetections ? (
                     <>
-                        <MapControlSearchParcel
-                            isShowed={leftSectionShowed === 'SEARCH_PARCEL'}
-                            setIsShowed={showLeftSection('SEARCH_PARCEL', 'Recherche')}
+                        <MapSidePanel
+                            section={sidePanelSection}
+                            setSection={showSidePanelSection}
+                            displayLayersSelection={displayLayersSelection}
+                            layersDisabled={drawMode !== null}
                             tracked={syncViewStateToUrl}
+                            onFilterUserChange={syncViewStateToUrl ? armEmptyViewportCheck : undefined}
                         />
-                        <MapControlFilterDetection
-                            isShowed={leftSectionShowed === 'FILTER_DETECTION'}
-                            setIsShowed={showLeftSection('FILTER_DETECTION', 'Filtres')}
-                            trackingCategory={syncViewStateToUrl ? TRACKING_CATEGORIES.mapFilters : undefined}
-                            onUserChange={syncViewStateToUrl ? armEmptyViewportCheck : undefined}
+                        {/* mapbox prepends each control added to a bottom corner: the year list, added after the
+                            legend, comes first in the DOM, so the keyboard follows the row as drawn */}
+                        <MapControlLegend
+                            isShowed={legendShowed}
+                            setIsShowed={(state: boolean) => {
+                                if (state && syncViewStateToUrl) {
+                                    trackMapPanelOpened('Légende');
+                                }
+                                setLegendShowed(state);
+                            }}
                         />
                         {displayTileSetControls ? <MapControlBackgroundSlider tracked={syncViewStateToUrl} /> : null}
-                        <MapControlLegend
-                            isShowed={leftSectionShowed === 'LEGEND'}
-                            setIsShowed={showLeftSection('LEGEND', 'Légende')}
-                        />
-                        <MapControlLayerDisplay
-                            isShowed={leftSectionShowed === 'LAYER_DISPLAY'}
-                            setIsShowed={showLeftSection('LAYER_DISPLAY', 'Couches')}
-                            displayLayersSelection={displayLayersSelection}
-                            disabled={drawMode !== null}
-                            tracked={syncViewStateToUrl}
-                        />
                         <MapAddAnnotationModal
                             isShowed={!!addAnnotationPolygon}
                             hide={() => setAddAnnotationPolygon(undefined)}
@@ -1459,21 +1671,17 @@ const Component: React.FC<ComponentProps> = ({
                             detectionsUuids={multipleEditDetectionsUuids}
                             trackingSource={syncViewStateToUrl ? 'Carte' : undefined}
                         />
-                        {isDetectionsFetching || objectFromCoordinates.fetchStatus === 'LOADING' ? (
+                        {loadingTexts.length ? (
                             <div className={classes['loaders-container']}>
-                                {isDetectionsFetching ? (
-                                    <div className={classes['detections-loader-container']}>
-                                        <MantineLoader size="sm" />
-                                        <div className={classes['loader-text']}>Chargement des détections</div>
+                                {loadingTexts.map((text) => (
+                                    <div key={text} className={classes.loader}>
+                                        <span
+                                            className={clsx('fr-icon-refresh-line fr-icon--sm', classes['loader-icon'])}
+                                            aria-hidden="true"
+                                        />
+                                        <div>{text}</div>
                                     </div>
-                                ) : null}
-                                {objectFromCoordinates.fetchStatus === 'LOADING' ? (
-                                    <div className={classes['object-from-coordinates-loader-container']}>
-                                        <MantineLoader size="sm" />
-
-                                        <div className={classes['loader-text']}>Recherche d&apos;une détection</div>
-                                    </div>
-                                ) : null}
+                                ))}
                             </div>
                         ) : null}
                     </>
@@ -1635,41 +1843,51 @@ const Component: React.FC<ComponentProps> = ({
                         id={GEOJSON_CUSTOM_ZONES_LAYER_ID}
                         beforeId={GEOJSON_PARCEL_LAYER_ID}
                         type="fill"
+                        layout={{
+                            'fill-sort-key': customZoneSortKey,
+                        }}
                         paint={{
                             'fill-color': ['get', 'color'],
-                            'fill-opacity': 0.2,
+                            'fill-opacity': customZoneOpacity.fill,
                         }}
                     />
                     <Layer
                         id={GEOJSON_CUSTOM_ZONES_LAYER_OUTLINE_ID}
                         beforeId={GEOJSON_CUSTOM_ZONES_LAYER_ID}
                         type="line"
+                        layout={{
+                            'line-sort-key': customZoneSortKey,
+                        }}
                         paint={{
                             'line-color': ['get', 'color'],
-                            'line-opacity': 0.4,
+                            'line-opacity': customZoneOpacity.line,
                             'line-width': 2,
                             'line-dasharray': [2, 2],
                         }}
                     />
                 </Source>
-                <Source
-                    id="custom-zone-negative-geojson-data"
-                    type="geojson"
-                    data={
-                        customZonesData?.customZoneNegative
-                            ? featureCollection([feature(customZonesData.customZoneNegative)])
-                            : EMPTY_GEOJSON_FEATURE_COLLECTION
-                    }
-                >
-                    <Layer
-                        id={GEOJSON_CUSTOM_ZONE_NEGATIVE_LAYER_ID}
-                        beforeId={GEOJSON_CUSTOM_ZONES_LAYER_OUTLINE_ID}
-                        type="fill"
-                        paint={{
-                            'fill-color': 'rgba(128, 128, 128, 0.5)', // CUSTOM_ZONE_NEGATIVE_COLOR
-                        }}
-                    />
-                </Source>
+                {/* before the rasters, which are stacked under it */}
+                {displayDetections ? (
+                    <Source
+                        id="custom-zone-negative-geojson-data"
+                        type="geojson"
+                        data={
+                            customZonesData?.customZoneNegative
+                                ? featureCollection([feature(customZonesData.customZoneNegative)])
+                                : EMPTY_GEOJSON_FEATURE_COLLECTION
+                        }
+                    >
+                        <Layer
+                            id={GEOJSON_CUSTOM_ZONE_NEGATIVE_LAYER_ID}
+                            beforeId={GEOJSON_CUSTOM_ZONES_LAYER_OUTLINE_ID}
+                            type="fill"
+                            paint={{
+                                'fill-color': CUSTOM_ZONE_NEGATIVE_COLOR,
+                                'fill-opacity': CUSTOM_ZONE_NEGATIVE_OPACITY,
+                            }}
+                        />
+                    </Source>
+                ) : null}
                 {layersDisplayed.map((layer, index) => (
                     <Source
                         key={layer.tileSet.uuid}
@@ -1748,7 +1966,11 @@ const Component: React.FC<ComponentProps> = ({
                             // previews already captured by the previous run
                             key={multipleDownload.runId}
                             previewParams={multipleDownload.pages}
-                            onGenerationFinished={(error?: string, failureReason?: SignalementFailureReason) => {
+                            onGenerationFinished={(
+                                error?: string,
+                                failureReason?: SignalementFailureReason,
+                                skippedPagesReasons?: string[],
+                            ) => {
                                 if (multipleDownloadRunIdRef.current !== multipleDownload.runId) {
                                     return;
                                 }
@@ -1760,6 +1982,14 @@ const Component: React.FC<ComponentProps> = ({
                                         title: 'Erreur lors de la génération des fiches de signalement',
                                         message: error,
                                         color: 'red',
+                                    });
+                                } else if (skippedPagesReasons?.length) {
+                                    // the document downloads with fewer sheets than objects selected,
+                                    // which is invisible without this
+                                    notifications.show({
+                                        title: 'Certaines fiches de signalement sont absentes du document',
+                                        message: skippedPagesReasons.join(' '),
+                                        color: 'orange',
                                     });
                                 }
 
@@ -1782,15 +2012,7 @@ const Component: React.FC<ComponentProps> = ({
                             }
                         />
                     ) : null}
-                    <LoadingOverlay
-                        zIndex={10000000}
-                        visible={true}
-                        loaderProps={{
-                            children: (
-                                <MultipleDownloadBlocker state={multipleDownload} onCancel={cancelMultipleDownload} />
-                            ),
-                        }}
-                    />
+                    <MultipleDownloadBlocker state={multipleDownload} onCancel={cancelMultipleDownload} />
                 </>
             ) : null}
         </div>

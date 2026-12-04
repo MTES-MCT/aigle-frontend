@@ -1,5 +1,6 @@
 import Collapse from '@/components/dsfr/Collapse';
 import Range from '@/components/dsfr/Range';
+import { SortableRowProps } from '@/components/SortableRows';
 import { getCustomZoneOpacities, withAlpha } from '@/utils/colors';
 import { DEFAULT_CUSTOM_ZONE_LAYER_OPACITY } from '@/utils/constants';
 import clsx from 'clsx';
@@ -8,6 +9,56 @@ import classes from './index.module.scss';
 
 const formatOpacity = (opacity: number) => `${Math.round(opacity)} %`;
 
+interface VisibilityButtonProps {
+    displayed: boolean;
+    // what a click does, e.g. « Masquer Zone agricole »
+    label: string;
+    onClick: () => void;
+}
+
+// the eye of a layer row or of a group header
+export const VisibilityButton: React.FC<VisibilityButtonProps> = ({ displayed, label, onClick }) => (
+    <button
+        type="button"
+        className={clsx(
+            'fr-btn fr-btn--tertiary-no-outline fr-btn--sm',
+            displayed ? 'fr-icon-eye-line' : 'fr-icon-eye-off-line',
+        )}
+        title={label}
+        onClick={onClick}
+    >
+        {label}
+    </button>
+);
+
+interface ExpandButtonProps {
+    name: string;
+    expanded: boolean;
+    controls: string;
+    onClick: () => void;
+}
+
+// the chevron that folds a layer row or a group
+export const ExpandButton: React.FC<ExpandButtonProps> = ({ name, expanded, controls, onClick }) => {
+    const label = expanded ? `Replier ${name}` : `Déplier ${name}`;
+
+    return (
+        <button
+            type="button"
+            className={clsx(
+                'fr-btn fr-btn--tertiary-no-outline fr-btn--sm',
+                expanded ? 'fr-icon-arrow-up-s-line' : 'fr-icon-arrow-down-s-line',
+            )}
+            title={label}
+            aria-expanded={expanded}
+            aria-controls={controls}
+            onClick={onClick}
+        >
+            {label}
+        </button>
+    );
+};
+
 interface ComponentProps {
     name: string;
     displayed: boolean;
@@ -15,6 +66,9 @@ interface ComponentProps {
     icon?: string;
     description?: string | null;
     opacity?: number;
+    sortable?: SortableRowProps;
+    // in a sortable section without being movable itself: keeps the handle's slot so the rows line up
+    pinned?: boolean;
     onToggleDisplayed: (displayed: boolean) => void;
     onOpacityChange?: (opacity: number) => void;
 }
@@ -26,6 +80,8 @@ const Component: React.FC<ComponentProps> = ({
     icon,
     description,
     opacity,
+    sortable,
+    pinned,
     onToggleDisplayed,
     onOpacityChange,
 }: ComponentProps) => {
@@ -35,8 +91,38 @@ const Component: React.FC<ComponentProps> = ({
     const swatchOpacities = getCustomZoneOpacities(opacity ?? DEFAULT_CUSTOM_ZONE_LAYER_OPACITY);
 
     return (
-        <div className={classes.layer}>
+        <div
+            className={clsx(
+                classes.layer,
+                sortable?.dragged && classes['layer-dragged'],
+                sortable?.dropPosition && classes[`layer-drop-${sortable.dropPosition}`],
+            )}
+            draggable={sortable?.draggable}
+            onDragStart={sortable?.onDragStart}
+            onDragOver={sortable?.onDragOver}
+            onDragLeave={sortable?.onDragLeave}
+            onDrop={sortable?.onDrop}
+            onDragEnd={sortable?.onDragEnd}
+        >
             <div className={classes.header}>
+                {sortable ? (
+                    <button
+                        ref={sortable.handleRef}
+                        type="button"
+                        className={clsx(
+                            'fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-draggable',
+                            classes.handle,
+                        )}
+                        title={`Déplacer ${name}`}
+                        aria-keyshortcuts="ArrowUp ArrowDown"
+                        aria-describedby={sortable.describedBy}
+                        onPointerDown={sortable.onHandlePointerDown}
+                        onKeyDown={sortable.onHandleKeyDown}
+                    >
+                        {`Déplacer ${name}`}
+                    </button>
+                ) : null}
+                {pinned ? <span className={classes['handle-slot']} aria-hidden="true" /> : null}
                 <span
                     className={clsx(classes.vignette, icon)}
                     style={
@@ -52,29 +138,22 @@ const Component: React.FC<ComponentProps> = ({
                 <span className={classes.title}>
                     <span className={classes.name}>{name}</span>
                 </span>
-                <button
-                    type="button"
-                    className={clsx(
-                        'fr-btn fr-btn--tertiary-no-outline fr-btn--sm',
-                        displayed ? 'fr-icon-eye-line' : 'fr-icon-eye-off-line',
-                    )}
-                    title={displayed ? `Masquer ${name}` : `Afficher ${name}`}
+                <VisibilityButton
+                    displayed={displayed}
+                    label={displayed ? `Masquer ${name}` : `Afficher ${name}`}
                     onClick={() => onToggleDisplayed(!displayed)}
-                >
-                    {displayed ? `Masquer ${name}` : `Afficher ${name}`}
-                </button>
+                />
                 {expandable ? (
-                    <button
-                        type="button"
-                        className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-down-s-line"
-                        title={expanded ? `Replier ${name}` : `Déplier ${name}`}
-                        aria-expanded={expanded}
-                        aria-controls={detailsId}
+                    <ExpandButton
+                        name={name}
+                        expanded={expanded}
+                        controls={detailsId}
                         onClick={() => setExpanded((prev) => !prev)}
-                    >
-                        {expanded ? `Replier ${name}` : `Déplier ${name}`}
-                    </button>
-                ) : null}
+                    />
+                ) : (
+                    // keeps the eye in the same column as on the rows that unfold
+                    <span className={classes['toggle-slot']} aria-hidden="true" />
+                )}
             </div>
 
             {expandable ? (
@@ -83,6 +162,8 @@ const Component: React.FC<ComponentProps> = ({
                         {onOpacityChange !== undefined && opacity !== undefined ? (
                             <Range
                                 small
+                                valueAtEnd
+                                labelHidden
                                 label={`Opacité de ${name}`}
                                 value={Math.round(opacity * 100)}
                                 min={0}

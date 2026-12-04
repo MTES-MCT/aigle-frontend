@@ -17,6 +17,7 @@ export interface GeoCustomZone extends GeoZone {
     geoCustomZoneStatus: GeoCustomZoneStatus;
     geoCustomZoneType: GeoCustomZoneType;
     geoCustomZoneCategory: GeoCustomZoneCategory | null;
+    description: string | null;
 }
 export interface GeoCustomZoneWithSubZones extends GeoCustomZone {
     subCustomZones: GeoSubCustomZoneMinimal[];
@@ -36,5 +37,6 @@ export interface GeoCustomZoneGeojsonData extends Feature<Polygon, GeoCustomZone
 
 export interface GeoCustomZoneResponse {
     customZones: GeoCustomZoneGeojsonData;
-    customZoneNegative: MultiPolygon;
+    // the viewport minus the zones asked for in `uuidsNegative`; null when they cover it all
+    customZoneNegative: Polygon | MultiPolygon | null;
 }

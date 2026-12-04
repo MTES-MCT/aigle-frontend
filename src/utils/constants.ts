@@ -11,8 +11,10 @@ import { colors } from '@/utils/colors';
 
 export const DEFAULT_ROUTE = '/';
 
-// Must match $header-height in constants.scss — used to offset scroll targets under the fixed header.
-export const HEADER_HEIGHT_PX = 116.5;
+// $header-height in constants.scss without the site banner: read the real one with getHeaderHeight().
+export const HEADER_HEIGHT_PX = 128;
+// Must match $header-body-height: the header without its nav row, as in the admin section.
+export const HEADER_BODY_HEIGHT_PX = 72;
 
 export const TILES_URL_FALLBACK = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
@@ -119,13 +121,6 @@ export const DETECTION_PRESCRIPTION_STATUSES_NAMES_MAP: {
     NOT_PRESCRIBED: 'Non prescrit',
 } as const;
 
-export const DETECTION_PRESCRIPTION_STATUSES_COLORS_MAP: {
-    [status in DetectionPrescriptionStatus]: string;
-} = {
-    PRESCRIBED: colors.GREY,
-    NOT_PRESCRIBED: colors.BLUE,
-} as const;
-
 export const DETECTION_VALIDATION_STATUSES_NAMES_MAP: {
     [status in DetectionValidationStatus]: string;
 } = {
@@ -144,6 +139,38 @@ export const DETECTION_VALIDATION_STATUSES_COLORS_MAP: {
     ILLEGAL: colors.RED,
     LEGITIMATE: colors.GREEN,
     INVALIDATED: '#495057',
+} as const;
+
+// DSFR badge colours of the statuses, same hues as the hex maps above
+export const DETECTION_VALIDATION_STATUSES_BADGE_CLASSES: {
+    [status in DetectionValidationStatus]: string;
+} = {
+    DETECTED_NOT_VERIFIED: 'fr-badge--info',
+    SUSPECT: 'fr-badge--yellow-tournesol',
+    ILLEGAL: 'fr-badge--error',
+    LEGITIMATE: 'fr-badge--success',
+    INVALIDATED: '',
+} as const;
+
+export const DETECTION_CONTROL_STATUSES_BADGE_CLASSES: {
+    [status in DetectionControlStatus]: string;
+} = {
+    NOT_CONTROLLED: 'fr-badge--info',
+    TO_CONTROL: 'fr-badge--green-archipel',
+    PRIOR_LETTER_SENT: 'fr-badge--yellow-tournesol',
+    CONTROLLED_FIELD: 'fr-badge--yellow-moutarde',
+    OFFICIAL_REPORT_DRAWN_UP: 'fr-badge--orange-terre-battue',
+    ADMINISTRATIVE_CONSTRAINT: 'fr-badge--pink-tuile',
+    OBSERVARTION_REPORT_REDACTED: 'fr-badge--error',
+    JUGEMENT: 'fr-badge--purple-glycine',
+    REHABILITATED: 'fr-badge--success',
+} as const;
+
+export const DETECTION_PRESCRIPTION_STATUSES_BADGE_CLASSES: {
+    [status in DetectionPrescriptionStatus]: string;
+} = {
+    PRESCRIBED: '',
+    NOT_PRESCRIBED: 'fr-badge--blue-ecume',
 } as const;
 
 export const USER_GROUP_TYPES_NAMES_MAP: {
@@ -182,7 +209,14 @@ export const COLLECTIVITY_TYPES_ENDPOINTS_MAP: {
 export const DEFAULT_DATE_FORMAT = 'dd/MM/yyyy';
 export const DEFAULT_DATETIME_FORMAT = 'dd/MM/yyyy à HH:mm';
 
+// Opacity a "zone à enjeux" layer starts at. The slider goes up to a genuinely solid 100%,
+// so the default is what used to be hardcoded as the fill opacity rather than the maximum.
+export const DEFAULT_CUSTOM_ZONE_LAYER_OPACITY = 0.2;
+
+// « Zones exclues par les filtres »: the map greys out what lies outside the zones selected in Filtres,
+// with the legend swatch drawn the same
 export const CUSTOM_ZONE_NEGATIVE_COLOR = '#808080';
+export const CUSTOM_ZONE_NEGATIVE_OPACITY = 0.5;
 
 export const OTHER_OBJECT_TYPE: ObjectTypeMinimal = {
     name: 'Autres',

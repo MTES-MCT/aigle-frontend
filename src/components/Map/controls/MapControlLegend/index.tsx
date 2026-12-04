@@ -4,7 +4,14 @@ import MapControlCustom from '@/components/Map/controls/MapControlCustom';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType, ObjectTypeMinimal } from '@/models/object-type';
 import { useMap } from '@/store/slices/map';
-import { CUSTOM_ZONE_NEGATIVE_COLOR, OTHER_OBJECT_TYPE, PARCEL_COLOR } from '@/utils/constants';
+import { getCustomZoneOpacities, getObjectTypeSquareColor, withAlpha } from '@/utils/colors';
+import {
+    CUSTOM_ZONE_NEGATIVE_COLOR,
+    CUSTOM_ZONE_NEGATIVE_OPACITY,
+    DEFAULT_CUSTOM_ZONE_LAYER_OPACITY,
+    OTHER_OBJECT_TYPE,
+    PARCEL_COLOR,
+} from '@/utils/constants';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
@@ -18,7 +25,7 @@ const ObjectTypeLegend: React.FC<ObjectTypeLegendProps> = ({ objectType }) => {
             <div
                 className={clsx(classes['legend-item-square'], classes['legend-item-bordered'])}
                 style={{
-                    borderColor: objectType.color,
+                    borderColor: getObjectTypeSquareColor(objectType.color),
                 }}
             />
             {objectType.name}
@@ -29,21 +36,27 @@ const ObjectTypeLegend: React.FC<ObjectTypeLegendProps> = ({ objectType }) => {
 interface CustomZoneLegendProps {
     name: string;
     color: string;
-    withBorder?: boolean;
+    opacity?: number;
 }
 
-const CustomZoneLegend: React.FC<CustomZoneLegendProps> = ({ name, color, withBorder = true }) => {
+const CustomZoneLegend: React.FC<CustomZoneLegendProps> = ({
+    name,
+    color,
+    opacity = DEFAULT_CUSTOM_ZONE_LAYER_OPACITY,
+}) => {
+    const opacities = getCustomZoneOpacities(opacity);
+
     return (
         <li className={classes['legend-item']}>
             <div
                 className={clsx(
                     classes['legend-item-square'],
-                    withBorder ? classes['legend-item-bordered'] : null,
-                    withBorder ? classes['legend-item-square-dashed'] : null,
+                    classes['legend-item-bordered'],
+                    classes['legend-item-square-dashed'],
                 )}
                 style={{
-                    borderColor: `${color}66`,
-                    backgroundColor: `${color}33`,
+                    borderColor: withAlpha(color, opacities.line),
+                    backgroundColor: withAlpha(color, opacities.fill),
                 }}
             />
             {name}
@@ -73,7 +86,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ objectTypes, otherObjec
     return (
         <div className={classes['legends-container']}>
             <div>
-                <h2>Types d&apos;objets</h2>
+                <h2 className="fr-h6">Types d&apos;objets</h2>
 
                 <ul className={classes['legends']}>
                     {objectTypesDisplayed.map((type) => (
@@ -84,22 +97,37 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ objectTypes, otherObjec
                 </ul>
             </div>
             <div className={classes['legends-column']}>
-                <div>
-                    <h2>Zones à enjeux</h2>
+                {customZoneLayers.length ? (
+                    <div>
+                        <h2 className="fr-h6">Zones à enjeux</h2>
 
-                    <ul className={classes['legends']}>
-                        {customZoneLayers.map(({ name, color, customZoneUuids }) => (
-                            <CustomZoneLegend key={customZoneUuids.join(',')} name={name} color={color} />
-                        ))}
-                        <CustomZoneLegend
-                            name="Zones exclues par les filtres"
-                            withBorder={false}
-                            color={CUSTOM_ZONE_NEGATIVE_COLOR}
-                        />
-                    </ul>
-                </div>
+                        <ul className={classes['legends']}>
+                            {customZoneLayers.map(({ name, color, customZoneUuids, opacity }) => (
+                                <CustomZoneLegend
+                                    key={customZoneUuids.join(',')}
+                                    name={name}
+                                    color={color}
+                                    opacity={opacity}
+                                />
+                            ))}
+                            {/* the grey of the map, plain like its fill */}
+                            <li className={classes['legend-item']}>
+                                <div
+                                    className={classes['legend-item-square']}
+                                    style={{
+                                        backgroundColor: withAlpha(
+                                            CUSTOM_ZONE_NEGATIVE_COLOR,
+                                            CUSTOM_ZONE_NEGATIVE_OPACITY,
+                                        ),
+                                    }}
+                                />
+                                Zones exclues par les filtres
+                            </li>
+                        </ul>
+                    </div>
+                ) : null}
                 <div>
-                    <h2>Indications</h2>
+                    <h2 className="fr-h6">Indications</h2>
 
                     <ul className={classes['legends']}>
                         <li className={classes['legend-item']}>
@@ -137,8 +165,9 @@ const Component: React.FC<ComponentProps> = ({ isShowed, setIsShowed }) => {
     return (
         <MapControlCustom
             controlInner="Afficher la légende"
-            controlType="SWITCH"
+            controlType="TOGGLE"
             position="bottom-left"
+            controlClassName={classes.control}
             contentClassName={classes.content}
             containerClassName={classes.container}
             isShowed={isShowed}

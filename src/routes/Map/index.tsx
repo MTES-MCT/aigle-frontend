@@ -3,12 +3,12 @@ import React, { useEffect, useState } from 'react';
 import Header from '@/components/Header';
 import MapComponent from '@/components/Map';
 import Loader from '@/components/ui/Loader';
+import { useClosedControlPlanReset } from '@/routes/ControlPlan/active-plans-query';
 import { useAuth } from '@/store/slices/auth';
 import { useMap } from '@/store/slices/map';
-import { getPageTitle } from '@/utils/html';
+import { getPageTitle, MAIN_CONTENT_ID } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
-import '@mapbox/mapbox-gl-geocoder/dist/mapbox-gl-geocoder.css';
 import classes from './index.module.scss';
 
 // Module state: the route remounts on every visit to /map, the check is once per page load.
@@ -18,6 +18,8 @@ const Component: React.FC = () => {
     const { layers, userLastPosition, initialDetectionObjectUuid, clearInitialDetectionObjectUuid } = useMap();
     // Read once: the store keeps it for the whole page load, and every later mount would reopen that object.
     const [detectionObjectUuidToOpen] = useState(initialDetectionObjectUuid);
+
+    useClosedControlPlanReset();
 
     useEffect(() => {
         if (initialDetectionObjectUuid) {
@@ -54,7 +56,8 @@ const Component: React.FC = () => {
         <>
             <title>{getPageTitle('Carte')}</title>
             <Header />
-            <div className={classes['map-container']}>
+            <main id={MAIN_CONTENT_ID} className={classes['map-container']}>
+                <h1 className="fr-sr-only">Carte des détections</h1>
                 {layers ? (
                     <MapComponent
                         layers={layers}
@@ -65,7 +68,7 @@ const Component: React.FC = () => {
                 ) : (
                     <Loader className={classes.loader} />
                 )}
-            </div>
+            </main>
         </>
     );
 };

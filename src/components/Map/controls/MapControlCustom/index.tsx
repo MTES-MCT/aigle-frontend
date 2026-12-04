@@ -1,11 +1,10 @@
-import { ActionIcon, Switch, Tooltip } from '@mantine/core';
-import { IconX } from '@tabler/icons-react';
 import clsx from 'clsx';
-import React, { PropsWithChildren, useMemo, useRef } from 'react';
+import React, { PropsWithChildren, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ControlPosition, useControl } from 'react-map-gl';
 import classes from './index.module.scss';
 
-type ControlType = 'ACTION_BUTTON' | 'SWITCH' | 'SIMPLE';
+type ControlType = 'TOGGLE' | 'SIMPLE';
 
 interface ComponentProps extends PropsWithChildren {
     position?: ControlPosition;
@@ -13,111 +12,85 @@ interface ComponentProps extends PropsWithChildren {
     controlInner?: React.ReactNode;
     contentClassName?: string;
     containerClassName?: string;
+    // on the mapbox control element itself, e.g. to order it within its corner
+    controlClassName?: string;
     isShowed: boolean;
-    label?: string;
     setIsShowed?: (state: boolean) => void;
-    disabled?: boolean;
 }
 
+// A mapbox control whose content React portals into the map corner, in line with the other controls there.
 const Component: React.FC<ComponentProps> = ({
     position = 'top-left',
-    controlType = 'ACTION_BUTTON',
+    controlType = 'SIMPLE',
     controlInner,
     containerClassName,
     contentClassName,
+    controlClassName,
     isShowed,
-    label,
     setIsShowed,
-    disabled,
     children,
-}) => {
+}: ComponentProps) => {
+    const toggleId = `map-control-${useId()}`;
     const containerRef = useRef<HTMLDivElement>(document.createElement('div'));
-    const controlContainerRef = useRef<HTMLDivElement>(null);
 
     class CustomMapControl implements mapboxgl.IControl {
-        public map?: mapboxgl.Map;
-
-        onAdd(map: mapboxgl.Map): HTMLElement {
-            this.map = map;
-
-            if (controlContainerRef.current) {
-                containerRef.current.appendChild(controlContainerRef.current);
-            }
+        onAdd(): HTMLElement {
             containerRef.current.classList.add('mapboxgl-ctrl');
+            if (controlClassName) {
+                containerRef.current.classList.add(controlClassName);
+            }
             containerRef.current.style.pointerEvents = 'auto';
             return containerRef.current;
         }
 
         onRemove(): void {
-            if (containerRef.current.parentNode) {
-                containerRef.current.parentNode.removeChild(containerRef.current);
-            }
-            this.map = undefined;
+            containerRef.current.parentNode?.removeChild(containerRef.current);
         }
     }
 
     useControl(() => new CustomMapControl(), { position });
 
-    const tooltipPosition = useMemo(() => {
-        if (['top-right', 'top-left'].includes(position)) {
-            return 'bottom';
-        }
-
-        return 'top';
-    }, [position]);
-
-    return (
-        <>
-            {controlType !== 'SIMPLE' ? (
-                <div className={containerClassName} ref={controlContainerRef}>
-                    {controlType === 'ACTION_BUTTON' ? (
-                        <Tooltip label={label} position={tooltipPosition} offset={16}>
-                            <ActionIcon
-                                className={classes.button}
-                                size={36}
-                                variant="white"
-                                onClick={() => setIsShowed && setIsShowed(!isShowed)}
-                                disabled={!!disabled}
-                                aria-label={label}
-                                aria-hidden="true"
-                            >
-                                {controlInner}
-                            </ActionIcon>
-                        </Tooltip>
-                    ) : null}
-                    {controlType === 'SWITCH' ? (
-                        <Tooltip label={label}>
-                            <Switch
-                                label={controlInner}
-                                checked={isShowed}
-                                onChange={(event) => setIsShowed && setIsShowed(event.currentTarget.checked)}
-                                disabled={!!disabled}
-                                aria-label={label}
-                                aria-hidden="true"
-                            />
-                        </Tooltip>
-                    ) : null}
-                </div>
-            ) : null}
-
+    // the content opens above its toggle
+    return createPortal(
+        <div className={classes.inline}>
             <div
                 className={clsx(classes.content, contentClassName, {
                     [classes.showed]: isShowed || controlType === 'SIMPLE',
                 })}
             >
                 {setIsShowed ? (
-                    <ActionIcon
-                        variant="transparent"
-                        className={classes['close-button']}
+                    <button
+                        type="button"
+                        className={clsx(
+                            'fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-close-line',
+                            classes['close-button'],
+                        )}
+                        title="Fermer la section"
                         onClick={() => setIsShowed(false)}
-                        aria-label="Fermer la section"
                     >
-                        <IconX />
-                    </ActionIcon>
+                        Fermer la section
+                    </button>
                 ) : null}
                 {children}
             </div>
-        </>
+            {controlType === 'TOGGLE' ? (
+                <div className={containerClassName}>
+                    <div className="fr-toggle fr-toggle--label-left">
+                        <input
+                            type="checkbox"
+                            className="fr-toggle__input"
+                            id={toggleId}
+                            checked={isShowed}
+                            onChange={(event) => setIsShowed && setIsShowed(event.currentTarget.checked)}
+                        />
+                        <label className="fr-toggle__label" htmlFor={toggleId}>
+                            {controlInner}
+                        </label>
+                    </div>
+                </div>
+            ) : null}
+        </div>,
+        containerRef.current,
     );
 };
 

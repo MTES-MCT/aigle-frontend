@@ -1,0 +1,71 @@
+// the notice title icon (1.5rem) and its margin: the text below lines up with the title
+$icon-offset: 2rem;
+
+.notice {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+// as the header rows: the full width, with their side padding
+.container:global(.fr-container) {
+    max-width: unset;
+
+    @media (min-width: 62em) {
+        padding-right: 2rem;
+        padding-left: 2rem;
+    }
+}
+
+.content {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    // DSFR runs the title and a one-line description together from 36em: here the text is paragraphs
+    :global(.fr-notice__title),
+    :global(.fr-notice__desc) {
+        display: block;
+    }
+}
+
+.body,
+.links {
+    @media (min-width: 36em) {
+        padding-left: $icon-offset;
+    }
+}
+
+.body {
+    margin-top: 0.25rem;
+
+    p,
+    li {
+        margin: 0;
+
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    p + p,
+    p + ul,
+    p + ol,
+    ul + p,
+    ol + p {
+        margin-top: 0.5rem;
+    }
+
+    ul,
+    ol {
+        margin: 0;
+        padding-left: 1.25rem;
+    }
+
+    a {
+        color: inherit;
+    }
+}
+
+// the buttons keep the bottom margin of the shared .fr-btns-group rule: the group takes it back
+.links:global(.fr-btns-group) {
+    margin-top: 0.75rem;
+    margin-bottom: -0.5rem;
+}

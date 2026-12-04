@@ -1,0 +1,88 @@
+.container {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.5rem;
+
+    /* the back link's icon on the edge of the content, not its padding */
+    > button {
+        align-self: flex-start;
+
+        margin-left: -0.75rem;
+    }
+
+    /* the container's gap spaces the stepper, which lines up with the criteria under it */
+    > [class~='fr-stepper'] {
+        max-width: var(--control-plan-measure);
+        margin-bottom: 0;
+    }
+}
+
+.loader {
+    margin: 1.5rem 0;
+}
+
+.form {
+    max-width: var(--control-plan-measure);
+
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+}
+
+.error-list {
+    margin: 0.5rem 0 0;
+}
+
+/* the count and the actions of the criteria stay at the bottom of the screen while they scroll */
+.bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+
+    padding: 1rem 0;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+
+    background-color: var(--background-default-grey);
+    box-shadow: 0 -1px 0 0 var(--border-default-grey);
+}
+
+/* the bin just left of the button */
+.bar-actions {
+    flex: 0 0 auto;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.count {
+    flex: 1 1 22rem;
+    min-width: 0;
+}
+
+.count-main {
+    margin: 0;
+}
+
+.count-detail,
+.count-pending {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    color: var(--text-mention-grey);
+}
+
+.count-detail {
+    margin: 0;
+}
+
+@media (max-width: 47.99em) {
+    .bar {
+        padding: 0.75rem 0;
+    }
+}

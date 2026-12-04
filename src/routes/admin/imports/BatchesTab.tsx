@@ -6,9 +6,9 @@ import SoloAccordion from '@/components/SoloAccordion';
 import DateInfo from '@/components/ui/DateInfo';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { DataDeploymentBatchItem } from '@/models/data-deployment';
-import { Anchor, Group, Input, Table } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
-import { DeployStatusBadge, ItemDeployButton } from './shared';
+import { Anchor, Group, Table } from '@mantine/core';
+import { DeployStatusBadge, ItemDeployButton, SearchInput } from './shared';
+import { GEOZONE_SEARCH_MATCHES } from './utils';
 
 interface DataFilter {
     q: string;
@@ -28,18 +28,17 @@ const Component: React.FC = () => {
             layout="auto"
             SoloAccordion={
                 <SoloAccordion indicatorShown={!!filter.q}>
-                    <Input
-                        placeholder="Rechercher un batch"
-                        leftSection={<IconSearch size={16} />}
+                    <SearchInput
+                        placeholder="Rechercher un batch, une collectivité, un id…"
+                        matches={['nom du batch', 'id de batch, de run ou de plan', ...GEOZONE_SEARCH_MATCHES]}
                         value={filter.q}
-                        onChange={(event) => {
-                            const value = event.currentTarget.value;
-                            setFilter((filter) => ({ ...filter, q: value }));
-                        }}
+                        onChange={(q) => setFilter((filter) => ({ ...filter, q }))}
                     />
                 </SoloAccordion>
             }
             tableHeader={[
+                <Table.Th key="id">Id</Table.Th>,
+                <Table.Th key="runId">Id run</Table.Th>,
                 <Table.Th key="createdAt">Date création</Table.Th>,
                 <Table.Th key="name">Batch</Table.Th>,
                 <Table.Th key="geozone">Collectivité</Table.Th>,
@@ -48,6 +47,8 @@ const Component: React.FC = () => {
                 <Table.Th key="actions" />,
             ]}
             tableBodyRenderFns={[
+                (item: DataDeploymentBatchItem) => item.id,
+                (item: DataDeploymentBatchItem) => item.runId ?? '—',
                 (item: DataDeploymentBatchItem) => (item.createdAt ? <DateInfo date={item.createdAt} /> : '—'),
                 (item: DataDeploymentBatchItem) => item.name ?? '—',
                 (item: DataDeploymentBatchItem) => item.geozoneName ?? '—',
@@ -68,6 +69,8 @@ const Component: React.FC = () => {
                                     ? dataDeploymentEndpoints.runBatch(String(item.geozoneId), item.id)
                                     : null
                             }
+                            pickGeozoneEndpoint={dataDeploymentEndpoints.runBatchOnGeozone(item.id)}
+                            geozoneName={item.geozoneName}
                             kind="batch"
                             name={item.name}
                             deployable={item.deployStatus === 'NOT_DEPLOYED'}

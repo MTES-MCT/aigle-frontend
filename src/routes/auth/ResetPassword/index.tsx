@@ -1,48 +1,40 @@
-import { Alert, Button, TextInput } from '@mantine/core';
-import { UseFormReturnType, isEmail, useForm } from '@mantine/form';
+import { isEmail, useForm, UseFormReturnType } from '@mantine/form';
 import React, { useState } from 'react';
 
 import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
-import ErrorCard from '@/components/ui/ErrorCard';
-import InfoCard from '@/components/ui/InfoCard';
-import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause } from '@/routes/auth/errors';
+import Input from '@/components/dsfr/Input';
+import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause, toFieldError } from '@/routes/auth/errors';
 import api, { ApiError } from '@/utils/api';
-import { DEFAULT_ROUTE } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
-import { IconMailCheck } from '@tabler/icons-react';
-import { UseMutationResult, useMutation } from '@tanstack/react-query';
+import { useMutation, UseMutationResult } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import classes from './index.module.scss';
+
+const BackToLogin: React.FC = () => (
+    <p className="fr-mt-4w fr-mb-0">
+        <Link className="fr-link fr-icon-arrow-left-line fr-link--icon-left" to="/login">
+            Retour à la connexion
+        </Link>
+    </p>
+);
 
 interface SuccessProps {
     email: string;
 }
 
-const Success: React.FC<SuccessProps> = ({ email }) => {
-    return (
-        <LayoutAuth title="Mot de passe oublié">
-            <Alert
-                mt="md"
-                variant="light"
-                color="green"
-                title="Email de réinitialisation envoyé"
-                className={classes['success-card']}
-                icon={<IconMailCheck />}
-            >
-                <p>
-                    Un lien de réinitialisation de mot de passe vient d&apos;être envoyé à <b>{email}</b> si votre
-                    addresse est bien associée à un compte
-                </p>
-            </Alert>
-
-            <Button component={Link} to={DEFAULT_ROUTE} mt="md">
-                Retour à la page d&apos;accueil
-            </Button>
-        </LayoutAuth>
-    );
-};
+const Success: React.FC<SuccessProps> = ({ email }) => (
+    <LayoutAuth title="Mot de passe oublié" heading="Mot de passe oublié">
+        <div className="fr-alert fr-alert--success" role="status">
+            <h2 className="fr-alert__title">Courriel envoyé</h2>
+            <p>
+                Si <b>{email}</b> est l’adresse d’un compte AIGLE, un lien pour choisir un nouveau mot de passe vient
+                d’y être envoyé.
+            </p>
+        </div>
+        <BackToLogin />
+    </LayoutAuth>
+);
 
 interface FormValues {
     email: string;
@@ -98,31 +90,41 @@ const Component: React.FC = () => {
     }
 
     return (
-        <LayoutAuth>
-            <InfoCard withCloseButton={false} className={classes['info-card']}>
-                <p>Entrer votre adresse email pour réinitialiser votre mot de passe</p>
-                <p>Si votre addresse est associée à un compte, vous recevrez un recevoir un mail de réinitialisation</p>
-            </InfoCard>
+        <LayoutAuth title="Mot de passe oublié" heading="Mot de passe oublié">
+            <p className="fr-mb-3w">
+                Saisissez l’adresse électronique de votre compte : vous recevrez un lien pour choisir un nouveau mot de
+                passe.
+            </p>
 
-            <form className={classes.form} onSubmit={form.onSubmit(handleSubmit)}>
-                {errorMessage ? <ErrorCard className={classes['error-card']}>{errorMessage}</ErrorCard> : null}
-                <TextInput
-                    withAsterisk
-                    label="Email"
-                    placeholder="jean.dupont@email.com"
-                    key={form.key('email')}
-                    {...form.getInputProps('email')}
+            <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
+                {errorMessage ? (
+                    <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+                        <p>{errorMessage}</p>
+                    </div>
+                ) : null}
+
+                <Input
+                    label="Adresse électronique"
+                    hint="Format attendu : nom@domaine.fr"
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    aria-required
+                    value={form.values.email}
+                    onChange={(event) => form.setFieldValue('email', event.currentTarget.value)}
+                    error={toFieldError(form.errors.email)}
                 />
-                <div className="form-actions">
-                    <Button
-                        disabled={mutation.status === 'pending'}
-                        loading={mutation.status === 'pending'}
-                        type="submit"
-                    >
-                        Réinitialiser le mot de passe
-                    </Button>
-                </div>
+                <ul className="fr-btns-group">
+                    <li>
+                        <button className="fr-btn fr-mt-2v" type="submit" disabled={mutation.isPending}>
+                            {mutation.isPending ? 'Envoi…' : 'Recevoir le lien'}
+                        </button>
+                    </li>
+                </ul>
             </form>
+
+            <BackToLogin />
         </LayoutAuth>
     );
 };

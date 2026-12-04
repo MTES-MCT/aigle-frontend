@@ -1,0 +1,126 @@
+.container {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.title {
+    margin: 0;
+
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+}
+
+.hint {
+    margin: 0;
+
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    color: var(--text-mention-grey);
+}
+
+.fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    border: 0;
+}
+
+/* a legend is no flex item: it carries the gap to the options itself */
+.legend {
+    margin: 0;
+    padding: 0 0 0.75rem;
+
+    font-weight: 700;
+
+    [class~='fr-hint-text'] {
+        margin-top: 0.25rem;
+
+        font-weight: 400;
+    }
+}
+
+.select-all {
+    align-self: flex-start;
+}
+
+/* two columns from a tablet on: eight types read in four lines, each name beside its own swatch */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem 1.5rem;
+}
+
+.value {
+    margin: 0;
+}
+
+.checkbox {
+    margin: 0;
+}
+
+/* a checkbox and its « ? »: the button stays on the label's first line */
+.option-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+}
+
+/* the swatch follows the name: on its left it read as a second checkbox */
+.type-label,
+.zone-label {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.number-field {
+    margin: 0;
+
+    input {
+        max-width: 20rem;
+    }
+}
+
+.error {
+    margin: 0;
+}
+
+.subtitle {
+    margin: 0;
+
+    font-weight: 700;
+
+    [class~='fr-hint-text'] {
+        margin-top: 0.25rem;
+
+        font-weight: 400;
+    }
+}
+
+/* « Autres critères » and its two choices, set apart from the required ones above */
+.others {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.taken {
+    max-width: 48rem;
+}
+
+/* the alert's own padding ends at its text: the button keeps a step from the edge */
+.taken-action {
+    margin: 0.5rem 0 0.5rem;
+}

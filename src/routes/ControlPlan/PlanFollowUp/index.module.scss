@@ -1,0 +1,43 @@
+.alert {
+    margin: 0;
+}
+
+/* the title of the plan over its name and date, its actions on their right */
+.heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+}
+
+.heading-text {
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.title {
+    margin: 0;
+
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+}
+
+/* the picture of the figures beside it, as wide as the bar leaves it */
+.progress {
+    flex: 1 1 12rem;
+}
+
+.head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.25rem 1rem;
+
+    > [class~='fr-btn'] {
+        white-space: nowrap;
+    }
+}

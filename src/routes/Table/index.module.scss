@@ -1,0 +1,78 @@
+@use '@/constants.scss' as constants;
+
+// the side panel is the first column, the table takes the rest of the width
+.page {
+    display: flex;
+
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: constants.$header-height;
+}
+
+.content {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    padding: constants.$content-padding;
+}
+
+.search {
+    padding: 0 1rem 1rem;
+}
+
+.search-notice[class~='fr-alert'] {
+    margin-top: 1rem;
+
+    // the app shrinks paragraphs: the alert gets the DSFR size back
+    p {
+        font-size: 0.875rem;
+        line-height: 1.5rem;
+    }
+}
+
+// the bulk edit switch on the left, the exports on the right
+.toolbar {
+    margin-bottom: 1.5rem;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+
+    [class~='fr-btns-group'] {
+        margin-bottom: -0.75rem;
+    }
+
+    > [class~='fr-toggle'] {
+        flex: 0 0 auto;
+
+        label {
+            white-space: nowrap;
+        }
+    }
+}
+
+// floats over the table, clear of the side panel (`--table-side-panel-open` is set on .page)
+.edit-selection {
+    position: fixed;
+    bottom: constants.$content-padding;
+    left: calc(
+        var(--table-side-panel-open, 0) * #{constants.$map-side-panel-width} + #{constants.$map-side-panel-rail-width + constants.$content-padding}
+    );
+
+    // under the side panel, which covers the page below 992px
+    z-index: 170;
+
+    transition: left constants.$map-side-panel-slide-duration ease;
+
+    [class~='fr-btn'] {
+        box-shadow: var(--lifted-shadow);
+    }
+}
+
+@media screen and (max-width: 992px) {
+    .edit-selection {
+        left: constants.$map-side-panel-rail-width + constants.$content-padding;
+    }
+}

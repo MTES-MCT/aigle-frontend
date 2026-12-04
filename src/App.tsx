@@ -31,8 +31,17 @@ import ProtectedRoute from '@/utils/ProtectedRoute';
 import { getStoredUserGroupUuid, isScopeDisabledPath, setScopedUserGroupUuid } from '@/utils/scope';
 import { getFilterTrackingName, PAGE_TRACKING_TITLES, TRACKING_CATEGORIES } from '@/utils/tracking';
 import * as Sentry from '@sentry/react';
-import React, { useCallback, useEffect, useState } from 'react';
-import { matchRoutes, Navigate, Route, BrowserRouter as Router, Routes, useLocation } from 'react-router-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+    createBrowserRouter,
+    matchRoutes,
+    Navigate,
+    Route,
+    RouterProvider,
+    Routes,
+    useLocation,
+    useRouteError,
+} from 'react-router-dom';
 
 declare global {
     interface Window {
@@ -227,6 +236,7 @@ const FILTER_DIMENSION_TRACKING_NAMES: Record<ObjectsFilterLinkDimension, string
     statuses: 'statuts',
     objectTypes: 'types d’objets',
     zones: 'zones',
+    controlPlan: 'plan de contrôle',
 };
 
 // Bootstrap runs again on a login after a session expiry, and twice under StrictMode.
@@ -291,7 +301,7 @@ const keepEntryLinkAcrossLogout = () => {
 };
 
 /** How the page was entered: a detection link, a filtered view, a link whose filter could not be applied. */
-const trackEntryLink = (pathname: string, search: string, mapSettings: MapSettings) => {
+const trackEntryLink = (pathname: string, search: string, mapSettings: MapSettings, canAccessControlPlan: boolean) => {
     if (entryLinkHandled) {
         return;
     }
@@ -325,6 +335,7 @@ const trackEntryLink = (pathname: string, search: string, mapSettings: MapSettin
         Array.from(visibleObjectTypesUuids),
         getInitialMapGeoCustomZoneLayers(mapSettings).flatMap(({ customZoneUuids }) => customZoneUuids),
         allObjectTypes.map(({ uuid }) => uuid),
+        canAccessControlPlan,
     );
 
     // Every load writes the filter into the url, so a plain bookmark holds the default one.
@@ -346,6 +357,79 @@ const trackEntryLink = (pathname: string, search: string, mapSettings: MapSettin
                 .join(' + ')}`,
         );
     }
+};
+
+const AppRoutes: React.FC = () => {
+    const { isAuthenticated } = useAuth();
+    const isAuthenticated_ = isAuthenticated();
+
+    return (
+        <>
+            <SupportWidgetsVisibility />
+            <MatomoUrlSync />
+            <Routes>
+                <Route index element={<Navigate to="/map" replace />} />
+                <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+                {allRoutes.map((route) => {
+                    const { path, component: Component, requiresAuth = true } = route;
+
+                    if (requiresAuth === false) {
+                        return (
+                            <Route
+                                key={path}
+                                path={path}
+                                element={isAuthenticated_ ? <Navigate to={DEFAULT_ROUTE} /> : <Component />}
+                            />
+                        );
+                    }
+
+                    return (
+                        <Route
+                            key={path}
+                            path={path}
+                            element={
+                                <ProtectedRoute route={route}>
+                                    <Component />
+                                </ProtectedRoute>
+                            }
+                        />
+                    );
+                })}
+                <Route
+                    path="*"
+                    element={
+                        <ProtectedRoute>
+                            <NotFound />
+                        </ProtectedRoute>
+                    }
+                />
+            </Routes>
+        </>
+    );
+};
+
+// No error page of its own: a render error still crashes the app, where Sentry reports it.
+const RethrowRouteError: React.FC = () => {
+    throw useRouteError();
+};
+
+/**
+ * A data router, which useBlocker needs (admin forms with unsaved changes). Created on mount, like the
+ * <BrowserRouter> it replaces: the bootstrap rewrites the url behind the loader.
+ */
+const AppRouter: React.FC = () => {
+    const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter>>();
+
+    useLayoutEffect(() => {
+        const router = createBrowserRouter([
+            { path: '*', element: <AppRoutes />, errorElement: <RethrowRouteError /> },
+        ]);
+        setRouter(router);
+
+        return () => router.dispose();
+    }, []);
+
+    return router ? <RouterProvider router={router} /> : null;
 };
 
 const App: React.FC = () => {
@@ -417,9 +501,10 @@ const App: React.FC = () => {
             }
 
             const mapSettings = await api<MapSettings>(mapEndpoints.settings);
-            setMapSettings(mapSettings);
-            setStatisticsMapSettings(mapSettings);
-            trackEntryLink(entryPathname, entrySearch, mapSettings);
+            const canAccessControlPlan = useAuth.getState().canAccessControlPlan();
+            setMapSettings(mapSettings, canAccessControlPlan);
+            setStatisticsMapSettings(mapSettings, canAccessControlPlan);
+            trackEntryLink(entryPathname, entrySearch, mapSettings, canAccessControlPlan);
             removeDetectionObjectUuidFromUrl();
         } catch (err) {
             console.error(err);
@@ -466,49 +551,7 @@ const App: React.FC = () => {
         return <Loader fullScreen />;
     }
 
-    return (
-        <Router>
-            <SupportWidgetsVisibility />
-            <MatomoUrlSync />
-            <Routes>
-                <Route index element={<Navigate to="/map" replace />} />
-                <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
-                {allRoutes.map((route) => {
-                    const { path, component: Component, requiresAuth = true } = route;
-
-                    if (requiresAuth === false) {
-                        return (
-                            <Route
-                                key={path}
-                                path={path}
-                                element={isAuthenticated_ ? <Navigate to={DEFAULT_ROUTE} /> : <Component />}
-                            />
-                        );
-                    }
-
-                    return (
-                        <Route
-                            key={path}
-                            path={path}
-                            element={
-                                <ProtectedRoute route={route}>
-                                    <Component />
-                                </ProtectedRoute>
-                            }
-                        />
-                    );
-                })}
-                <Route
-                    path="*"
-                    element={
-                        <ProtectedRoute>
-                            <NotFound />
-                        </ProtectedRoute>
-                    }
-                />
-            </Routes>
-        </Router>
-    );
+    return <AppRouter />;
 };
 
 export default App;

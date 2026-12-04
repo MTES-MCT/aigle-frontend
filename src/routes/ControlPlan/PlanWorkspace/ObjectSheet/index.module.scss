@@ -1,0 +1,58 @@
+.container {
+    height: 100%;
+
+    display: flex;
+    flex-direction: column;
+
+    background-color: var(--background-default-grey);
+}
+
+/* the AIGLE sheet scrolls on its own, the way on stays in view */
+.detail {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* the bar of the list beside it, line for line: same height, same rule above, same buttons */
+/* the bar of the list beside it, line for line: same height, same rule above, an icon before the main button */
+.footer {
+    flex: 0 0 auto;
+    padding: 0.75rem 1rem;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+
+    box-shadow: inset 0 1px 0 0 var(--border-default-grey);
+}
+
+/* gives way to the buttons, cut short rather than pushing them to a line of their own */
+.progress {
+    flex: 1 1 0;
+    min-width: 6rem;
+
+    > p {
+        margin: 0;
+        overflow: hidden;
+
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+.left {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    color: var(--text-mention-grey);
+}
+
+/* on the right edge, wrapped under the text or not */
+.actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}

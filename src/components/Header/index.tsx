@@ -1,25 +1,30 @@
-import React from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
+import aigleLogoImg from '@/assets/logo.png';
 import marianneImg from '@/assets/marianne.svg';
+import Collapse from '@/components/dsfr/Collapse';
+import SiteBanner from '@/components/SiteBanner';
 import UserGroupSelector from '@/components/UserGroupSelector';
 import { UserRole } from '@/models/user';
+import { trackContact } from '@/routes/HelpCenter/tracking';
+import { CONTACT_EMAIL } from '@/routes/HelpCenter/utils';
 import { useAuth } from '@/store/slices/auth';
 import { useMap } from '@/store/slices/map';
+import { isBrevoChatEnabled, openBrevoChat } from '@/utils/brevo';
 import { ENVIRONMENT } from '@/utils/constants';
+import { isEscapeKeptByFocusedField, lockPageScroll, MAIN_CONTENT_ID } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
 import { isScopeBoundaryCrossed } from '@/utils/scope';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
-import { Burger } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
-import { IconAdjustments, IconHelp, IconMap, IconReportAnalytics, IconTable } from '@tabler/icons-react';
 import clsx from 'clsx';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import classes from './index.module.scss';
 
 const getSearchParamsForPath = (path: string) => {
     if (path.startsWith('/admin')) {
         return '';
     }
+
     return window.location.search;
 };
 
@@ -33,11 +38,11 @@ const isFullLoadNeeded = (userRole: UserRole | undefined, path: string) =>
     isScopeBoundaryCrossed(window.location.pathname, path) &&
     (userRole === 'SUPER_ADMIN' || !useMap.getState().settings);
 
-const NavMenu: React.FC = () => {
-    const { userMe, logout } = useAuth();
+const useNavigateKeepingScope = () => {
+    const { userMe } = useAuth();
     const navigate = useNavigate();
 
-    const handleNavigate = (path: string) => (e: React.MouseEvent) => {
+    return (path: string) => (e: React.MouseEvent) => {
         if (isFullLoadNeeded(userMe?.userRole, path)) {
             return;
         }
@@ -45,155 +50,380 @@ const NavMenu: React.FC = () => {
         e.preventDefault();
         navigate(`${path}${getSearchParamsForPath(path)}`);
     };
+};
+
+const MainNav: React.FC = () => {
+    const { pathname } = useLocation();
+    const handleNavigate = useNavigateKeepingScope();
+    // subscribed to userMe so that the entry follows a refreshed profile
+    const { userMe, canAccessControlPlan } = useAuth();
+
+    const items = [
+        { path: '/map', label: 'Carte' },
+        { path: '/table', label: 'Tableau' },
+        ...(userMe && canAccessControlPlan() ? [{ path: '/control-plan', label: 'Plan de contrôle' }] : []),
+        { path: '/statistics', label: 'Statistiques' },
+    ];
 
     return (
-        <>
-            <ul className="fr-btns-group">
-                {userMe?.userRole === 'SUPER_ADMIN' ? (
-                    <li className={classes['group-selector-li']}>
-                        <UserGroupSelector />
-                    </li>
-                ) : null}
-                <li>
-                    <a className="fr-btn fr-btn--tertiary-no-outline" href="/map" onClick={handleNavigate('/map')}>
-                        <IconMap className={classes['link-icon']} size={16} />
-                        Carte
-                    </a>
-                </li>
-                <li>
-                    <a
-                        className="fr-btn fr-btn--tertiary-no-outline"
-                        href="/statistics"
-                        onClick={handleNavigate('/statistics')}
-                    >
-                        <IconReportAnalytics className={classes['link-icon']} size={16} />
-                        Stats
-                    </a>
-                </li>
-                <li>
-                    <a className="fr-btn fr-btn--tertiary-no-outline" href="/table" onClick={handleNavigate('/table')}>
-                        <IconTable className={classes['link-icon']} size={16} />
-                        Tableau
-                    </a>
-                </li>
-                <li>
-                    <a className="fr-btn fr-btn--tertiary-no-outline" href="/help" onClick={handleNavigate('/help')}>
-                        <IconHelp className={classes['link-icon']} size={16} />
-                        Besoin d&apos;aide
-                    </a>
-                </li>
-            </ul>
-
-            <ul className="fr-btns-group">
-                {userMe?.userRole && ['ADMIN', 'SUPER_ADMIN'].includes(userMe.userRole) ? (
-                    <li>
+        <nav className="fr-nav" role="navigation" aria-label="Menu principal">
+            <ul className="fr-nav__list">
+                {items.map(({ path, label }) => (
+                    <li className="fr-nav__item" key={path}>
                         <a
-                            className="fr-btn fr-btn--tertiary-no-outline"
-                            href="/admin"
-                            onClick={handleNavigate('/admin')}
+                            className="fr-nav__link"
+                            href={path}
+                            onClick={handleNavigate(path)}
+                            aria-current={pathname.startsWith(path) ? 'page' : undefined}
                         >
-                            <IconAdjustments className={classes['link-icon']} size={16} />
-                            Admin
+                            {label}
                         </a>
                     </li>
-                ) : null}
-                <li>
-                    <a
-                        className="fr-btn fr-icon-lock-line fr-btn--tertiary-no-outline"
-                        href="/"
-                        onClick={() => {
-                            trackEvent(TRACKING_CATEGORIES.account, 'Session fermée', 'Déconnexion');
-                            logout();
-                        }}
-                    >
-                        Se déconnecter
-                    </a>
-                </li>
+                ))}
             </ul>
-        </>
+        </nav>
     );
 };
 
-const Component: React.FC = () => {
-    const navigate = useNavigate();
-    const { userMe } = useAuth();
+const UserMenu: React.FC = () => {
+    const { userMe, logout } = useAuth();
+    // QuickAccessLinks is rendered twice (header row + menu modal), so the id has to be
+    // per-instance or aria-controls resolves to the other, hidden panel.
+    const panelId = `user-menu-${useId()}`;
+    const [opened, setOpened] = useState(false);
+    const containerRef = useRef<HTMLLIElement>(null);
+    const handleNavigate = useNavigateKeepingScope();
+    const isAdmin = !!userMe?.userRole && ['ADMIN', 'SUPER_ADMIN'].includes(userMe.userRole);
 
-    const [burgerOpened, { toggle: toggleBurgerOpened }] = useDisclosure();
+    useEffect(() => {
+        if (!opened) {
+            return;
+        }
+
+        const closeOnOutsideClick = (event: MouseEvent) => {
+            if (!containerRef.current?.contains(event.target as Node)) {
+                setOpened(false);
+            }
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOpened(false);
+            }
+        };
+
+        document.addEventListener('mousedown', closeOnOutsideClick);
+        document.addEventListener('keydown', closeOnEscape);
+
+        return () => {
+            document.removeEventListener('mousedown', closeOnOutsideClick);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [opened]);
+
+    if (!userMe) {
+        return null;
+    }
 
     return (
-        <header role="banner" className={clsx(classes.container, 'fr-header')}>
-            <div className="fr-header__body">
-                <div className="fr-container">
-                    <div className="fr-header__body-row">
-                        <div className="fr-header__brand">
-                            <img
-                                className="fr-header__brand-top fr-hidden-lg"
-                                src={marianneImg}
-                                alt="République française"
-                            />
-                            <div className="fr-header__brand-top fr-hidden fr-unhidden-lg">
-                                <div className="fr-header__logo">
-                                    <p className="fr-logo">
-                                        Ministère de
-                                        <br />
-                                        la transition
-                                        <br />
-                                        écologique
-                                    </p>
+        <li className={classes['user-menu']} ref={containerRef}>
+            <button
+                type="button"
+                className="fr-btn fr-btn--tertiary-no-outline fr-icon-arrow-down-s-line fr-btn--icon-right"
+                aria-expanded={opened}
+                aria-controls={panelId}
+                onClick={() => setOpened((prev) => !prev)}
+            >
+                <span className={classes['user-menu-email']}>{userMe.email}</span>
+            </button>
+            <Collapse id={panelId} expanded={opened} className={clsx('fr-menu', classes['user-menu-panel'])}>
+                <ul className={clsx('fr-menu__list', classes['user-menu-list'])}>
+                    {isAdmin ? (
+                        <li>
+                            <a className="fr-nav__link" href="/admin" onClick={handleNavigate('/admin')}>
+                                Administration
+                            </a>
+                        </li>
+                    ) : null}
+                    <li>
+                        <button
+                            type="button"
+                            className="fr-nav__link"
+                            onClick={() => {
+                                trackEvent(TRACKING_CATEGORIES.account, 'Session fermée', 'Déconnexion');
+                                // like the former `href="/"` link: the next login does not land on this session's page
+                                logout({ redirectTo: '/', endProConnectSession: true });
+                            }}
+                        >
+                            Se déconnecter
+                        </button>
+                    </li>
+                </ul>
+            </Collapse>
+        </li>
+    );
+};
+
+interface QuickAccessLinksProps {
+    // the header row on desktop; the menu modal stacks them as DSFR does
+    inline?: boolean;
+    // opening the chat from the menu modal closes it, or the chat would sit behind its focus trap
+    onChatOpen?: () => void;
+}
+
+const CONTACT_BUTTON_CLASSES = 'fr-btn fr-btn--tertiary-no-outline fr-icon-question-answer-line fr-btn--icon-left';
+
+const QuickAccessLinks: React.FC<QuickAccessLinksProps> = ({ inline = false, onChatOpen }) => {
+    const { userMe } = useAuth();
+    const handleNavigate = useNavigateKeepingScope();
+
+    return (
+        <ul className={clsx('fr-btns-group', inline && 'fr-btns-group--inline')}>
+            {userMe?.userRole === 'SUPER_ADMIN' ? (
+                <li>
+                    <UserGroupSelector />
+                </li>
+            ) : null}
+            <li>
+                {isBrevoChatEnabled ? (
+                    <button
+                        type="button"
+                        className={CONTACT_BUTTON_CLASSES}
+                        onClick={() => {
+                            trackContact(TRACKING_CATEGORIES.support, 'Tchat');
+                            onChatOpen?.();
+                            openBrevoChat(CONTACT_EMAIL);
+                        }}
+                    >
+                        Nous contacter
+                    </button>
+                ) : (
+                    <a
+                        className={CONTACT_BUTTON_CLASSES}
+                        href={`mailto:${CONTACT_EMAIL}`}
+                        onClick={() => trackContact(TRACKING_CATEGORIES.support, 'Courriel')}
+                    >
+                        Nous contacter
+                    </a>
+                )}
+            </li>
+            <li>
+                <a
+                    className="fr-btn fr-btn--tertiary-no-outline fr-icon-question-line fr-btn--icon-left"
+                    href="/help"
+                    onClick={handleNavigate('/help')}
+                >
+                    Aide
+                </a>
+            </li>
+            <UserMenu />
+        </ul>
+    );
+};
+
+// The header navigation, also the target of the « Menu » skip link: the nav row on desktop, the menu
+// modal below the DSFR lg breakpoint.
+const MENU_ID = 'header-navigation';
+const MENU_BUTTON_ID = 'header-menu-button';
+const DESKTOP_MEDIA_QUERY = '(min-width: 62em)';
+const FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// The DSFR header menu modal without the DSFR JS. It also closes on a navigation and at the desktop
+// breakpoint, where the same element is the nav row.
+const useMenuModal = () => {
+    const { key: locationKey } = useLocation();
+    const [opened, setOpened] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => setOpened(false), [locationKey]);
+
+    useEffect(() => {
+        const menu = menuRef.current;
+
+        if (!opened || !menu) {
+            return;
+        }
+
+        const unlockPageScroll = lockPageScroll();
+        const desktop = window.matchMedia(DESKTOP_MEDIA_QUERY);
+        const getFocusables = () =>
+            Array.from(menu.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+                (element) => element.getClientRects().length > 0,
+            );
+
+        getFocusables()[0]?.focus();
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            // a dialog opened from the menu (the group selector) keeps its own keys
+            if (!menu.contains(document.activeElement) && document.activeElement?.closest('[role="dialog"]')) {
+                return;
+            }
+
+            if (event.key === 'Escape' && !isEscapeKeptByFocusedField()) {
+                setOpened(false);
+                return;
+            }
+
+            if (event.key !== 'Tab') {
+                return;
+            }
+
+            const focusables = getFocusables();
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+
+            if (!first) {
+                return;
+            }
+
+            if (event.shiftKey && (document.activeElement === first || !menu.contains(document.activeElement))) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !menu.contains(document.activeElement))) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+        const closeOnDesktop = () => {
+            if (desktop.matches) {
+                setOpened(false);
+            }
+        };
+
+        document.addEventListener('keydown', onKeyDown);
+        desktop.addEventListener('change', closeOnDesktop);
+
+        return () => {
+            document.removeEventListener('keydown', onKeyDown);
+            desktop.removeEventListener('change', closeOnDesktop);
+            unlockPageScroll();
+
+            if (menu.contains(document.activeElement)) {
+                buttonRef.current?.focus();
+            }
+        };
+    }, [opened]);
+
+    return { opened, setOpened, menuRef, buttonRef };
+};
+
+interface ComponentProps {
+    // the admin section has its own navigation: no nav row there
+    mainNav?: boolean;
+}
+
+const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
+    const handleNavigate = useNavigateKeepingScope();
+    const menu = useMenuModal();
+
+    return (
+        <>
+            {/* DSFR skip links, first thing on the page */}
+            <div className="fr-skiplinks">
+                <nav className="fr-container" role="navigation" aria-label="Accès rapide">
+                    <ul className="fr-skiplinks__list">
+                        <li>
+                            <a className="fr-link" href={`#${MAIN_CONTENT_ID}`}>
+                                Contenu
+                            </a>
+                        </li>
+                        {mainNav ? (
+                            <li>
+                                <a className="fr-link" href={`#${MENU_ID}`}>
+                                    Menu
+                                </a>
+                            </li>
+                        ) : null}
+                    </ul>
+                </nav>
+            </div>
+            <header role="banner" className={clsx('fr-header', !mainNav && classes['header-without-nav'])}>
+                {/* the DSFR notice goes above the header */}
+                <SiteBanner />
+                <div className="fr-header__body">
+                    <div className="fr-container">
+                        <div className="fr-header__body-row">
+                            <div className="fr-header__brand">
+                                <div className="fr-header__brand-top">
+                                    <div className="fr-header__logo">
+                                        <img
+                                            className={classes['marianne-logo']}
+                                            src={marianneImg}
+                                            alt="République française"
+                                        />
+                                    </div>
+                                    <div className="fr-header__navbar">
+                                        <button
+                                            ref={menu.buttonRef}
+                                            id={MENU_BUTTON_ID}
+                                            type="button"
+                                            className="fr-btn--menu fr-btn"
+                                            title="Menu"
+                                            aria-controls={MENU_ID}
+                                            aria-haspopup="dialog"
+                                            data-fr-opened={menu.opened}
+                                            onClick={() => menu.setOpened(true)}
+                                        >
+                                            Menu
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="fr-header__service">
+                                    <a
+                                        href="/"
+                                        title="Accueil - Aigle - Ministère de la transition écologique"
+                                        onClick={handleNavigate('/')}
+                                    >
+                                        <p className={clsx('fr-header__service-title', classes['service-title'])}>
+                                            <img className={classes['aigle-logo']} src={aigleLogoImg} alt="Aigle" />
+                                            <span className="fr-badge fr-badge--sm fr-badge--green-menthe">BETA</span>
+                                            {ENVIRONMENT === 'preprod' ? (
+                                                <span className="fr-badge fr-badge--sm fr-badge--warning">
+                                                    pré-prod
+                                                </span>
+                                            ) : null}
+                                        </p>
+                                    </a>
                                 </div>
                             </div>
-                            <div className="fr-header__service">
-                                <a
-                                    href="/"
-                                    title="Accueil - Aigle - Ministère de la transition écologique"
-                                    onClick={(e) => {
-                                        if (isFullLoadNeeded(userMe?.userRole, '/')) {
-                                            return;
-                                        }
 
-                                        e.preventDefault();
-                                        navigate(`/${getSearchParamsForPath('/')}`);
-                                    }}
-                                >
-                                    <p className="fr-header__service-title">
-                                        Aigle <span className="fr-badge fr-badge--green-menthe">BETA</span>
-                                        {ENVIRONMENT === 'preprod' ? (
-                                            <span className="fr-badge fr-badge--warning">pré-prod</span>
-                                        ) : null}
-                                    </p>
-                                </a>
-                                <p className="fr-header__service-tagline fr-hidden fr-unhidden-xl">
-                                    Détection par IA des irr.
-                                    <br />
-                                    d&apos;occupation du sol
-                                </p>
-                            </div>
-                        </div>
-
-                        <Burger
-                            opened={burgerOpened}
-                            onClick={toggleBurgerOpened}
-                            hiddenFrom="md"
-                            size="sm"
-                            mr="md"
-                            ml="md"
-                        />
-
-                        <div className="fr-header__tools">
-                            <div className="fr-header__tools-links">
-                                <NavMenu />
+                            <div className="fr-header__tools">
+                                <div className="fr-header__tools-links">
+                                    <QuickAccessLinks inline />
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            {burgerOpened ? (
-                <div className={classes['mobile-menu']}>
-                    <NavMenu />
+                <div
+                    ref={menu.menuRef}
+                    id={MENU_ID}
+                    className={clsx('fr-header__menu fr-modal', menu.opened && 'fr-modal--opened')}
+                    aria-labelledby={MENU_BUTTON_ID}
+                    role={menu.opened ? 'dialog' : undefined}
+                    aria-modal={menu.opened ? true : undefined}
+                >
+                    <div className="fr-container">
+                        <button
+                            type="button"
+                            className="fr-btn--close fr-btn"
+                            title="Fermer"
+                            aria-controls={MENU_ID}
+                            onClick={() => menu.setOpened(false)}
+                        >
+                            Fermer
+                        </button>
+                        {/* DSFR copies the quick accesses here with its JS; a React app renders them twice */}
+                        <div className="fr-header__menu-links">
+                            <QuickAccessLinks onChatOpen={() => menu.setOpened(false)} />
+                        </div>
+                        {mainNav ? <MainNav /> : null}
+                    </div>
                 </div>
-            ) : null}
-        </header>
+            </header>
+        </>
     );
 };
 

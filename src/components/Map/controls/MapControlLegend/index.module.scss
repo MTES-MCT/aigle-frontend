@@ -1,40 +1,35 @@
 @use '@/constants.scss' as constants;
 
+// right of the year list in the bottom-left row
+.control {
+    order: 2;
+}
+
+// opens above its toggle, so it may take the height of the map minus the header and the row below it
 .content {
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
 
-    bottom: 46px; // 20px (switch height) + 10px (switch margin) + 16px (switch padding)
-    left: 0;
-
-    margin-left: constants.$margin-map-elements;
-    margin-bottom: constants.$margin-map-elements;
-
-    max-height: calc(100% - 2 * 10px - 36px - 10px);
+    max-height: calc(100vh - #{constants.$header-height} - 8rem);
+    max-height: calc(100dvh - #{constants.$header-height} - 8rem);
 
     z-index: 96;
 
     overflow-y: auto;
-
-    .empty-filter-text {
-        font-style: italic;
-        margin-top: var(--mantine-spacing-sm);
-    }
-
-    .form {
-        padding-bottom: 0;
-    }
 }
 
 .legends-container {
+    // keeps the title of the last column clear of the close button
+    padding-right: 1.5rem;
+
     display: flex;
     flex-direction: row;
-    gap: var(--mantine-spacing-md);
+    gap: 1rem;
 
     .legends-column {
         display: flex;
         flex-direction: column;
-        gap: var(--mantine-spacing-md);
+        gap: 1rem;
     }
 
     .legends {
@@ -42,7 +37,7 @@
         padding: 0;
         margin: 0;
 
-        margin-top: var(--mantine-spacing-sm);
+        margin-top: 0.5rem;
 
         .legend-item {
             display: flex;
@@ -51,21 +46,16 @@
             gap: 8px;
 
             &:not(:last-of-type) {
-                margin-bottom: var(--mantine-spacing-xs);
+                margin-bottom: 0.25rem;
             }
 
-            .legend-item-square,
-            .legend-item-round {
+            .legend-item-square {
                 width: 16px;
                 height: 16px;
             }
 
             .legend-item-bordered {
                 border: 2px solid;
-            }
-
-            .legend-item-round {
-                border-radius: 50%;
             }
 
             .legend-item-square-dashed {
@@ -76,11 +66,10 @@
 }
 
 .container {
-    margin: 0 0 constants.$margin-map-elements constants.$margin-map-elements;
-
     padding: 8px 12px;
 
-    box-shadow: constants.$shadow;
-    background: #ffffff;
-    border-radius: constants.$border-radius-medium;
+    border-radius: 4px;
+
+    background-color: var(--background-default-grey);
+    box-shadow: constants.$map-control-shadow;
 }

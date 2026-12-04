@@ -2,7 +2,8 @@ import React, { PropsWithChildren } from 'react';
 
 import Header from '@/components/Header';
 import { useAuth } from '@/store/slices/auth';
-import { getPageTitle } from '@/utils/html';
+import { HEADER_BODY_HEIGHT_PX } from '@/utils/constants';
+import { getPageTitle, MAIN_CONTENT_ID } from '@/utils/html';
 import { AppShell, NavLink } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
@@ -13,7 +14,9 @@ import {
     IconHexagon,
     IconHistory,
     IconMap,
+    IconPresentation,
     IconReportAnalytics,
+    IconSpeakerphone,
     IconTerminal,
     IconUser,
     IconUsers,
@@ -35,7 +38,7 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
     return (
         <AppShell
             header={{
-                height: 116.5,
+                height: `calc(${HEADER_BODY_HEIGHT_PX}px + var(--site-banner-height, 0px))`,
             }}
             navbar={{
                 width: 300,
@@ -44,7 +47,7 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
             }}
         >
             <AppShell.Header>
-                <Header />
+                <Header mainNav={false} />
             </AppShell.Header>
 
             <AppShell.Navbar p="md">
@@ -121,6 +124,24 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
                 ) : null}
                 {userMe?.userRole === 'SUPER_ADMIN' ? (
                     <NavLink
+                        label="Webinaires"
+                        component={Link}
+                        to="/admin/webinars"
+                        active={pathname.includes('/admin/webinars')}
+                        leftSection={<IconPresentation size={ICON_SIZE} />}
+                    />
+                ) : null}
+                {userMe?.userRole === 'SUPER_ADMIN' ? (
+                    <NavLink
+                        label="Bandeau d’information"
+                        component={Link}
+                        to="/admin/site-banner"
+                        active={pathname.includes('/admin/site-banner')}
+                        leftSection={<IconSpeakerphone size={ICON_SIZE} />}
+                    />
+                ) : null}
+                {userMe?.userRole === 'SUPER_ADMIN' ? (
+                    <NavLink
                         label="Commandes"
                         component={Link}
                         to="/admin/run-command"
@@ -150,7 +171,7 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
                 ) : null}
             </AppShell.Navbar>
 
-            <AppShell.Main m="md">
+            <AppShell.Main id={MAIN_CONTENT_ID} m="md">
                 <title>{getPageTitle(`[admin] ${title}`)}</title>
                 <div className={classes['content-container']}>
                     <div className={classes['content']}>{children}</div>

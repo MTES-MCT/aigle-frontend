@@ -6,6 +6,7 @@
 @import url('@mantine/dates/styles.css');
 @import url('@mantine/notifications/styles.css');
 @import url('@mantine/charts/styles.css');
+@import url('@mantine/tiptap/styles.css');
 
 @import url('mapbox-gl/dist/mapbox-gl.css');
 
@@ -228,63 +229,51 @@ table {
     }
 }
 
-a:focus {
-    outline: 2px solid rgba(33, 225, 155, 0.5) !important;
-    outline-offset: 1px !important;
-}
-
 header.fr-header {
     height: constants.$header-height;
 
     position: fixed !important;
 
+    top: 0;
     right: 0;
     left: 0;
 
     display: flex;
+    flex-direction: column;
 
-    justify-content: space-between;
-    align-items: center;
-
-    border-bottom: 1px solid var(--mantine-color-gray-3);
     background: #ffffff;
 
     z-index: 200;
-
-    .navigation-items {
-        height: 100%;
-
-        white-space: nowrap;
-
-        display: flex;
-        align-items: center;
-        justify-content: start;
-
-        .navigation-items-divider {
-            margin-left: constants.$content-padding;
-            margin-right: constants.$content-padding;
-        }
-    }
-
-    .fr-header__brand-top.fr-hidden-lg {
-        max-width: 6rem;
-    }
 
     .fr-header__service::before {
         display: none;
     }
 
+    // Both rows are flex items of the header, so their z-index applies even though they are
+    // static. DSFR parks the nav row at 1750 for its mobile modal, and on desktop that would
+    // paint its top border over the user menu hanging down from the row above.
     .fr-header__body {
-        height: 100%;
+        z-index: 1;
+
+        height: constants.$header-body-height;
         width: 100%;
+
+        border-bottom: 1px solid var(--border-default-grey);
 
         .fr-container {
             max-width: unset;
             height: 100%;
+
+            @media (min-width: 62em) {
+                padding-right: 2rem;
+                padding-left: 2rem;
+            }
         }
 
         .fr-header__body-row {
             height: 100%;
+
+            align-items: center;
 
             .fr-header__brand {
                 height: 100%;
@@ -292,8 +281,38 @@ header.fr-header {
         }
     }
 
-    /* Just above the burger breakpoint the admin nav (group selector, Admin) is wider than the
-       room left by the brand: tighten the items rather than clip "Se déconnecter". DSFR sets
+    // DSFR also fades `visibility` in, and while it is still hidden the menu modal cannot take the
+    // focus it is opened with: it shows at once and fades only the opacity (as dsfr/Modal does)
+    .fr-header__menu.fr-modal--opened {
+        transition: opacity 0.3s;
+    }
+
+    // the nav row on desktop; below 992px it is the DSFR menu modal, left as DSFR draws it. It keeps
+    // the centred DSFR container while the row above spans the page.
+    @media (min-width: 62em) {
+        .fr-header__menu {
+            z-index: auto;
+
+            height: constants.$header-nav-height;
+
+            // the row above already draws the rule between the two: the DSFR one would double it
+            box-shadow: none;
+        }
+    }
+
+    // DSFR spaces out a nav of two to four items by 1.25rem; the design keeps the links side by side
+    .fr-nav__list > .fr-nav__item {
+        margin-left: 0;
+    }
+
+    // the shared .fr-btns-group bottom margins would push the tools row off-centre
+    .fr-header__tools-links .fr-btns-group,
+    .fr-header__tools-links .fr-btn {
+        margin-bottom: 0;
+    }
+
+    /* Just above the menu modal breakpoint the tools row (group selector, links, user menu) is wider
+       than the room left by the brand: tighten the items rather than clip the user menu. DSFR sets
        the padding through a chain of :not() selectors, hence !important. */
     @media (min-width: 62em) and (max-width: 74.99em) {
         .fr-header__tools-links .fr-btns-group .fr-btn {
@@ -303,6 +322,16 @@ header.fr-header {
             padding-left: 0.5rem !important;
         }
     }
+}
+
+// DSFR shows a focused skip link in flow above the header, which is fixed here and would cover it
+.fr-skiplinks:focus-within {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+
+    z-index: 201;
 }
 
 .fr-btns-group .fr-btn {
@@ -371,11 +400,13 @@ a.mantine-NavLink-root {
 }
 
 // mapbox
+//
+// mapbox renders its own controls into the map corners, so they are skinned here with
+// DSFR tokens rather than in a component stylesheet.
 
-.mapboxgl-ctrl-logo {
-    display: none !important;
-}
+$map-control-button-size: 48px;
 
+.mapboxgl-ctrl-logo,
 .mapboxgl-ctrl-attrib {
     display: none !important;
 }
@@ -384,131 +415,211 @@ a.mantine-NavLink-root {
     width: 100% !important;
 }
 
-.mapboxgl-ctrl-geocoder {
-    border-radius: constants.$border-radius-medium;
-    min-width: 300px !important;
-    max-width: 100%;
+.mapboxgl-ctrl-group {
+    border-radius: 4px;
 
-    @media screen and (max-width: 992px) {
-        width: 100%;
-    }
+    background-color: var(--background-default-grey);
+    box-shadow: constants.$map-control-shadow !important;
 
-    .suggestions {
-        border-radius: constants.$border-radius-medium;
-    }
+    > button {
+        width: $map-control-button-size;
+        height: $map-control-button-size;
 
-    .mapboxgl-ctrl-geocoder--input {
-        border-radius: constants.$border-radius-medium;
-        height: 48px;
-        padding: 14px 42px;
-    }
+        // mapbox tints with its own translucent black; these are the DSFR tokens the side
+        // panel's tab rail uses, so both sides of the map react the same way
+        &:hover:not(:disabled) {
+            background-color: var(--background-default-grey-hover);
+        }
 
-    .mapboxgl-ctrl-geocoder--powered-by {
-        display: none !important;
-    }
+        &:active:not(:disabled) {
+            background-color: var(--background-default-grey-active);
+        }
 
-    .mapboxgl-ctrl-geocoder--icon {
-        top: 14px;
-        left: 14px;
+        // mapbox clears the outline and glows its own blue instead: the DSFR focus ring takes over
+        &:focus,
+        &:focus:focus-visible {
+            box-shadow: none;
+        }
 
-        &.mapboxgl-ctrl-geocoder--icon-loading {
-            top: 14px;
-            right: 14px;
-            left: unset;
+        // lifted so the rule between the zoom buttons does not cross the ring
+        &:focus-visible {
+            position: relative;
+            z-index: 1;
+
+            outline: 2px solid #0a76f6;
+            outline-offset: 2px;
         }
     }
 
-    .mapboxgl-ctrl-geocoder--button {
-        display: none !important;
+    // the zoom pair: a short rule between the two buttons, inset from the card edges. `::before`
+    // is the DSFR icon of the button.
+    > button + button {
+        position: relative;
 
-        top: 14px;
-        right: 14px;
-    }
-}
+        margin-top: 5px;
 
-.mapboxgl-ctrl-top-right {
-    .mapboxgl-ctrl-group {
-        display: flex;
-        flex-direction: column;
-        gap: constants.$margin-map-elements;
-        background: none;
-        box-shadow: none !important;
+        border-top: 0;
 
-        margin-top: 20px;
-        margin-right: 20px;
+        // mapbox clips its buttons: the rule sits in the gap above this one
+        overflow: visible;
 
-        .mapbox-gl-draw_ctrl-draw-btn {
-            background-color: var(--mantine-color-white);
-            border-radius: 8px;
-            box-shadow: constants.$shadow;
+        &::after {
+            content: '';
 
-            &:hover {
-                background-color: #f4f4f4;
-            }
+            position: absolute;
+            top: -3px;
+            right: 4px;
+            left: 4px;
 
-            // these rules outrank the library's own .active styling, so the selected tool
-            // has to be highlighted here or nothing marks a drawing session as in progress
-            // --mantine-primary-color-light is ~10% alpha, so on its own the map shows
-            // through the button; composite it over white to keep an opaque green tint
-            &.active {
-                background-color: var(--mantine-color-white);
-                background-image: linear-gradient(
-                    var(--mantine-primary-color-light),
-                    var(--mantine-primary-color-light)
-                );
-                box-shadow:
-                    constants.$shadow,
-                    inset 0 0 0 2px var(--mantine-primary-color-filled);
+            height: 1px;
 
-                &:hover {
-                    background-image: linear-gradient(
-                        var(--mantine-primary-color-light-hover),
-                        var(--mantine-primary-color-light-hover)
-                    );
-                }
-            }
+            background-color: var(--border-default-grey);
+
+            // DSFR masks the `::after` of an icon class with the glyph too
+            -webkit-mask-image: none;
+            mask-image: none;
         }
     }
 }
 
-.mapboxgl-ctrl:not(.mapboxgl-ctrl-geocoder):not(.mapboxgl-ctrl-scale) {
-    border-radius: constants.$border-radius-small;
+// both right corners slide clear of the detail panel (`--map-detail-panel-open` is set by the Map component),
+// which floats 10px from the map edge and spans the whole map at 992px and below
+@media (min-width: 993px) {
+    .mapboxgl-ctrl-top-right,
+    .mapboxgl-ctrl-bottom-right {
+        transform: translateX(
+            calc(
+                var(--map-detail-panel-open, 0) * -#{constants.$detection-detail-panel-width + constants.$detection-detail-panel-inset}
+            )
+        );
+        transition: transform constants.$map-side-panel-slide-duration ease;
+    }
+}
+
+// the drawing tools: one card per tool, stacked
+.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: constants.$map-control-gap;
+
+    margin-top: constants.$map-control-inset;
+    margin-right: constants.$map-control-inset;
+
+    background: none;
+    box-shadow: none !important;
+
+    .mapbox-gl-draw_ctrl-draw-btn {
+        margin-top: 0;
+
+        border-top: 0;
+        border-radius: 4px;
+
+        background-color: var(--background-default-grey);
+        box-shadow: constants.$map-control-shadow;
+
+        &::after {
+            content: none;
+        }
+
+        &:hover {
+            background-color: var(--background-default-grey-hover);
+        }
+
+        // each tool is its own card: the shadow stays when focused (the group rule above clears it)
+        &:focus,
+        &:focus:focus-visible {
+            box-shadow: constants.$map-control-shadow;
+        }
+
+        // marks the tool a drawing session is running with
+        &.active,
+        &.active:focus,
+        &.active:focus:focus-visible {
+            background-color: var(--background-alt-blue-france);
+            box-shadow:
+                constants.$map-control-shadow,
+                inset 0 0 0 2px var(--border-active-blue-france);
+        }
+    }
+}
+
+// both bottom corners lay their controls out with flex and `gap`
+.mapboxgl-ctrl-bottom-left .mapboxgl-ctrl,
+.mapboxgl-ctrl-bottom-right .mapboxgl-ctrl {
+    float: none;
+    clear: none;
+
+    margin: 0;
+}
+
+// geolocation, zoom and fullscreen, stacked from the bottom corner
+.mapboxgl-ctrl-bottom-right {
+    right: constants.$map-control-inset;
+    bottom: constants.$map-control-inset;
+
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: constants.$map-control-gap;
+}
+
+// Map/index.tsx stamps a DSFR icon class onto each mapbox control button; drop the glyph the
+// library painted, whether on the button itself (mapbox-gl-draw) or on a child (mapbox-gl).
+.mapboxgl-ctrl-group > button[class*='fr-icon-'] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: var(--text-action-high-blue-france);
+    background-image: none;
 
     .mapboxgl-ctrl-icon {
-        opacity: 0.7;
+        display: none;
     }
 }
 
-.mapboxgl-ctrl-geocoder--input:focus {
-    outline: 2px solid rgba(33, 225, 155, 0.5) !important;
-    outline-offset: 1px !important;
-}
+// The year list, the legend toggle and the scale share one row along the bottom edge, the year
+// list first. Mapbox prepends each control added to a bottom corner, hence the explicit order.
+.mapboxgl-ctrl-bottom-left {
+    bottom: constants.$map-control-inset;
 
-.mapboxgl-ctrl-top-left {
+    // short of the bottom-right button column, the side panel slide included; on a narrow map the
+    // last controls wrap above
+    max-width: calc(
+        100% - var(--map-side-panel-open, 0) * #{constants.$map-year-list-panel-slide} - #{constants.$map-year-list-offset +
+            $map-control-button-size + 2 * constants.$map-control-inset}
+    );
+
+    // wrap-reverse stacks the lines upwards and swaps the cross axis: flex-start is the bottom edge
     display: flex;
-    flex-direction: row;
-    align-items: center;
+    flex-wrap: wrap-reverse;
+    align-items: flex-start;
+    gap: constants.$map-control-gap;
 
-    max-width: calc(100vw - 20px - 36px - constants.$margin-map-elements);
+    @include constants.map-control-offset-bottom-left;
 
-    z-index: 95;
+    // the scale line of the IGN DSFR viewer (cartes.gouv.fr): DSFR text and rule on a light veil
+    .mapboxgl-ctrl-scale {
+        order: 3;
 
-    @media screen and (max-width: 992px) {
-        flex-wrap: wrap;
+        margin-bottom: 0.25rem;
+        padding: 0 0.25rem;
+
+        font-family: inherit;
+        font-size: 0.75rem;
+        line-height: 1.25rem;
+        color: var(--text-default-grey);
+
+        background-color: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(2px);
+        border: 2px solid var(--text-default-grey);
+        border-top: 0;
     }
-}
 
-.mapboxgl-ctrl-group {
-    box-shadow: constants.$shadow !important;
-}
-
-.mapbox-gl-draw_ctrl-draw-btn {
-    height: 36px !important;
-    width: 36px !important;
-}
-
-.mapboxgl-ctrl-bottom-left .mapboxgl-ctrl {
-    margin: 0;
+    // the wrapper of the hidden mapbox logo: out of the row, or it would open a gap before the year list
+    > .mapboxgl-ctrl:has(> .mapboxgl-ctrl-logo) {
+        position: absolute;
+    }
 }
 
 // The Brevo chat button is fixed to the bottom-right corner of every page,
@@ -523,34 +634,32 @@ $brevo-button-offset-right: 100px;
 
 // The support/report buttons are irrelevant in the admin section — hide both
 // there. Toggled by SupportWidgetsVisibility in App.tsx on the /admin boundary.
+// `support-widgets-covered` is set by the views they would sit on (useHideSupportWidgets).
 body.hide-support-widgets #brevo-conversations,
-body.hide-support-widgets #sentry-feedback {
+body.hide-support-widgets #sentry-feedback,
+body.support-widgets-covered #brevo-conversations,
+body.support-widgets-covered #sentry-feedback {
     display: none;
 }
 
-// The Sentry report button (z-index 100000) owns the bottom-right corner on
-// every page. On the map that corner also holds the scale/fullscreen/zoom +
-// attribution stack, so lift that whole container to sit above the button.
+// The Sentry report button (z-index 100000) sits left of the Brevo chat button, clear of the
+// bottom-right controls of the map.
 #sentry-feedback {
     --inset: auto #{$brevo-button-width + $brevo-button-offset-right + 8px} 0 auto;
 }
 
-// the button hangs off <body>, so fullscreen (which renders the map subtree
-// only) hides it — the bar can have the corner back
-:fullscreen .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-scale {
-    margin-right: constants.$margin-map-elements;
+// Icons the DSFR does not ship, declared the way it declares its own: the generic
+// fr-icon rules give them their size and colour.
+.fr-icon-fullscreen-exit-line::before,
+.fr-icon-fullscreen-exit-line::after {
+    -webkit-mask-image: url('./assets/icons/fullscreen-exit-line.svg');
+    mask-image: url('./assets/icons/fullscreen-exit-line.svg');
 }
 
-.mapbox-gl-draw_point {
-    background-image: url('@/assets/pencil.svg');
-}
-
-.mapbox-gl-draw_polygon {
-    background-image: url('@/assets/select-all.svg');
-}
-
-.mapbox-gl-draw_line {
-    background-image: url('@/assets/download.svg');
+.fr-icon-draggable::before,
+.fr-icon-draggable::after {
+    -webkit-mask-image: url('./assets/icons/draggable.svg');
+    mask-image: url('./assets/icons/draggable.svg');
 }
 
 // custom

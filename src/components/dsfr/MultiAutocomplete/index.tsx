@@ -1,7 +1,7 @@
-import SuggestionsPopup, { SuggestionOption } from '@/components/dsfr/SuggestionsPopup';
-import { useAnchoredPosition } from '@/hooks/useAnchoredPosition';
+import SuggestionsPopup, { SuggestionOption, SuggestionsStatus } from '@/components/dsfr/SuggestionsPopup';
+import { useCombobox } from '@/hooks/useCombobox';
 import clsx from 'clsx';
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useRef } from 'react';
 import classes from './index.module.scss';
 
 interface ComponentProps {
@@ -9,7 +9,6 @@ interface ComponentProps {
     search: string;
     options: SuggestionOption[];
     selected: SuggestionOption[];
-    hint?: string;
     placeholder?: string;
     loading?: boolean;
     disabled?: boolean;
@@ -29,7 +28,6 @@ const Component: React.FC<ComponentProps> = ({
     search,
     options,
     selected,
-    hint,
     placeholder,
     loading = false,
     disabled = false,
@@ -39,41 +37,35 @@ const Component: React.FC<ComponentProps> = ({
     onRemove,
 }: ComponentProps) => {
     const id = `multi-autocomplete-${useId()}`;
-    const fieldRef = useRef<HTMLDivElement>(null);
-    const popupRef = useRef<HTMLDivElement>(null);
-    const [focused, setFocused] = useState(false);
-
+    const inputRef = useRef<HTMLInputElement>(null);
     const selectedValues = new Set(selected.map((option) => option.value));
     const selectableOptions = options.filter((option) => !selectedValues.has(option.value));
+    const combobox = useCombobox({
+        id,
+        query: search,
+        options: selectableOptions,
+        loading,
+        emptyText,
+        onQueryChange: onSearchChange,
+        onPick: (option) => {
+            onSelect(option);
+            onSearchChange('');
+        },
+    });
 
-    const opened = focused && !!search;
-    const expanded = opened && selectableOptions.length > 0;
-    const message = loading ? 'Recherche en cours…' : emptyText;
-    const position = useAnchoredPosition(fieldRef, opened);
+    // the removed tag held the focus: on to the next tag, else the previous one, else the field (as DSFR does)
+    const remove = (event: React.MouseEvent<HTMLButtonElement>, value: string) => {
+        const item = event.currentTarget.closest('li');
+        const neighbour = (item?.nextElementSibling ?? item?.previousElementSibling)?.querySelector('button');
 
-    useEffect(() => {
-        if (!focused) {
-            return;
-        }
-
-        const closeOnOutsideClick = (event: MouseEvent) => {
-            const target = event.target as Node;
-
-            if (!fieldRef.current?.contains(target) && !popupRef.current?.contains(target)) {
-                setFocused(false);
-            }
-        };
-
-        document.addEventListener('mousedown', closeOnOutsideClick);
-
-        return () => document.removeEventListener('mousedown', closeOnOutsideClick);
-    }, [focused]);
+        (neighbour ?? inputRef.current)?.focus();
+        onRemove(value);
+    };
 
     return (
         <div className={clsx('fr-input-group', disabled && 'fr-input-group--disabled')}>
             <label className="fr-label" htmlFor={id}>
                 {label}
-                {hint ? <span className="fr-hint-text">{hint}</span> : null}
             </label>
 
             {selected.length ? (
@@ -83,8 +75,9 @@ const Component: React.FC<ComponentProps> = ({
                             <button
                                 type="button"
                                 className="fr-tag fr-tag--sm fr-tag--dismiss"
+                                aria-label={`Retirer ${option.label}`}
                                 disabled={disabled}
-                                onClick={() => onRemove(option.value)}
+                                onClick={(event) => remove(event, option.value)}
                             >
                                 {option.label}
                             </button>
@@ -93,42 +86,19 @@ const Component: React.FC<ComponentProps> = ({
                 </ul>
             ) : null}
 
-            <div ref={fieldRef}>
+            <div {...combobox.fieldProps}>
                 <input
-                    id={id}
-                    name={id}
+                    ref={inputRef}
                     className="fr-input"
                     type="text"
-                    value={search}
                     placeholder={placeholder}
                     disabled={disabled}
-                    autoComplete="off"
-                    role="combobox"
-                    aria-expanded={expanded}
-                    aria-controls={`${id}-listbox`}
-                    onFocus={() => setFocused(true)}
-                    onKeyDown={(event) => event.key === 'Escape' && setFocused(false)}
-                    onChange={(event) => {
-                        setFocused(true);
-                        onSearchChange(event.currentTarget.value);
-                    }}
+                    {...combobox.inputProps}
                 />
             </div>
 
-            {opened ? (
-                <SuggestionsPopup
-                    ref={popupRef}
-                    listboxId={`${id}-listbox`}
-                    position={position}
-                    options={selectableOptions}
-                    message={message}
-                    onSelect={(option) => {
-                        onSelect(option);
-                        onSearchChange('');
-                        setFocused(false);
-                    }}
-                />
-            ) : null}
+            <SuggestionsStatus {...combobox.statusProps} />
+            {combobox.popupProps ? <SuggestionsPopup {...combobox.popupProps} /> : null}
         </div>
     );
 };

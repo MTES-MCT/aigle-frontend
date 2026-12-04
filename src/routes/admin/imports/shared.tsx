@@ -1,35 +1,79 @@
 import React, { useState } from 'react';
 
-import { dataDeploymentEndpoints } from '@/api/endpoints/admin';
-import { DataDeploymentItemRunResult, DataDeploymentStatus } from '@/models/data-deployment';
+import { DataDeploymentItemRunResult, DataDeploymentPlanStatus } from '@/models/data-deployment';
 import api, { ApiError } from '@/utils/api';
-import { Alert, Badge, Button, Checkbox, Group, List, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Input, List, Modal, Stack, Text, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconRocket } from '@tabler/icons-react';
+import { IconInfoCircle, IconRocket, IconSearch } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import GeozoneSelect from './GeozoneSelect';
+import { invalidateDeploymentLists } from './utils';
 
-const DEPLOYMENT_STATUS: Record<DataDeploymentStatus, { label: string; color: string }> = {
+const DEPLOYMENT_STATUS: Record<DataDeploymentPlanStatus, { label: string; color: string }> = {
     NOT_DEPLOYED: { label: 'Non déployé', color: 'red' },
     DEPLOYMENT_RUNNING: { label: 'Déploiement en cours', color: 'orange' },
     DEPLOYED: { label: 'Déployé', color: 'green' },
+    PARTIALLY_DEPLOYED: { label: 'Partiellement déployé', color: 'yellow' },
+    NO_BATCH: { label: 'Aucun batch', color: 'gray' },
 };
 
-export const DeployStatusBadge: React.FC<{ status: DataDeploymentStatus }> = ({ status }) => (
+// the nested tables have a fixed layout, which would give an id column an even share of the width
+export const ID_COLUMN_WIDTH = 80;
+
+export const DeployStatusBadge: React.FC<{ status: DataDeploymentPlanStatus }> = ({ status }) => (
     <Badge color={DEPLOYMENT_STATUS[status].color}>{DEPLOYMENT_STATUS[status].label}</Badge>
+);
+
+// The `q` of the listings. `matches` lists what the API searches, shown in the tooltip.
+export const SearchInput: React.FC<{
+    value: string;
+    onChange: (value: string) => void;
+    placeholder: string;
+    matches: string[];
+}> = ({ value, onChange, placeholder, matches }) => (
+    <Input
+        placeholder={placeholder}
+        leftSection={<IconSearch size={16} />}
+        rightSectionPointerEvents="all"
+        rightSection={
+            <Tooltip
+                multiline
+                w={280}
+                withArrow
+                label={
+                    <>
+                        Recherche sur :
+                        <List size="xs" c="inherit">
+                            {matches.map((match) => (
+                                <List.Item key={match}>{match}</List.Item>
+                            ))}
+                        </List>
+                    </>
+                }
+            >
+                <IconInfoCircle size={16} aria-label="Champs recherchés" />
+            </Tooltip>
+        }
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+    />
 );
 
 // label completes "Cette action va, pour {label} :"
 const ITEM_KIND = {
     batch: {
         label: (name: string) => `le batch « ${name} »`,
-        steps: ['créer le fond de carte', 'mettre en file les imports (tuiles, détections, Sitadel)'],
+        steps: [
+            'créer le fond de carte',
+            'mettre en file les imports (tuiles, détections, rapport de superpositions, Sitadel)',
+        ],
         // batches don't touch custom zones, so no override to offer
         overrideLabel: null,
     },
     zae: {
         label: (name: string) => `la zone à enjeux « ${name} »`,
-        steps: ['importer la zone à enjeux comme zone personnalisée'],
+        steps: ['importer la zone à enjeux comme zone personnalisée', 'recalculer le rapport de superpositions'],
         overrideLabel: 'Écraser la zone personnalisée existante',
     },
 };
@@ -48,27 +92,43 @@ export const ItemDeployButton: React.FC<{
     // an already-deployed item can only be redeployed by overriding what it produced;
     // without it the import skips the source row and does nothing
     alreadyDeployed?: boolean;
-}> = ({ endpoint, kind, name, deployable, alreadyDeployed = false }) => {
+    // deploys onto a collectivity picked in the modal (sent as geozoneUuid): the only way
+    // without endpoint, else a less visible button overriding the item's geozone
+    pickGeozoneEndpoint?: string;
+    geozoneName?: string | null;
+}> = ({ endpoint, kind, name, deployable, alreadyDeployed = false, pickGeozoneEndpoint, geozoneName }) => {
     const queryClient = useQueryClient();
     const [confirmOpened, { open, close }] = useDisclosure(false);
     const overrideLabel = ITEM_KIND[kind].overrideLabel;
     const [override, setOverride] = useState(alreadyDeployed);
+    const [pickingGeozone, setPickingGeozone] = useState(false);
+    const [geozoneUuid, setGeozoneUuid] = useState<string | null>(null);
 
     // reset from the current row state on every open, so a cancelled modal doesn't
     // carry a stale choice into the next one
-    const openModal = () => {
+    const openModal = (pickGeozone: boolean) => {
         setOverride(alreadyDeployed);
+        setPickingGeozone(pickGeozone);
+        setGeozoneUuid(null);
         open();
     };
 
     const mutation = useMutation<DataDeploymentItemRunResult, ApiError<{ detail?: string }>, void>({
-        mutationFn: () =>
-            endpoint
+        mutationFn: () => {
+            if (pickingGeozone && pickGeozoneEndpoint) {
+                return api<DataDeploymentItemRunResult>(pickGeozoneEndpoint, {
+                    method: 'POST',
+                    body: { geozoneUuid },
+                });
+            }
+
+            return endpoint
                 ? api<DataDeploymentItemRunResult>(endpoint, {
                       method: 'POST',
                       body: overrideLabel ? { overrideCustomZones: override } : undefined,
                   })
-                : Promise.reject(new Error('Aucune collectivité rattachée')),
+                : Promise.reject(new Error('Aucune collectivité rattachée'));
+        },
         onSuccess: (result) => {
             close();
             notifications.show({
@@ -76,10 +136,7 @@ export const ItemDeployButton: React.FC<{
                 message: `${result.queuedCommands.length} commande(s) en file d'attente.`,
                 color: 'green',
             });
-            // the three listings all derive their statuses from the same data
-            [dataDeploymentEndpoints.list, dataDeploymentEndpoints.batches, dataDeploymentEndpoints.zae].forEach(
-                (endpoint) => queryClient.invalidateQueries({ queryKey: [endpoint] }),
-            );
+            invalidateDeploymentLists(queryClient);
         },
         onError: (error) => {
             notifications.show({
@@ -92,9 +149,9 @@ export const ItemDeployButton: React.FC<{
 
     const deploying = mutation.status === 'pending';
     // once launched this session, keep it disabled (status flips later, behind the queue)
-    const disabled = mutation.isSuccess || !deployable || !endpoint;
+    const disabled = mutation.isSuccess || !deployable || (!endpoint && !pickGeozoneEndpoint);
     // redeploying an already-deployed item without overriding is a guaranteed no-op
-    const confirmDisabled = alreadyDeployed && !!overrideLabel && !override;
+    const confirmDisabled = (alreadyDeployed && !!overrideLabel && !override) || (pickingGeozone && !geozoneUuid);
 
     return (
         <>
@@ -102,12 +159,24 @@ export const ItemDeployButton: React.FC<{
                 size="compact-sm"
                 variant="light"
                 leftSection={<IconRocket size={14} />}
-                onClick={openModal}
+                onClick={() => openModal(!endpoint)}
                 disabled={disabled}
-                title={!endpoint ? 'Aucune collectivité rattachée' : undefined}
+                title={!endpoint && !pickGeozoneEndpoint ? 'Aucune collectivité rattachée' : undefined}
             >
                 {alreadyDeployed && overrideLabel ? 'Redéployer' : 'Déployer'}
             </Button>
+            {endpoint && pickGeozoneEndpoint ? (
+                <Button
+                    size="compact-sm"
+                    variant="subtle"
+                    color="gray"
+                    onClick={() => openModal(true)}
+                    disabled={disabled}
+                    title="Déployer sur une autre collectivité"
+                >
+                    Autre collectivité
+                </Button>
+            ) : null}
 
             <Modal opened={confirmOpened} onClose={close} title="Déployer" centered>
                 <Stack>
@@ -117,6 +186,21 @@ export const ItemDeployButton: React.FC<{
                             <List.Item key={step}>{step}</List.Item>
                         ))}
                     </List>
+
+                    {pickingGeozone ? (
+                        <>
+                            <GeozoneSelect
+                                label="Collectivité"
+                                description={geozoneName ? `Au lieu de « ${geozoneName} »` : undefined}
+                                value={geozoneUuid}
+                                onChange={setGeozoneUuid}
+                            />
+                            <Text size="xs" c="dimmed">
+                                Seul cet élément est importé : la collectivité doit déjà être déployée (groupe
+                                utilisateur, parcelles, zones à enjeux).
+                            </Text>
+                        </>
+                    ) : null}
 
                     {overrideLabel ? (
                         <>
@@ -143,7 +227,13 @@ export const ItemDeployButton: React.FC<{
                             onClick={() => mutation.mutate()}
                             loading={deploying}
                             disabled={confirmDisabled}
-                            title={confirmDisabled ? 'Activez l’écrasement pour redéployer cet élément' : undefined}
+                            title={
+                                pickingGeozone && !geozoneUuid
+                                    ? 'Choisissez une collectivité'
+                                    : confirmDisabled
+                                      ? 'Activez l’écrasement pour redéployer cet élément'
+                                      : undefined
+                            }
                         >
                             Confirmer
                         </Button>

@@ -1,0 +1,27 @@
+.container {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+}
+
+/* one quiet line under the page title: when the plan started, and how to end it */
+.meta {
+    margin-top: -1.5rem;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+
+    /* the icon on the content edge, not the button's padding */
+    > button {
+        margin-right: -0.75rem;
+    }
+}
+
+.meta-text {
+    margin: 0;
+
+    color: var(--text-mention-grey);
+}

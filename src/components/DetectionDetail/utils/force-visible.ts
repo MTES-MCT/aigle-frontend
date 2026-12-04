@@ -39,6 +39,18 @@ export const getFiltersToMakeVisible = (
 
     // we do not update score as it's bypassed when object is set to force visible
 
+    // An object « À contrôler » always passes the filter of all the plans; any other may lie outside them
+    // (whether its parcel is planned is unknown here), and any object outside the one plan picked: the
+    // filter is dropped for it.
+    if (
+        currentObjectsFilters.controlPlan &&
+        (currentObjectsFilters.controlPlanUuid ||
+            invisibleDetection.detectionData.detectionControlStatus !== 'TO_CONTROL')
+    ) {
+        objectFiltersUpdated.controlPlan = false;
+        objectFiltersUpdated.controlPlanUuid = null;
+    }
+
     if (
         (invisibleDetection.detectionData.detectionPrescriptionStatus === 'NOT_PRESCRIBED' &&
             currentObjectsFilters.prescripted) ||
@@ -83,6 +95,7 @@ export const getForceVisibleTrackingName = (
             currentObjectsFilters.detectionControlStatuses.length && 'Contrôle',
         objectFiltersUpdated.prescripted !== currentObjectsFilters.prescripted && 'Prescription',
         objectFiltersUpdated.customZonesUuids.length !== currentObjectsFilters.customZonesUuids.length && 'Zones',
+        !!currentObjectsFilters.controlPlan && !objectFiltersUpdated.controlPlan && 'Plan de contrôle',
     ].filter(Boolean);
 
     return widenedFilters.length ? widenedFilters.join(' + ') : 'Aucun';

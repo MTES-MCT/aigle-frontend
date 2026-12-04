@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
+import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
 import {
     trackAdminFormRejectedByClient,
     trackAdminFormRejectedByServer,
@@ -50,11 +51,15 @@ const emailLooksInternal = (email: string): boolean => {
     return INTERNAL_USER_NAME_HINTS.some((name) => emailLower.includes(name));
 };
 
+// Math.random() est un PRNG non cryptographique dont l'état interne se retrouve à
+// partir de quelques sorties : il n'a pas sa place dans la génération du mot de passe
+// initial d'un compte, ce formulaire créant aussi des ADMIN et des SUPER_ADMIN.
 const generateRandomPassword = (): string => {
     const length = PASSWORD_MIN_LENGTH * 2;
 
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+[]{}|;:,.<>?';
-    return Array.from({ length }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    const values = crypto.getRandomValues(new Uint32Array(length));
+    return Array.from(values, (value) => chars[value % chars.length]).join('');
 };
 
 interface FormValues {
@@ -126,6 +131,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
     const mutation: UseMutationResult<ObjectType, ApiError, FormValues> = useMutation({
         mutationFn: (values: FormValues) => postForm(values, uuid),
         onSuccess: (_, values) => {
+            form.resetDirty();
             if (uuid) {
                 trackAdminUserUpdated(initialValues, values);
             } else {
@@ -195,6 +201,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
 
     return (
         <form onSubmit={form.onSubmit(handleSubmit, (errors) => trackAdminFormRejectedByClient('Utilisateur', errors))}>
+            <UnsavedChangesGuard isDirty={form.isDirty} />
             <Modal opened={!!pendingValues} onClose={() => setPendingValues(undefined)} title="Utilisateur interne ?">
                 <Text>L&apos;utilisateur est-il un utilisateur interne (équipe aigle) ?</Text>
                 <Group mt="lg" justify="flex-end">

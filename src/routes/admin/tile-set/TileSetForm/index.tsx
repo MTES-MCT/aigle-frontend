@@ -5,6 +5,7 @@ import GeoCollectivitiesMultiSelects from '@/components/FormFields/GeoCollectivi
 import Map from '@/components/Map';
 import SoloAccordion from '@/components/SoloAccordion';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
+import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
 import ErrorCard from '@/components/ui/ErrorCard';
 import InfoCard from '@/components/ui/InfoCard';
 import Loader from '@/components/ui/Loader';
@@ -63,11 +64,13 @@ const MapPreview: React.FC<MapPreviewProps> = ({ url, scheme, name, type, monoch
                 date: fakeDate,
                 name: name,
                 monochrome,
+                shownInLayersPanel: true,
                 url: url || '',
                 tileSetStatus: 'VISIBLE',
                 tileSetScheme: scheme,
                 tileSetType: type,
-                geometry,
+                // the map outlines this area and frames the preview on it
+                geometryBbox: geometry,
             },
         },
     ];
@@ -115,6 +118,7 @@ interface FormValues {
     tileSetScheme: TileSetScheme;
     tileSetType: TileSetType;
     monochrome: boolean;
+    shownInLayersPanel: boolean;
     minZoom: number | null;
     maxZoom: number | null;
     communesUuids: string[];
@@ -309,6 +313,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
     const mutation: UseMutationResult<TileSet | TileSet[], ApiError, FormValues> = useMutation({
         mutationFn: (values: FormValues) => postForm(values, uuid, multipleYearMode),
         onSuccess: () => {
+            form.resetDirty();
             if (shouldNavigateRef.current) {
                 navigate(BACK_URL);
             }
@@ -331,6 +336,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
 
     return (
         <form onSubmit={form.onSubmit(handleSubmit)}>
+            <UnsavedChangesGuard isDirty={form.isDirty} />
             <h1>{label}</h1>
             {error ? (
                 <ErrorCard>
@@ -375,6 +381,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
                     <h3>Zones géographiques</h3>
                     <GeoCollectivitiesMultiSelects
                         form={form}
+                        codesPasteEnabled
                         initialGeoSelectedValues={initialGeoSelectedValues}
                         onChange={(geoSelectedValues: GeoValues) => {
                             const collectivitiesNames = [
@@ -483,6 +490,16 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
                     key={form.key('monochrome')}
                     {...form.getInputProps('monochrome')}
                 />
+                {form.values.tileSetType !== 'BACKGROUND' ? (
+                    <Checkbox
+                        checked={form.values.shownInLayersPanel}
+                        mt="md"
+                        label="Afficher dans le panneau « Couches »"
+                        description="Décoché, ce fond de carte n'apparaît pas dans le panneau « Couches » et les agents ne peuvent pas le masquer : il reste affiché en permanence si son statut est « visible », jamais s'il est « caché par défaut »."
+                        key={form.key('shownInLayersPanel')}
+                        {...form.getInputProps('shownInLayersPanel')}
+                    />
+                ) : null}
                 <NumberInput
                     mt="md"
                     label="Zoom minimum d'affichage"
@@ -557,6 +574,7 @@ const EMPTY_FORM_VALUES: FormValues = {
     tileSetScheme: 'xyz',
     tileSetType: 'BACKGROUND',
     monochrome: false,
+    shownInLayersPanel: true,
     minZoom: 15,
     maxZoom: 22,
     date: undefined,
@@ -581,6 +599,7 @@ const ComponentInner: React.FC = () => {
             prescripted: null,
             customZonesUuids: [],
             interfaceDrawn: 'ALL',
+            controlPlan: false,
         });
     }, []);
 

@@ -1,5 +1,6 @@
 import { ApiError } from '@/utils/api';
 import { isNetworkError } from '@/utils/tracking';
+import { ReactNode } from 'react';
 
 // Only 'rejected' is about what the user typed: the others must not read as a wrong password.
 export type AuthErrorCause = 'rejected' | 'throttled' | 'server' | 'network';
@@ -28,3 +29,6 @@ export const AUTH_ERROR_TRACKING_NAMES: Record<Exclude<AuthErrorCause, 'rejected
     server: 'Erreur serveur',
     network: 'Erreur réseau',
 };
+
+// a field error set from an API body is a list of messages
+export const toFieldError = (error: ReactNode): ReactNode => (Array.isArray(error) ? error.join(' ') : error);

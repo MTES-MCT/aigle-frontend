@@ -8,6 +8,16 @@ import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { CollectivityType, GeoCollectivity, collectivityTypes } from '@/models/geo/_common';
 import GeoParentFilter from '@/routes/admin/collectivite/CollectiviteList/GeoParentFilter';
+import {
+    TypeChangeRateCell,
+    TypeChangeRateFooter,
+    TypeChangeRateHeader,
+} from '@/routes/admin/collectivite/CollectiviteList/TypeChangeRate';
+import {
+    TYPE_CHANGE_COLLECTIVITY_TYPES,
+    TypeChangeCollectivityType,
+    useTypeChangeRates,
+} from '@/routes/admin/collectivite/CollectiviteList/useTypeChangeRates';
 import { COLLECTIVITY_TYPES_ENDPOINTS_MAP, COLLECTIVITY_TYPES_NAMES_MAP } from '@/utils/constants';
 import { ActionIcon, Group, Input, Table, Tooltip } from '@mantine/core';
 import { IconBuildingCommunity, IconBuildingEstate, IconMap2, IconSearch } from '@tabler/icons-react';
@@ -105,6 +115,10 @@ const Component: React.FC = () => {
         return params;
     }, [filter, parentTypes]);
 
+    // communes computed on request (a short list), EPCIs and departments stored by the « Superpositions » report
+    const typeChangeType = TYPE_CHANGE_COLLECTIVITY_TYPES.find((type) => type === collectivityTypeSelected);
+    const typeChangeRates = useTypeChangeRates(typeChangeType ?? 'commune', apiFilter, !!typeChangeType);
+
     const filterActive =
         filter.q !== '' || parentTypes.some((parent) => filter[PARENT_FILTER_CONFIG[parent].key].length);
 
@@ -118,6 +132,7 @@ const Component: React.FC = () => {
     // one tab per collectivity type: the same table on another endpoint
     const tabs: AdminTab[] = collectivityTypes.map((type) => {
         const drillDowns = DRILL_DOWNS[type];
+        const typeChangeShown = TYPE_CHANGE_COLLECTIVITY_TYPES.includes(type as TypeChangeCollectivityType);
 
         return {
             value: type,
@@ -130,7 +145,7 @@ const Component: React.FC = () => {
                     SoloAccordion={
                         <SoloAccordion indicatorShown={filterActive}>
                             <Input
-                                placeholder={`Rechercher ${COLLECTIVITY_TYPES_NAMES_MAP[type]}`}
+                                placeholder={`Rechercher ${COLLECTIVITY_TYPES_NAMES_MAP[type]} (plusieurs : séparer par des virgules)`}
                                 leftSection={<IconSearch size={16} />}
                                 value={filter.q}
                                 onChange={(event) => {
@@ -168,6 +183,13 @@ const Component: React.FC = () => {
                                   </Table.Th>,
                               ]
                             : []),
+                        ...(typeChangeShown
+                            ? [
+                                  <Table.Th key="type-change" w={260}>
+                                      <TypeChangeRateHeader collectivityType={type as TypeChangeCollectivityType} />
+                                  </Table.Th>,
+                              ]
+                            : []),
                     ]}
                     tableBodyRenderFns={[
                         (item: GeoCollectivity) => item.code,
@@ -196,7 +218,22 @@ const Component: React.FC = () => {
                                   ),
                               ]
                             : []),
+                        ...(typeChangeShown
+                            ? [
+                                  (item: GeoCollectivity) => (
+                                      <TypeChangeRateCell uuid={item.uuid} typeChangeRates={typeChangeRates} />
+                                  ),
+                              ]
+                            : []),
                     ]}
+                    tableFooter={
+                        typeChangeShown ? (
+                            <TypeChangeRateFooter
+                                typeChangeRates={typeChangeRates}
+                                labelColSpan={drillDowns.length ? 3 : 2}
+                            />
+                        ) : undefined
+                    }
                     onItemClick={({ uuid }) => navigate(`/admin/collectivites/${type}/form/${uuid}`)}
                 />
             ),

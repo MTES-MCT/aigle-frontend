@@ -1,0 +1,22 @@
+/* the form lays out its own fields: no DSFR outer margins */
+.fieldset {
+    margin: 0;
+}
+
+.legend {
+    font-weight: 700;
+}
+
+/* a legend and its « ? »: the button stays on the legend's line */
+.legend-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* the « ? » after the label, on its first line */
+.with-aside {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+}

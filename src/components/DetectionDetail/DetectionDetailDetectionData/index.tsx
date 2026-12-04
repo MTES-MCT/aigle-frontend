@@ -116,6 +116,8 @@ interface FormProps {
     geometry?: Polygon;
     initialValues: FormValues;
     disabled?: boolean;
+    // the control plan's sheet: the validation status alone, the other statuses are the follow-up's
+    validationOnly?: boolean;
 }
 
 const Form: React.FC<FormProps> = ({
@@ -127,6 +129,7 @@ const Form: React.FC<FormProps> = ({
     geometry,
     initialValues,
     disabled,
+    validationOnly = false,
 }) => {
     const [error, setError] = useState<ApiError>();
     const { eventEmitter } = useMap();
@@ -318,7 +321,7 @@ const Form: React.FC<FormProps> = ({
                 />
             ) : null}
 
-            {prescriptionDurationYears ? (
+            {prescriptionDurationYears && !validationOnly ? (
                 <Checkbox
                     mt="md"
                     label={`Prescrit (durée : ${prescriptionDurationYears} ans)`}
@@ -338,30 +341,32 @@ const Form: React.FC<FormProps> = ({
                 />
             ) : null}
 
-            <Select
-                allowDeselect={false}
-                mt="md"
-                label="Statut du contrôle"
-                data={detectionControlStatuses.map((status) => ({
-                    value: status,
-                    label: DETECTION_CONTROL_STATUSES_NAMES_MAP[status],
-                }))}
-                key={form.key('detectionControlStatus')}
-                disabled={disabled || mutation.status === 'pending'}
-                rightSection={mutation.status === 'pending' ? <MantineLoader size="xs" /> : null}
-                {...controlStatusInputProps}
-                onChange={(controlStatus) => {
-                    const currentStatus = form.getValues().detectionControlStatus;
-                    stashChange(
-                        'Statut de contrôle modifié',
-                        currentStatus,
-                        controlStatus,
-                        `${currentStatus} → ${controlStatus}`,
-                    );
-                    controlStatusInputProps.onChange(controlStatus);
-                }}
-            />
-            {form.getValues().detectionControlStatus === 'OFFICIAL_REPORT_DRAWN_UP' ? (
+            {validationOnly ? null : (
+                <Select
+                    allowDeselect={false}
+                    mt="md"
+                    label="Statut du contrôle"
+                    data={detectionControlStatuses.map((status) => ({
+                        value: status,
+                        label: DETECTION_CONTROL_STATUSES_NAMES_MAP[status],
+                    }))}
+                    key={form.key('detectionControlStatus')}
+                    disabled={disabled || mutation.status === 'pending'}
+                    rightSection={mutation.status === 'pending' ? <MantineLoader size="xs" /> : null}
+                    {...controlStatusInputProps}
+                    onChange={(controlStatus) => {
+                        const currentStatus = form.getValues().detectionControlStatus;
+                        stashChange(
+                            'Statut de contrôle modifié',
+                            currentStatus,
+                            controlStatus,
+                            `${currentStatus} → ${controlStatus}`,
+                        );
+                        controlStatusInputProps.onChange(controlStatus);
+                    }}
+                />
+            )}
+            {form.getValues().detectionControlStatus === 'OFFICIAL_REPORT_DRAWN_UP' && !validationOnly ? (
                 <DateInput
                     mt="md"
                     label="Date du PV"
@@ -393,6 +398,10 @@ const EMPTY_FORM_VALUES: FormValues = {
 
 interface ComponentProps {
     detectionObject: DetectionObjectDetail;
+    // the control plan's sheets: no image source to pick, its years are in the history below
+    compact?: boolean;
+    // the control plan's sheet: see the form's
+    validationOnly?: boolean;
     initialDetection: DetectionWithTile;
     detectionRefreshing: boolean;
     tileSetSelected: TileSet;
@@ -400,6 +409,8 @@ interface ComponentProps {
 }
 const Component: React.FC<ComponentProps> = ({
     detectionObject,
+    compact = false,
+    validationOnly = false,
     tileSetSelected,
     setTileSetSelected,
     initialDetection,
@@ -439,29 +450,36 @@ const Component: React.FC<ComponentProps> = ({
 
     return (
         <div className={classes.container}>
-            <h2 className={classes.title}>Editer ou rajouter une détection</h2>
-            <Select
-                allowDeselect={false}
-                label="Source d'image"
-                data={detectionObject.tileSets.map(({ tileSet }) => ({
-                    value: tileSet.uuid,
-                    label: `${tileSet.name} - ${formatDateOnly(tileSet.date)}`,
-                }))}
-                value={tileSetSelected.uuid}
-                onChange={(tileSetUuid) => {
-                    const tileSetPreview = detectionObject.tileSets.find(({ tileSet }) => tileSet.uuid === tileSetUuid);
+            {/* the control plan's sheets: the image, its years in the history below, and the statuses */}
+            {compact ? null : (
+                <>
+                    <h2 className={classes.title}>Editer ou rajouter une détection</h2>
+                    <Select
+                        allowDeselect={false}
+                        label="Source d'image"
+                        data={detectionObject.tileSets.map(({ tileSet }) => ({
+                            value: tileSet.uuid,
+                            label: `${tileSet.name} - ${formatDateOnly(tileSet.date)}`,
+                        }))}
+                        value={tileSetSelected.uuid}
+                        onChange={(tileSetUuid) => {
+                            const tileSetPreview = detectionObject.tileSets.find(
+                                ({ tileSet }) => tileSet.uuid === tileSetUuid,
+                            );
 
-                    if (tileSetPreview && tileSetUuid !== tileSetSelected.uuid) {
-                        trackEvent(
-                            TRACKING_CATEGORIES.detection,
-                            'Millésime sélectionné',
-                            `Liste : ${formatDateOnly(tileSetPreview.tileSet.date, 'yyyy')}`,
-                        );
-                    }
+                            if (tileSetPreview && tileSetUuid !== tileSetSelected.uuid) {
+                                trackEvent(
+                                    TRACKING_CATEGORIES.detection,
+                                    'Millésime sélectionné',
+                                    `Liste : ${formatDateOnly(tileSetPreview.tileSet.date, 'yyyy')}`,
+                                );
+                            }
 
-                    selectTileSet(String(tileSetUuid));
-                }}
-            />
+                            selectTileSet(String(tileSetUuid));
+                        }}
+                    />
+                </>
+            )}
 
             <div className={classes['detection-tile-preview-form-container']}>
                 <LoadingOverlay visible={detectionRefreshing} zIndex={10000} overlayProps={{ radius: 'sm', blur: 2 }} />
@@ -489,6 +507,7 @@ const Component: React.FC<ComponentProps> = ({
                 </div>
 
                 <Form
+                    validationOnly={validationOnly}
                     key={detectionSelected?.uuid || tileSetSelected.uuid}
                     detectionObjectUuid={detectionObject.uuid}
                     prescriptionDurationYears={detectionObject.objectType.prescriptionDurationYears}

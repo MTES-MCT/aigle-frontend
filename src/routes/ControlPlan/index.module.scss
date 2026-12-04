@@ -1,0 +1,119 @@
+/* The page reads as a document: same width and rhythm as the help center. */
+.container {
+    /* texts, notices and forms keep a reading measure; the tables take the page width */
+    --control-plan-measure: 48rem;
+
+    max-width: 75rem;
+    margin: 0 auto;
+    padding: 1.5rem 0 3rem;
+
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+}
+
+/* the second step of a wave: the list and the map take the width of the screen */
+.workspace {
+    max-width: none;
+    padding: 0 1rem;
+
+    gap: 0;
+}
+
+/* the group beside the title: the plan starts right under them */
+.header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+
+    h1 {
+        margin: 0;
+
+        font-size: 2rem;
+        line-height: 2.5rem;
+    }
+}
+
+.group-select {
+    flex: 1 1 16rem;
+    max-width: 24rem;
+}
+
+/* above the follow-up of an agent of several groups: the group on one line, the plan's title right under */
+.workspace-header {
+    justify-content: flex-start;
+
+    padding: 1rem 0 0.5rem;
+
+    .group-select {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+
+        margin: 0;
+
+        label {
+            flex: none;
+            margin: 0;
+        }
+
+        select {
+            margin: 0;
+        }
+    }
+}
+
+.loader {
+    margin: 1.5rem 0;
+}
+
+.container .alert {
+    margin: 0;
+}
+
+.measure {
+    max-width: var(--control-plan-measure);
+}
+
+/* the page before the plan: what it does in three steps, then the button that starts it */
+.intro {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+
+    > p,
+    > ol {
+        margin: 0;
+    }
+}
+
+.hint {
+    max-width: var(--control-plan-measure);
+    margin: 0;
+
+    color: var(--text-mention-grey);
+}
+
+/* the group's running plans: their title and the button to start another on one line, the cards under */
+.plans {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.plans-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+}
+
+.plans-title {
+    margin: 0 0 0.25rem;
+
+    font-size: 1.5rem;
+    line-height: 2rem;
+}

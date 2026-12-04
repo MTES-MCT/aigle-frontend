@@ -1,0 +1,74 @@
+.container {
+    width: 100%;
+    height: 100%;
+
+    position: relative;
+
+    /* not a scroll container: a focused warning on the edge would scroll the map away from its canvas */
+    [class~='mapboxgl-map'] {
+        overflow: clip;
+    }
+}
+
+/* top left, the zoom buttons hold the bottom right */
+.overlay {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    z-index: 2;
+
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+
+    > [class~='fr-btn'] {
+        background-color: var(--background-default-grey);
+    }
+}
+
+/* on the top right corner of an object still « Non vérifié » */
+.warning {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+
+    color: var(--text-default-warning);
+    background-color: var(--background-default-grey);
+    border-radius: 0.25rem;
+    box-shadow: var(--raised-shadow);
+
+    cursor: pointer;
+
+    &:hover {
+        background-color: var(--background-default-grey-hover);
+    }
+}
+
+.title {
+    margin: 0;
+    padding: 0.25rem 0.75rem;
+
+    font-weight: 700;
+
+    background-color: var(--background-default-grey);
+    box-shadow: var(--overlap-shadow);
+}
+
+.empty {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    left: 1rem;
+    z-index: 2;
+
+    background-color: var(--background-default-grey);
+
+    > [class~='fr-alert'] {
+        margin: 0;
+    }
+}

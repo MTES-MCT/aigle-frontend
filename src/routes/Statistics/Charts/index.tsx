@@ -14,8 +14,8 @@ import {
     DdtmActivityUserGroupOption,
 } from '@/models/ddtm-activity';
 import api from '@/utils/api';
-import { HEADER_HEIGHT_PX } from '@/utils/constants';
 import { formatDateOnly } from '@/utils/format';
+import { getHeaderHeight } from '@/utils/html';
 import { Button, Group, List, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useScrollIntoView } from '@mantine/hooks';
 import { IconChartBar, IconFileTypePdf, IconUsersGroup } from '@tabler/icons-react';
@@ -323,11 +323,11 @@ const TerritoryDashboard: React.FC<{
     // Scrolls the body (the real scroll container: `body { overflow-x: hidden }` promotes
     // it, so window.scrollTo does nothing — this hook writes body.scrollTop directly).
     const { scrollIntoView, targetRef } = useScrollIntoView<HTMLDivElement>({
-        offset: HEADER_HEIGHT_PX,
+        offset: getHeaderHeight(),
         duration: 500,
     });
 
-    // Select the group, then bring section 2 up under the fixed header (offset = HEADER_HEIGHT_PX).
+    // Select the group, then bring section 2 up under the fixed header (offset = the header height).
     const selectGroup = (uuid: string, source: GroupSelectionSource) => {
         // a click on the group already open only scrolls back to it
         if (uuid !== selectedGroupUuid) {

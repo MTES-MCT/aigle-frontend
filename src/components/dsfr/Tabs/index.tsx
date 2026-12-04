@@ -1,4 +1,4 @@
-import { HEADER_HEIGHT_PX } from '@/utils/constants';
+import { getHeaderHeight } from '@/utils/html';
 import clsx from 'clsx';
 import React, { PropsWithChildren, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
@@ -75,8 +75,9 @@ const Component = <T extends string>({ label, tabs, value, onChange, children }:
         if (tab && previousValueRef.current !== value && document.activeElement === document.body) {
             tab.focus({ preventScroll: true });
             const { top, bottom } = tab.getBoundingClientRect();
-            if (top < HEADER_HEIGHT_PX || bottom > window.innerHeight) {
-                window.scrollTo({ top: window.scrollY + top - HEADER_HEIGHT_PX - 16 });
+            const headerHeight = getHeaderHeight();
+            if (top < headerHeight || bottom > window.innerHeight) {
+                window.scrollTo({ top: window.scrollY + top - headerHeight - 16 });
             }
         }
         previousValueRef.current = value;
