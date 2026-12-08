@@ -11,7 +11,7 @@ import {
     DetectionValidationStatus,
     detectionValidationStatusesSelectable,
 } from '@/models/detection';
-import { ObjectsFilter } from '@/models/detection-filter';
+import { DetectionEvolution, detectionEvolutions, ObjectsFilter } from '@/models/detection-filter';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType, ObjectTypeMinimal } from '@/models/object-type';
 import { useAuth } from '@/store/slices/auth';
@@ -23,6 +23,7 @@ import {
     OTHER_OBJECT_TYPE,
 } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
+import { DEFAULT_DETECTION_EVOLUTIONS } from '@/utils/objects-filter';
 import {
     CUSTOM_PRESET_ID,
     CUSTOM_PRESET_LABEL,
@@ -33,9 +34,10 @@ import { notifications } from '@mantine/notifications';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
-type Section = 'OBJECT_TYPES' | 'PRESCRIPTION' | 'VALIDATION' | 'CONTROL' | 'CUSTOM_ZONES' | 'SCORE';
+type Section = 'EVOLUTION' | 'OBJECT_TYPES' | 'PRESCRIPTION' | 'VALIDATION' | 'CONTROL' | 'CUSTOM_ZONES' | 'SCORE';
 
 const ALL_SECTIONS: readonly Section[] = [
+    'EVOLUTION',
     'OBJECT_TYPES',
     'PRESCRIPTION',
     'VALIDATION',
@@ -45,6 +47,21 @@ const ALL_SECTIONS: readonly Section[] = [
 ] as const;
 
 const formatScore = (score: number) => String(Math.round(score));
+
+const EVOLUTION_OPTIONS: Record<DetectionEvolution, { label: string; hint: string }> = {
+    KNOWN: {
+        label: 'Objets déjà connus',
+        hint: 'Détectés sur le dernier millésime et déjà avant',
+    },
+    NEW: {
+        label: 'Nouveaux objets',
+        hint: 'Détectés pour la première fois sur le dernier millésime',
+    },
+    DISAPPEARED: {
+        label: 'Objets disparus',
+        hint: 'Détectés sur le millésime précédent, plus sur le dernier',
+    },
+};
 
 const getScorePercent = (score: number) => Math.round(score * 100);
 
@@ -71,12 +88,21 @@ interface ZoneSwatch {
  * own element because the DSFR checkbox label is a flex row, which drops the whitespace around a
  * bare text node.
  */
-const LabelWithColor: React.FC<{ name: string; color?: string; zone?: ZoneSwatch }> = ({ name, color, zone }) => {
+const LabelWithColor: React.FC<{ name: string; color?: string; zone?: ZoneSwatch; hatched?: boolean }> = ({
+    name,
+    color,
+    zone,
+    hatched,
+}) => {
     const zoneOpacities = zone ? getCustomZoneOpacities(zone.opacity) : undefined;
 
     return (
         <span className={classes.label} title={name}>
             <span className={classes['label-name']}>{name}</span>
+            {/* a disappeared object, as the map draws it in the color of its type */}
+            {hatched ? (
+                <span className={clsx(classes['color-square'], classes['color-square-hatched'])} aria-hidden="true" />
+            ) : null}
             {color ? (
                 <span
                     className={classes['color-square']}
@@ -110,6 +136,8 @@ interface ComponentProps {
     onUserChange?: () => void;
     // « Mon plan de contrôle » on top: the map's panel only (the table lists every parcel)
     controlPlanShown?: boolean;
+    // new / disappeared objects: the map's panel only (the table lists the latest millésime)
+    evolutionsShown?: boolean;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -121,6 +149,7 @@ const Component: React.FC<ComponentProps> = ({
     trackingCategory,
     onUserChange,
     controlPlanShown = false,
+    evolutionsShown = false,
 }: ComponentProps) => {
     const { isExpanded, toggleSection } = useExpandedSections(ALL_SECTIONS);
     const { settings } = useMap();
@@ -250,6 +279,25 @@ const Component: React.FC<ComponentProps> = ({
         updateFromUser({ prescripted });
     };
 
+    const selectedEvolutions = objectsFilter.evolutions ?? DEFAULT_DETECTION_EVOLUTIONS;
+
+    const toggleEvolution = (evolution: DetectionEvolution, checked: boolean) => {
+        const evolutions = toggleInArray(selectedEvolutions, evolution, checked);
+
+        if (!evolutions.length) {
+            notifications.show({
+                color: 'red',
+                title: 'Évolution entre millésimes',
+                message: 'Au moins un type d’objets doit rester sélectionné',
+            });
+            trackFilterEvent('Filtre refusé', 'Dernière évolution');
+            return;
+        }
+
+        trackListChanges('Évolution', selectedEvolutions, evolutions);
+        updateFromUser({ evolutions });
+    };
+
     const isPrescriptedChecked = (target: boolean) =>
         objectsFilter.prescripted === null || objectsFilter.prescripted === target;
 
@@ -288,6 +336,35 @@ const Component: React.FC<ComponentProps> = ({
             </div>
 
             <div className="fr-accordions-group">
+                {evolutionsShown ? (
+                    <Accordion
+                        title="Évolution entre millésimes"
+                        expanded={isExpanded('EVOLUTION')}
+                        onToggle={(expanded) => toggleSection('EVOLUTION', expanded)}
+                    >
+                        <fieldset className={classes.fieldset} aria-describedby={`${hintsId}-evolution`}>
+                            <legend className="fr-sr-only">Évolution entre millésimes</legend>
+                            <p id={`${hintsId}-evolution`} className={classes['section-hint']}>
+                                Compare les deux derniers millésimes analysés de chaque commune.
+                            </p>
+                            {detectionEvolutions.map((evolution) => (
+                                <Checkbox
+                                    key={evolution}
+                                    className={classes.checkbox}
+                                    label={
+                                        <LabelWithColor
+                                            name={EVOLUTION_OPTIONS[evolution].label}
+                                            hatched={evolution === 'DISAPPEARED'}
+                                        />
+                                    }
+                                    hint={EVOLUTION_OPTIONS[evolution].hint}
+                                    checked={selectedEvolutions.includes(evolution)}
+                                    onChange={(checked) => toggleEvolution(evolution, checked)}
+                                />
+                            ))}
+                        </fieldset>
+                    </Accordion>
+                ) : null}
                 <Accordion
                     title="Catégories"
                     expanded={isExpanded('OBJECT_TYPES')}

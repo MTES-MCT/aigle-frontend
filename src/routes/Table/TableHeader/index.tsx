@@ -6,7 +6,7 @@ import Tooltip from '@/components/dsfr/Tooltip';
 import Loader from '@/components/ui/Loader';
 import { ObjectsFilter } from '@/models/detection-filter';
 import { ParcelOverview } from '@/models/parcel';
-import { FormValues, withoutControlPlan } from '@/routes/Table/utils';
+import { FormValues, withoutMapOnlyFilters } from '@/routes/Table/utils';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
 import api from '@/utils/api';
@@ -191,7 +191,7 @@ const Component: React.FC<ComponentProps> = (collectivities: ComponentProps) => 
 
     return (
         <ComponentInner
-            objectsFilter={withoutControlPlan(objectsFilter)}
+            objectsFilter={withoutMapOnlyFilters(objectsFilter)}
             {...collectivities}
             otherObjectTypesUuids={otherObjectTypesUuids}
         />

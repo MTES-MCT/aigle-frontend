@@ -4,7 +4,12 @@ import {
     DetectionValidationStatus,
     detectionValidationStatuses,
 } from '@/models/detection';
-import { InterfaceDrawnFilter, ObjectsFilter } from '@/models/detection-filter';
+import {
+    DetectionEvolution,
+    detectionEvolutions,
+    InterfaceDrawnFilter,
+    ObjectsFilter,
+} from '@/models/detection-filter';
 import { OTHER_OBJECT_TYPE } from '@/utils/constants';
 import { isValidUUID, stringToArray, stringToBoolean, stringToTypedArray } from '@/utils/string';
 import { xor } from 'lodash';
@@ -14,6 +19,7 @@ type QueryParams = Record<string, string>;
 const DETECTION_OBJECT_UUID_PARAM = 'detectionObjectUuid';
 export const CONTROL_PLAN_PARAM = 'controlPlan';
 export const CONTROL_PLAN_UUID_PARAM = 'controlPlanUuid';
+export const EVOLUTIONS_PARAM = 'evolutions';
 
 // A link carrying the filter to someone without the feature falls back to the whole territory.
 // The access is passed in: importing the auth store here makes an import cycle (auth > tracking > presets).
@@ -78,6 +84,9 @@ export const setObjectFilters = (objectsFilter: ObjectsFilter) => {
     if (!objectsFilter.controlPlan || !objectsFilter.controlPlanUuid) {
         url.searchParams.delete(CONTROL_PLAN_UUID_PARAM);
     }
+    if (!params[EVOLUTIONS_PARAM]) {
+        url.searchParams.delete(EVOLUTIONS_PARAM);
+    }
 
     window.history.replaceState({}, '', url.toString());
 };
@@ -91,6 +100,10 @@ export const DEFAULT_DETECTION_CONTROL_STATUSES: DetectionControlStatus[] = dete
     (status) => status !== 'REHABILITATED',
 );
 export const DEFAULT_PRESCRIPTED = false;
+export const DEFAULT_DETECTION_EVOLUTIONS: DetectionEvolution[] = ['KNOWN', 'NEW'];
+
+export const isEvolutionsDefault = (evolutions: DetectionEvolution[] | undefined) =>
+    !evolutions || haveSameValues(evolutions, DEFAULT_DETECTION_EVOLUTIONS);
 
 const getObjectsFilterDefault = (objectTypesUuids: string[], customZonesUuids: string[]): ObjectsFilter => ({
     objectTypesUuids: objectTypesUuids,
@@ -102,6 +115,7 @@ const getObjectsFilterDefault = (objectTypesUuids: string[], customZonesUuids: s
     customZonesUuids: customZonesUuids,
     controlPlan: false,
     controlPlanUuid: null,
+    evolutions: DEFAULT_DETECTION_EVOLUTIONS,
 });
 
 const paramsToObjectsFilter = (
@@ -116,6 +130,8 @@ const paramsToObjectsFilter = (
     // An empty custom-zone filter is no longer a valid state (empty => 400, blocked map).
     // A stale/shared URL with an empty or fully-unresolvable param falls back to the default.
     const parsedCustomZones = stringToTypedArray(customZonesUuids, params.customZonesUuids);
+    // nothing selected shows nothing: not a state the panel lets one reach either
+    const parsedEvolutions = stringToTypedArray<DetectionEvolution>(detectionEvolutions, params[EVOLUTIONS_PARAM]);
 
     return {
         objectTypesUuids:
@@ -148,6 +164,8 @@ const paramsToObjectsFilter = (
             isValidUUID(params[CONTROL_PLAN_UUID_PARAM] ?? '')
                 ? params[CONTROL_PLAN_UUID_PARAM]
                 : null,
+
+        evolutions: parsedEvolutions?.length ? parsedEvolutions : objectsFilterDefault.evolutions,
     };
 };
 
@@ -163,6 +181,10 @@ const objectsFilterToParams = (objectsFilter: ObjectsFilter): QueryParams => {
         ...(objectsFilter.controlPlan ? { [CONTROL_PLAN_PARAM]: 'true' } : {}),
         ...(objectsFilter.controlPlan && objectsFilter.controlPlanUuid
             ? { [CONTROL_PLAN_UUID_PARAM]: objectsFilter.controlPlanUuid }
+            : {}),
+        // only written when changed, so that the urls of everyone else stay as they were
+        ...(!isEvolutionsDefault(objectsFilter.evolutions)
+            ? { [EVOLUTIONS_PARAM]: (objectsFilter.evolutions ?? []).join(',') }
             : {}),
     };
 };
@@ -194,7 +216,8 @@ export const isObjectsFilterDefault = (
     haveSameValues(objectsFilter.detectionControlStatuses, DEFAULT_DETECTION_CONTROL_STATUSES) &&
     objectsFilter.prescripted === DEFAULT_PRESCRIPTED &&
     haveSameValues(objectsFilter.customZonesUuids, defaultCustomZonesUuids) &&
-    !objectsFilter.controlPlan;
+    !objectsFilter.controlPlan &&
+    isEvolutionsDefault(objectsFilter.evolutions);
 
 /**
  * What a landing query string (a shared link, a bookmark) turns into, compared with the default
@@ -227,7 +250,8 @@ export const getObjectsFilterLink = (
         objectsFilter.score !== objectsFilterDefault.score ||
         objectsFilter.prescripted !== objectsFilterDefault.prescripted ||
         objectsFilter.interfaceDrawn !== objectsFilterDefault.interfaceDrawn ||
-        !!objectsFilter.controlPlan;
+        !!objectsFilter.controlPlan ||
+        !isEvolutionsDefault(objectsFilter.evolutions);
 
     const unresolved: ObjectsFilterLinkDimension[] = [];
     if (

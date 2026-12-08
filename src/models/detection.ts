@@ -58,6 +58,8 @@ export interface DetectionProperties {
     detectionValidationStatus: DetectionValidationStatus;
     detectionPrescriptionStatus: DetectionPrescriptionStatus | null;
     tileSetType: TileSetType;
+    // drawn from the previous millésime: the object is no more on the latest one
+    disappeared?: boolean;
 }
 
 export interface DetectionGeojsonData extends FeatureCollection<Polygon, DetectionProperties> {}

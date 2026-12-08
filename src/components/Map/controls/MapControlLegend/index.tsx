@@ -4,6 +4,7 @@ import MapControlCustom from '@/components/Map/controls/MapControlCustom';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType, ObjectTypeMinimal } from '@/models/object-type';
 import { useMap } from '@/store/slices/map';
+import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { getCustomZoneOpacities, getObjectTypeSquareColor, withAlpha } from '@/utils/colors';
 import {
     CUSTOM_ZONE_NEGATIVE_COLOR,
@@ -68,9 +69,15 @@ interface ComponentInnerProps {
     objectTypes: ObjectType[];
     customZoneLayers: MapGeoCustomZoneLayer[];
     otherObjectTypesUuids: Set<string>;
+    disappearedShown: boolean;
 }
 
-const ComponentInner: React.FC<ComponentInnerProps> = ({ objectTypes, otherObjectTypesUuids, customZoneLayers }) => {
+const ComponentInner: React.FC<ComponentInnerProps> = ({
+    objectTypes,
+    otherObjectTypesUuids,
+    customZoneLayers,
+    disappearedShown,
+}) => {
     const isOtherObjectTypes = useMemo(
         () => otherObjectTypesUuids && otherObjectTypesUuids.size > 0,
         [otherObjectTypesUuids],
@@ -143,6 +150,18 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ objectTypes, otherObjec
                             />
                             Parcelle
                         </li>
+                        {disappearedShown ? (
+                            <li className={classes['legend-item']}>
+                                <div
+                                    className={clsx(
+                                        classes['legend-item-square'],
+                                        classes['legend-item-bordered'],
+                                        classes['legend-item-square-hatched'],
+                                    )}
+                                />
+                                Objet disparu (couleur de son type)
+                            </li>
+                        ) : null}
                     </ul>
                 </div>
             </div>
@@ -157,6 +176,7 @@ interface ComponentProps {
 
 const Component: React.FC<ComponentProps> = ({ isShowed, setIsShowed }) => {
     const { objectTypes, customZoneLayers, otherObjectTypesUuids } = useMap();
+    const { objectsFilter } = useObjectsFilter();
 
     if (!objectTypes || !customZoneLayers || !otherObjectTypesUuids) {
         return null;
@@ -177,6 +197,7 @@ const Component: React.FC<ComponentProps> = ({ isShowed, setIsShowed }) => {
                 objectTypes={objectTypes}
                 otherObjectTypesUuids={otherObjectTypesUuids}
                 customZoneLayers={customZoneLayers}
+                disappearedShown={!!objectsFilter?.evolutions?.includes('DISAPPEARED')}
             />
         </MapControlCustom>
     );

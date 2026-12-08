@@ -1,0 +1,14 @@
+// under the title, sized to its text rather than stretched by the column of the panel
+.badge {
+    align-self: flex-start;
+}
+
+// the light grey of a gray alert title is too faint on its ground
+.alert-title {
+    color: var(--mantine-color-text);
+}
+
+.alert-message {
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+}

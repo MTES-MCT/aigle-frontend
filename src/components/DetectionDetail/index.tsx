@@ -2,6 +2,7 @@ import { detectionEndpoints } from '@/api/endpoints';
 import DetectionControlPlan from '@/components/DetectionDetail/DetectionControlPlan';
 import DetectionDetailDetectionData from '@/components/DetectionDetail/DetectionDetailDetectionData';
 import DetectionDetailDetectionObject from '@/components/DetectionDetail/DetectionDetailDetectionObject';
+import DetectionEvolution from '@/components/DetectionDetail/DetectionEvolution';
 import DetectionTileHistory from '@/components/DetectionDetail/DetectionTileHistory';
 import {
     consumeDetectionObjectOpened,
@@ -219,6 +220,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                         </ActionIcon>
                     ) : null}
                 </div>
+
+                <DetectionEvolution evolution={detectionObject.evolution} />
 
                 {/* the control plan's sheet: the image and the validation status first */}
                 {controlPlanMode ? detectionData : null}

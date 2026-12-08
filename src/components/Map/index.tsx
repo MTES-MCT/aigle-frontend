@@ -9,7 +9,8 @@ import MapAddAnnotationModal from '@/components/Map/MapAddAnnotationModal';
 import MapSidePanel, { MapSidePanelSection } from '@/components/Map/MapSidePanel';
 import MapControlBackgroundSlider from '@/components/Map/controls/MapControlBackgroundSlider';
 import MapControlLegend from '@/components/Map/controls/MapControlLegend';
-import { objectsFilterToApiParams } from '@/components/Map/utils/api';
+import { evolutionsToApiParams, objectsFilterToApiParams } from '@/components/Map/utils/api';
+import { addMissingHatchImage, DETECTION_HATCH_IMAGE_PREFIX } from '@/components/Map/utils/hatch-pattern';
 import { processDetections } from '@/components/Map/utils/process-detections';
 import {
     DRAW_TOOL_TRACKING_NAMES,
@@ -251,6 +252,7 @@ const GEOJSON_CUSTOM_ZONE_NEGATIVE_LAYER_ID = 'custom-zone-negative-geojson-laye
 const GEOJSON_DETECTIONS_LAYER_ID = 'detections-geojson-layer';
 const GEOJSON_DETECTION_FROM_COORDINATES_LAYER_ID = 'detection-from-coordinates-geojson-layer';
 const GEOJSON_DETECTIONS_LAYER_OUTLINE_ID = 'detections-geojson-layer-outline';
+const GEOJSON_DETECTIONS_DISAPPEARED_LAYER_ID = 'detections-disappeared-geojson-layer';
 const GEOJSON_LAYER_EXTRA_BOUNDINGS_ID = 'geojson-layer-data-extra-boundings';
 const GEOJSON_PARCEL_LAYER_ID = 'parcel-geojson-layer';
 const GEOJSON_ANNOTATION_GRID_LAYER_ID = 'annotation-grid-geojson-layer';
@@ -410,7 +412,8 @@ interface MapBounds {
 
 const getAnnotationGridFilters = (objectsFilter: ObjectsFilter) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { detectionValidationStatuses, controlPlan, controlPlanUuid, ...annotationFilter } = objectsFilter;
+    const { detectionValidationStatuses, controlPlan, controlPlanUuid, evolutions, ...annotationFilter } =
+        objectsFilter;
     return annotationFilter;
 };
 
@@ -680,6 +683,21 @@ const Component: React.FC<ComponentProps> = ({
         (node as unknown as MapRef).getMap().touchZoomRotate.disableRotation();
         node.setBearing(0);
     }, []);
+
+    useEffect(() => {
+        if (!mapRef) {
+            return;
+        }
+
+        const map = (mapRef as unknown as MapRef).getMap();
+        const handleStyleImageMissing = ({ id }: { id: string }) => addMissingHatchImage(map, id);
+
+        map.on('styleimagemissing', handleStyleImageMissing);
+
+        return () => {
+            map.off('styleimagemissing', handleStyleImageMissing);
+        };
+    }, [mapRef]);
 
     const layersDisplayed = layers.filter((layer) => layer.displayed);
 
@@ -1073,6 +1091,7 @@ const Component: React.FC<ComponentProps> = ({
             params: {
                 ...mapBounds,
                 ...objectsFilterToApiParams(objectsFilter, otherObjectTypesUuids),
+                ...evolutionsToApiParams(objectsFilter),
                 tileSetsUuids: tileSetsUuidsDetection,
             },
             signal,
@@ -1797,8 +1816,21 @@ const Component: React.FC<ComponentProps> = ({
                                     detectionDetailsShowed?.detectionObjectUuid || null,
                                 ],
                                 4,
+                                ['==', ['get', 'disappeared'], true],
+                                1.5,
                                 2,
                             ],
+                            'line-opacity': ['case', ['==', ['get', 'disappeared'], true], 0.8, 1],
+                        }}
+                    />
+                    {/* an object no more on the latest millésime, drawn from the previous one: hatched */}
+                    <Layer
+                        id={GEOJSON_DETECTIONS_DISAPPEARED_LAYER_ID}
+                        beforeId={GEOJSON_DETECTIONS_LAYER_OUTLINE_ID}
+                        type="fill"
+                        filter={['==', ['get', 'disappeared'], true]}
+                        paint={{
+                            'fill-pattern': ['concat', DETECTION_HATCH_IMAGE_PREFIX, ['get', 'objectTypeColor']],
                         }}
                     />
                 </Source>
@@ -1809,7 +1841,9 @@ const Component: React.FC<ComponentProps> = ({
                 >
                     <Layer
                         id={GEOJSON_DETECTION_FROM_COORDINATES_LAYER_ID}
-                        beforeId={GEOJSON_DETECTIONS_LAYER_OUTLINE_ID}
+                        // each layer is stacked right under the one above it: two under the same one would push
+                        // the first created down the chain, under the imagery
+                        beforeId={GEOJSON_DETECTIONS_DISAPPEARED_LAYER_ID}
                         type="line"
                         paint={{
                             'line-width': 2,
