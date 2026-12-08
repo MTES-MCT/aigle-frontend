@@ -41,6 +41,7 @@ const Component: React.FC = () => {
                 <Table.Th key="runId">Id run</Table.Th>,
                 <Table.Th key="createdAt">Date création</Table.Th>,
                 <Table.Th key="name">Batch</Table.Th>,
+                <Table.Th key="year">Année</Table.Th>,
                 <Table.Th key="geozone">Collectivité</Table.Th>,
                 <Table.Th key="tilesUrl">Fond de carte</Table.Th>,
                 <Table.Th key="status">Statut déploiement</Table.Th>,
@@ -51,6 +52,7 @@ const Component: React.FC = () => {
                 (item: DataDeploymentBatchItem) => item.runId ?? '—',
                 (item: DataDeploymentBatchItem) => (item.createdAt ? <DateInfo date={item.createdAt} /> : '—'),
                 (item: DataDeploymentBatchItem) => item.name ?? '—',
+                (item: DataDeploymentBatchItem) => item.year ?? '—',
                 (item: DataDeploymentBatchItem) => item.geozoneName ?? '—',
                 (item: DataDeploymentBatchItem) =>
                     item.tilesUrl ? (
@@ -73,6 +75,7 @@ const Component: React.FC = () => {
                             geozoneName={item.geozoneName}
                             kind="batch"
                             name={item.name}
+                            year={item.year}
                             deployable={item.deployStatus === 'NOT_DEPLOYED'}
                         />
                     </Group>

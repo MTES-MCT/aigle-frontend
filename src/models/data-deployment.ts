@@ -7,6 +7,8 @@ export interface DataDeploymentBatch {
     name: string | null;
     createdAt: string | null;
     tilesUrl: string | null;
+    // imagery year of its run (null without one), the default year it is deployed with
+    year: number | null;
     deployStatus: DataDeploymentStatus;
 }
 

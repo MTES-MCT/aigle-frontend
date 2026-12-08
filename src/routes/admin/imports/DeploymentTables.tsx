@@ -44,6 +44,7 @@ export const BatchesTable: React.FC<{
                     <Table.Th w={ID_COLUMN_WIDTH}>Id run</Table.Th>
                     <Table.Th>Date création</Table.Th>
                     <Table.Th>Batch</Table.Th>
+                    <Table.Th w={ID_COLUMN_WIDTH}>Année</Table.Th>
                     <Table.Th>Fond de carte</Table.Th>
                     <Table.Th>Statut déploiement</Table.Th>
                     <Table.Th />
@@ -59,6 +60,7 @@ export const BatchesTable: React.FC<{
                         <Table.Td>{batch.runId ?? '—'}</Table.Td>
                         <Table.Td>{batch.createdAt ? <DateInfo date={batch.createdAt} /> : '—'}</Table.Td>
                         <Table.Td>{batch.name ?? '—'}</Table.Td>
+                        <Table.Td>{batch.year ?? '—'}</Table.Td>
                         <Table.Td>
                             {batch.tilesUrl ? (
                                 <Anchor
@@ -84,6 +86,7 @@ export const BatchesTable: React.FC<{
                                     geozoneName={geozoneName}
                                     kind="batch"
                                     name={batch.name}
+                                    year={batch.year}
                                     deployable={batch.deployStatus === 'NOT_DEPLOYED'}
                                 />
                             </Group>
