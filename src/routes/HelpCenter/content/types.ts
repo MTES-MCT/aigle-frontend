@@ -30,6 +30,8 @@ export interface Video {
 
 export interface TutorialVideo extends Video {
     durationSeconds: number;
+    // Listed only for those who can open the control plan.
+    controlPlanOnly?: boolean;
 }
 
 export interface FaqQuestion {

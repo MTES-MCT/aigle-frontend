@@ -43,6 +43,7 @@ export const VIDEO_IDS = {
     DETECTED_OBJECTS: '508ee6f2e931465a83e130ddafbbae16',
     STATUSES: 'c61a857dd05844b19a9c15f4a6021dc3',
     CONTROL_STATUSES: '47dbd0262add4b09b8cf74bb6f176445',
+    CONTROL_PLAN: 'bfb040200014457280d30b072f26bc8b',
     SUPPORT: 'e708a6042a5d49879f764461220202b1',
 } as const;
 
@@ -61,5 +62,6 @@ export const VIDEOS: TutorialVideo[] = [
     tutorial(VIDEO_IDS.DETECTED_OBJECTS, 'Les objets détectés', 284),
     tutorial(VIDEO_IDS.STATUSES, 'Fiche objet et gestion des statuts (1/2)', 300),
     tutorial(VIDEO_IDS.CONTROL_STATUSES, 'Les statuts de contrôle (2/2)', 300),
+    { ...tutorial(VIDEO_IDS.CONTROL_PLAN, 'Plan de contrôle dans AIGLE, pas à pas', 301), controlPlanOnly: true },
     tutorial(VIDEO_IDS.SUPPORT, 'Support, centre d’aide et ressources disponibles', 84),
 ];
