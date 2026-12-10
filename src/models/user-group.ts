@@ -8,7 +8,8 @@ export type UserGroupType = (typeof userGroupTypes)[number];
 
 // Mirrors the FeatureFlag enum of the API. The catalogue displayed in the admin form
 // comes from the backend, this union only types the `if` that gates a feature.
-export const featureFlags = ['PLAN_DE_CONTROLE'] as const;
+// Empty for now: add a flag here and to the API enum to gate a feature again.
+export const featureFlags = [] as const;
 export type FeatureFlag = (typeof featureFlags)[number];
 
 export interface FeatureFlagOption {
