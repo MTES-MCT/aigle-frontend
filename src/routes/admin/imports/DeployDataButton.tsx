@@ -10,6 +10,22 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OVERRIDE_DESCRIPTION } from './shared';
 import { invalidateDeploymentLists } from './utils';
 
+// as in the map filters: « Tout désélectionner » while one is checked, « Tout sélectionner » once none is
+const SelectAllButton: React.FC<{ allIds: string[]; selectedIds: string[]; onChange: (ids: string[]) => void }> = ({
+    allIds,
+    selectedIds,
+    onChange,
+}) => (
+    <Button
+        variant="subtle"
+        size="compact-xs"
+        style={{ alignSelf: 'flex-start' }}
+        onClick={() => onChange(selectedIds.length ? [] : allIds)}
+    >
+        {selectedIds.length ? 'Tout désélectionner' : 'Tout sélectionner'}
+    </Button>
+);
+
 interface ComponentProps {
     // null: nothing to deploy onto, the button stays disabled with `unavailableReason`
     endpoint: string | null;
@@ -41,9 +57,12 @@ const Component: React.FC<ComponentProps> = ({
     // an already-deployed zae layer is skipped by the import unless it is overridden
     const someZaeAlreadyDeployed = zaeLayers.some((zae) => zae.deployStatus === 'DEPLOYED');
 
+    const allBatchIds = batches.map((batch) => String(batch.id));
+    const allZaeIds = zaeLayers.map((zae) => String(zae.id));
+
     const openModal = () => {
-        setSelectedBatchIds(batches.map((batch) => String(batch.id)));
-        setSelectedZaeIds(zaeLayers.map((zae) => String(zae.id)));
+        setSelectedBatchIds(allBatchIds);
+        setSelectedZaeIds(allZaeIds);
         setOverrideCustomZones(someZaeAlreadyDeployed);
         open();
     };
@@ -116,8 +135,19 @@ const Component: React.FC<ComponentProps> = ({
                     </Text>
 
                     {batches.length ? (
-                        <Checkbox.Group label="Batches" value={selectedBatchIds} onChange={setSelectedBatchIds}>
+                        <Checkbox.Group
+                            label={`Batches (${selectedBatchIds.length}/${batches.length})`}
+                            value={selectedBatchIds}
+                            onChange={setSelectedBatchIds}
+                        >
                             <Stack gap="xs" mt="xs">
+                                {batches.length > 1 ? (
+                                    <SelectAllButton
+                                        allIds={allBatchIds}
+                                        selectedIds={selectedBatchIds}
+                                        onChange={setSelectedBatchIds}
+                                    />
+                                ) : null}
                                 {batches.map((batch) => (
                                     <Checkbox
                                         key={batch.id}
@@ -135,8 +165,19 @@ const Component: React.FC<ComponentProps> = ({
 
                     {zaeLayers.length ? (
                         <>
-                            <Checkbox.Group label="Zones à enjeux" value={selectedZaeIds} onChange={setSelectedZaeIds}>
+                            <Checkbox.Group
+                                label={`Zones à enjeux (${selectedZaeIds.length}/${zaeLayers.length})`}
+                                value={selectedZaeIds}
+                                onChange={setSelectedZaeIds}
+                            >
                                 <Stack gap="xs" mt="xs">
+                                    {zaeLayers.length > 1 ? (
+                                        <SelectAllButton
+                                            allIds={allZaeIds}
+                                            selectedIds={selectedZaeIds}
+                                            onChange={setSelectedZaeIds}
+                                        />
+                                    ) : null}
                                     {zaeLayers.map((zae) => (
                                         <Checkbox
                                             key={zae.id}

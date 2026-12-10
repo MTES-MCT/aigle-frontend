@@ -13,6 +13,7 @@ export const TRACKING_CATEGORIES = {
 } as const;
 
 // The players are cross-origin iframes: opening a video is all that can be seen, not whether it is played.
+// Numbered in the full list, not the one shown, so a video keeps one name in Matomo whoever opens it.
 export const trackVideoOpen = (video: Video) => {
     const index = VIDEOS.findIndex(({ id }) => id === video.id);
     trackEvent(

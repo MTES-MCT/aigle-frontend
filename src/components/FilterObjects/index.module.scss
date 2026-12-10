@@ -74,6 +74,14 @@
     border-style: dashed;
 }
 
+// a disappeared object, as the map and the legend draw it: thin outline, diagonal hatches
+.color-square-hatched {
+    border-width: 1px;
+    border-color: var(--text-mention-grey);
+
+    background-image: repeating-linear-gradient(-45deg, var(--text-mention-grey) 0 1px, transparent 1px 3px);
+}
+
 // the range keeps a row for its value bubble: the design puts that row right under the hint
 .score-hint {
     margin-bottom: 0;

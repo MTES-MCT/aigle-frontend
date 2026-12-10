@@ -19,7 +19,7 @@ import DetectionsTable from '@/routes/Table/DetectionsTable';
 import ParcelsTable, { ParcelsOrder, ParcelsSortField } from '@/routes/Table/ParcelsTable';
 import TableDownloadButton from '@/routes/Table/TableDownloadButton';
 import TableHeader from '@/routes/Table/TableHeader';
-import { DataTableFilter, FormValues, getOrdering, withoutControlPlan } from '@/routes/Table/utils';
+import { DataTableFilter, FormValues, getOrdering, withoutMapOnlyFilters } from '@/routes/Table/utils';
 import { useAuth } from '@/store/slices/auth';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
@@ -315,14 +315,15 @@ const Component: React.FC = () => {
             <ComponentInner
                 allObjectTypes={allObjectTypes}
                 visibleObjectTypesUuids={visibleObjectTypesUuids}
-                objectsFilter={withoutControlPlan(objectsFilter)}
+                objectsFilter={withoutMapOnlyFilters(objectsFilter)}
                 mapGeoCustomZoneLayers={customZoneLayers}
-                // a filter edited here leaves the map's « Mon plan de contrôle » as it is
+                // a filter edited here leaves the map's « Mon plan de contrôle » and evolutions as they are
                 updateObjectsFilter={(next) =>
                     updateObjectsFilter({
                         ...next,
                         controlPlan: objectsFilter.controlPlan,
                         controlPlanUuid: objectsFilter.controlPlanUuid,
+                        evolutions: objectsFilter.evolutions,
                     })
                 }
                 otherObjectTypesUuids={otherObjectTypesUuids}

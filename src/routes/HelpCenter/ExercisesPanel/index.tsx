@@ -4,9 +4,9 @@ import { trackEvent } from '@/utils/matomo';
 import React from 'react';
 import { EXERCISES, EXERCISES_INTRO, PATH_VALIDATION } from '../content/exercises';
 import { Exercise } from '../content/types';
-import { VIDEOS } from '../content/videos';
 import RichText from '../RichText';
 import { getExerciseTrackingName, TRACKING_CATEGORIES } from '../tracking';
+import { useTutorialVideos } from '../useTutorialVideos';
 import { VideoSelection } from '../VideoModal';
 import classes from './index.module.scss';
 
@@ -20,6 +20,8 @@ interface ComponentProps {
 }
 
 const Component: React.FC<ComponentProps> = ({ expandedId, onToggle, onPlay }: ComponentProps) => {
+    const videos = useTutorialVideos();
+
     const toggleExercise = (exercise: Exercise, expanded: boolean) => {
         if (expanded) {
             trackEvent(TRACKING_CATEGORIES.exercises, 'Exercice ouvert', getExerciseTrackingName(exercise));
@@ -53,7 +55,7 @@ const Component: React.FC<ComponentProps> = ({ expandedId, onToggle, onPlay }: C
             <div className="fr-accordions-group">
                 {EXERCISES.map((exercise, index) => {
                     const relatedVideos = exercise.relatedVideoIds
-                        .map((videoId) => VIDEOS.find(({ id }) => id === videoId))
+                        .map((videoId) => videos.find(({ id }) => id === videoId))
                         .filter((video) => video !== undefined);
                     const nextExercise = EXERCISES[index + 1];
 
@@ -82,9 +84,9 @@ const Component: React.FC<ComponentProps> = ({ expandedId, onToggle, onPlay }: C
                                                     <button
                                                         type="button"
                                                         className={`fr-tag fr-tag--icon-left fr-icon-play-circle-line ${classes.tag}`}
-                                                        onClick={() => onPlay({ video, playlist: VIDEOS })}
+                                                        onClick={() => onPlay({ video, playlist: videos })}
                                                     >
-                                                        {VIDEOS.indexOf(video) + 1}. {video.title}
+                                                        {videos.indexOf(video) + 1}. {video.title}
                                                     </button>
                                                 </li>
                                             ))}

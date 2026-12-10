@@ -11,7 +11,7 @@ import {
     DetectionValidationStatus,
     detectionValidationStatusesSelectable,
 } from '@/models/detection';
-import { ObjectsFilter } from '@/models/detection-filter';
+import { DetectionEvolution, detectionEvolutions, ObjectsFilter } from '@/models/detection-filter';
 import { MapGeoCustomZoneLayer } from '@/models/map-layer';
 import { ObjectType, ObjectTypeMinimal } from '@/models/object-type';
 import { useAuth } from '@/store/slices/auth';
@@ -23,6 +23,7 @@ import {
     OTHER_OBJECT_TYPE,
 } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
+import { DEFAULT_DETECTION_EVOLUTIONS } from '@/utils/objects-filter';
 import {
     CUSTOM_PRESET_ID,
     CUSTOM_PRESET_LABEL,
@@ -33,7 +34,7 @@ import { notifications } from '@mantine/notifications';
 import clsx from 'clsx';
 import classes from './index.module.scss';
 
-type Section = 'OBJECT_TYPES' | 'PRESCRIPTION' | 'VALIDATION' | 'CONTROL' | 'CUSTOM_ZONES' | 'SCORE';
+type Section = 'EVOLUTION' | 'OBJECT_TYPES' | 'PRESCRIPTION' | 'VALIDATION' | 'CONTROL' | 'CUSTOM_ZONES' | 'SCORE';
 
 const ALL_SECTIONS: readonly Section[] = [
     'OBJECT_TYPES',
@@ -41,10 +42,36 @@ const ALL_SECTIONS: readonly Section[] = [
     'VALIDATION',
     'CONTROL',
     'CUSTOM_ZONES',
+    'EVOLUTION',
     'SCORE',
 ] as const;
 
 const formatScore = (score: number) => String(Math.round(score));
+
+const EVOLUTION_LABELS: Record<DetectionEvolution, string> = {
+    KNOWN: 'Objets anciens',
+    NEW: 'Objets nouveaux',
+    DISAPPEARED: 'Objets disparus',
+};
+
+// the two latest years of the map's background imagery, as the year selector lists them
+const getEvolutionHint = (evolution: DetectionEvolution, backgroundLayerYears: string[] = []) => {
+    const [latestYear, previousYear] = backgroundLayerYears;
+
+    if (!latestYear || !previousYear) {
+        return {
+            KNOWN: 'Détectés sur le dernier millésime et déjà avant',
+            NEW: 'Détectés pour la première fois sur le dernier millésime',
+            DISAPPEARED: 'Détectés sur le millésime précédent, n’apparaissent plus sur le dernier',
+        }[evolution];
+    }
+
+    return {
+        KNOWN: `Détectés en ${previousYear} et en ${latestYear}`,
+        NEW: `Détectés pour la première fois en ${latestYear}`,
+        DISAPPEARED: `Détectés en ${previousYear}, n’apparaissent plus en ${latestYear}`,
+    }[evolution];
+};
 
 const getScorePercent = (score: number) => Math.round(score * 100);
 
@@ -71,12 +98,21 @@ interface ZoneSwatch {
  * own element because the DSFR checkbox label is a flex row, which drops the whitespace around a
  * bare text node.
  */
-const LabelWithColor: React.FC<{ name: string; color?: string; zone?: ZoneSwatch }> = ({ name, color, zone }) => {
+const LabelWithColor: React.FC<{ name: string; color?: string; zone?: ZoneSwatch; hatched?: boolean }> = ({
+    name,
+    color,
+    zone,
+    hatched,
+}) => {
     const zoneOpacities = zone ? getCustomZoneOpacities(zone.opacity) : undefined;
 
     return (
         <span className={classes.label} title={name}>
             <span className={classes['label-name']}>{name}</span>
+            {/* a disappeared object, as the map draws it in the color of its type */}
+            {hatched ? (
+                <span className={clsx(classes['color-square'], classes['color-square-hatched'])} aria-hidden="true" />
+            ) : null}
             {color ? (
                 <span
                     className={classes['color-square']}
@@ -110,6 +146,8 @@ interface ComponentProps {
     onUserChange?: () => void;
     // « Mon plan de contrôle » on top: the map's panel only (the table lists every parcel)
     controlPlanShown?: boolean;
+    // new / disappeared objects: the map's panel only (the table lists the latest millésime)
+    evolutionsShown?: boolean;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -121,9 +159,10 @@ const Component: React.FC<ComponentProps> = ({
     trackingCategory,
     onUserChange,
     controlPlanShown = false,
+    evolutionsShown = false,
 }: ComponentProps) => {
     const { isExpanded, toggleSection } = useExpandedSections(ALL_SECTIONS);
-    const { settings } = useMap();
+    const { settings, backgroundLayerYears } = useMap();
     const { canAccessControlPlan } = useAuth();
     const scoreTrackingRef = useRef<{ timer: ReturnType<typeof setTimeout>; from: number; send: () => void } | null>(
         null,
@@ -248,6 +287,25 @@ const Component: React.FC<ComponentProps> = ({
             trackFilterEvent('Filtre modifié', `Prescription : =${getPrescriptedTrackingName(prescripted)}`);
         }
         updateFromUser({ prescripted });
+    };
+
+    const selectedEvolutions = objectsFilter.evolutions ?? DEFAULT_DETECTION_EVOLUTIONS;
+
+    const toggleEvolution = (evolution: DetectionEvolution, checked: boolean) => {
+        const evolutions = toggleInArray(selectedEvolutions, evolution, checked);
+
+        if (!evolutions.length) {
+            notifications.show({
+                color: 'red',
+                title: 'Évolution du territoire',
+                message: 'Au moins un type d’objets doit rester sélectionné',
+            });
+            trackFilterEvent('Filtre refusé', 'Dernière évolution');
+            return;
+        }
+
+        trackListChanges('Évolution', selectedEvolutions, evolutions);
+        updateFromUser({ evolutions });
     };
 
     const isPrescriptedChecked = (target: boolean) =>
@@ -486,6 +544,36 @@ const Component: React.FC<ComponentProps> = ({
                         ))}
                     </fieldset>
                 </Accordion>
+
+                {evolutionsShown ? (
+                    <Accordion
+                        title="Évolution du territoire"
+                        expanded={isExpanded('EVOLUTION')}
+                        onToggle={(expanded) => toggleSection('EVOLUTION', expanded)}
+                    >
+                        <fieldset className={classes.fieldset} aria-describedby={`${hintsId}-evolution`}>
+                            <legend className="fr-sr-only">Évolution du territoire</legend>
+                            <p id={`${hintsId}-evolution`} className={classes['section-hint']}>
+                                Compare les deux derniers millésimes analysés de chaque commune.
+                            </p>
+                            {detectionEvolutions.map((evolution) => (
+                                <Checkbox
+                                    key={evolution}
+                                    className={classes.checkbox}
+                                    label={
+                                        <LabelWithColor
+                                            name={EVOLUTION_LABELS[evolution]}
+                                            hatched={evolution === 'DISAPPEARED'}
+                                        />
+                                    }
+                                    hint={getEvolutionHint(evolution, backgroundLayerYears)}
+                                    checked={selectedEvolutions.includes(evolution)}
+                                    onChange={(checked) => toggleEvolution(evolution, checked)}
+                                />
+                            ))}
+                        </fieldset>
+                    </Accordion>
+                ) : null}
 
                 <Accordion
                     title="Score de fiabilité"

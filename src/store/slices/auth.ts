@@ -25,7 +25,7 @@ interface AuthState {
     logout: (options?: LogoutOptions) => Promise<void>;
     getUserGroupType: () => UserGroupType;
     hasFeatureFlag: (featureFlag: FeatureFlag) => boolean;
-    // internal users have it whatever their groups hold, as long as they belong to one: a plan is a group's
+    // every member of a group: a plan is a group's
     canAccessControlPlan: () => boolean;
     getAccessibleGeozones: (geoZoneType?: GeoZoneType) => GeoZone[];
 
@@ -123,9 +123,7 @@ const useAuth = create<AuthState>()(
                 // gets one back on the next /users/me.
                 return get().userMe?.featureFlags?.includes(featureFlag) === true;
             },
-            canAccessControlPlan: () =>
-                (get().userMe?.isStaff === true && !!get().userMe?.userUserGroups.length) ||
-                get().hasFeatureFlag('PLAN_DE_CONTROLE'),
+            canAccessControlPlan: () => !!get().userMe?.userUserGroups.length,
             getAccessibleGeozones: (geoZoneType?: GeoZoneType) => {
                 const userMe = get().userMe;
 

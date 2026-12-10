@@ -39,6 +39,12 @@ export const getFiltersToMakeVisible = (
 
     // we do not update score as it's bypassed when object is set to force visible
 
+    // the map counts an object of a commune analysed once among the known ones
+    const evolution = invisibleDetectionObject.evolution?.status ?? 'KNOWN';
+    if (currentObjectsFilters.evolutions && !currentObjectsFilters.evolutions.includes(evolution)) {
+        objectFiltersUpdated.evolutions = [...currentObjectsFilters.evolutions, evolution];
+    }
+
     // An object « À contrôler » always passes the filter of all the plans; any other may lie outside them
     // (whether its parcel is planned is unknown here), and any object outside the one plan picked: the
     // filter is dropped for it.
@@ -96,6 +102,7 @@ export const getForceVisibleTrackingName = (
         objectFiltersUpdated.prescripted !== currentObjectsFilters.prescripted && 'Prescription',
         objectFiltersUpdated.customZonesUuids.length !== currentObjectsFilters.customZonesUuids.length && 'Zones',
         !!currentObjectsFilters.controlPlan && !objectFiltersUpdated.controlPlan && 'Plan de contrôle',
+        objectFiltersUpdated.evolutions?.length !== currentObjectsFilters.evolutions?.length && 'Évolution',
     ].filter(Boolean);
 
     return widenedFilters.length ? widenedFilters.join(' + ') : 'Aucun';

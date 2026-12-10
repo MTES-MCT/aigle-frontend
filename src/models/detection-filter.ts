@@ -2,6 +2,11 @@ import { DetectionControlStatus, DetectionValidationStatus } from '@/models/dete
 
 export type InterfaceDrawnFilter = 'ALL' | 'INSIDE_SELECTED_ZONES' | 'NONE';
 
+// Between the last two millésimes analysed in each commune: KNOWN (seen before too), NEW (first
+// seen on the latest one), DISAPPEARED (seen on the previous one, no more on the latest one)
+export const detectionEvolutions = ['KNOWN', 'NEW', 'DISAPPEARED'] as const;
+export type DetectionEvolution = (typeof detectionEvolutions)[number];
+
 export interface ObjectsFilter {
     objectTypesUuids: string[];
     detectionValidationStatuses: DetectionValidationStatus[];
@@ -15,4 +20,6 @@ export interface ObjectsFilter {
     controlPlan?: boolean;
     // with `controlPlan`, only the parcels of this active plan
     controlPlanUuid?: string | null;
+    // the map's only: the table lists the parcels of the latest millésime
+    evolutions?: DetectionEvolution[];
 }

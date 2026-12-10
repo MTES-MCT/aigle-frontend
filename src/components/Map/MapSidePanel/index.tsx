@@ -66,6 +66,7 @@ const Component: React.FC<ComponentProps> = ({
                     trackingCategory={tracked ? TRACKING_CATEGORIES.mapFilters : undefined}
                     onUserChange={onFilterUserChange}
                     controlPlanShown
+                    evolutionsShown
                 />
             ),
         },

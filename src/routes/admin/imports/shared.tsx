@@ -2,7 +2,20 @@ import React, { useState } from 'react';
 
 import { DataDeploymentItemRunResult, DataDeploymentPlanStatus } from '@/models/data-deployment';
 import api, { ApiError } from '@/utils/api';
-import { Alert, Badge, Button, Checkbox, Group, Input, List, Modal, Stack, Text, Tooltip } from '@mantine/core';
+import {
+    Alert,
+    Badge,
+    Button,
+    Checkbox,
+    Group,
+    Input,
+    List,
+    Modal,
+    NumberInput,
+    Stack,
+    Text,
+    Tooltip,
+} from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IconInfoCircle, IconRocket, IconSearch } from '@tabler/icons-react';
@@ -60,6 +73,13 @@ export const SearchInput: React.FC<{
     />
 );
 
+// the API's bounds for the imagery year of a batch
+const IMAGERY_YEAR_MIN = 1900;
+const IMAGERY_YEAR_MAX = 2100;
+
+const isImageryYear = (value: number | string): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= IMAGERY_YEAR_MIN && value <= IMAGERY_YEAR_MAX;
+
 // label completes "Cette action va, pour {label} :"
 const ITEM_KIND = {
     batch: {
@@ -70,11 +90,14 @@ const ITEM_KIND = {
         ],
         // batches don't touch custom zones, so no override to offer
         overrideLabel: null,
+        // the imagery year dates and names the batch's fond de carte
+        withYear: true,
     },
     zae: {
         label: (name: string) => `la zone à enjeux « ${name} »`,
         steps: ['importer la zone à enjeux comme zone personnalisée', 'recalculer le rapport de superpositions'],
         overrideLabel: 'Écraser la zone personnalisée existante',
+        withYear: false,
     },
 };
 
@@ -96,13 +119,16 @@ export const ItemDeployButton: React.FC<{
     // without endpoint, else a less visible button overriding the item's geozone
     pickGeozoneEndpoint?: string;
     geozoneName?: string | null;
-}> = ({ endpoint, kind, name, deployable, alreadyDeployed = false, pickGeozoneEndpoint, geozoneName }) => {
+    // batches: the imagery year of the run, prefilled in the modal where it can be changed
+    year?: number | null;
+}> = ({ endpoint, kind, name, deployable, alreadyDeployed = false, pickGeozoneEndpoint, geozoneName, year = null }) => {
     const queryClient = useQueryClient();
     const [confirmOpened, { open, close }] = useDisclosure(false);
-    const overrideLabel = ITEM_KIND[kind].overrideLabel;
+    const { overrideLabel, withYear } = ITEM_KIND[kind];
     const [override, setOverride] = useState(alreadyDeployed);
     const [pickingGeozone, setPickingGeozone] = useState(false);
     const [geozoneUuid, setGeozoneUuid] = useState<string | null>(null);
+    const [imageryYear, setImageryYear] = useState<number | string>(year ?? '');
 
     // reset from the current row state on every open, so a cancelled modal doesn't
     // carry a stale choice into the next one
@@ -110,22 +136,24 @@ export const ItemDeployButton: React.FC<{
         setOverride(alreadyDeployed);
         setPickingGeozone(pickGeozone);
         setGeozoneUuid(null);
+        setImageryYear(year ?? '');
         open();
     };
 
     const mutation = useMutation<DataDeploymentItemRunResult, ApiError<{ detail?: string }>, void>({
         mutationFn: () => {
+            const yearBody = withYear ? { year: imageryYear } : {};
             if (pickingGeozone && pickGeozoneEndpoint) {
                 return api<DataDeploymentItemRunResult>(pickGeozoneEndpoint, {
                     method: 'POST',
-                    body: { geozoneUuid },
+                    body: { geozoneUuid, ...yearBody },
                 });
             }
 
             return endpoint
                 ? api<DataDeploymentItemRunResult>(endpoint, {
                       method: 'POST',
-                      body: overrideLabel ? { overrideCustomZones: override } : undefined,
+                      body: overrideLabel ? { overrideCustomZones: override } : yearBody,
                   })
                 : Promise.reject(new Error('Aucune collectivité rattachée'));
         },
@@ -150,8 +178,10 @@ export const ItemDeployButton: React.FC<{
     const deploying = mutation.status === 'pending';
     // once launched this session, keep it disabled (status flips later, behind the queue)
     const disabled = mutation.isSuccess || !deployable || (!endpoint && !pickGeozoneEndpoint);
+    const yearMissing = withYear && !isImageryYear(imageryYear);
     // redeploying an already-deployed item without overriding is a guaranteed no-op
-    const confirmDisabled = (alreadyDeployed && !!overrideLabel && !override) || (pickingGeozone && !geozoneUuid);
+    const confirmDisabled =
+        (alreadyDeployed && !!overrideLabel && !override) || (pickingGeozone && !geozoneUuid) || yearMissing;
 
     return (
         <>
@@ -202,6 +232,26 @@ export const ItemDeployButton: React.FC<{
                         </>
                     ) : null}
 
+                    {withYear ? (
+                        <NumberInput
+                            label="Année de prise de vue"
+                            description={`${
+                                year === null
+                                    ? 'Aucune n’est connue pour ce batch : à renseigner.'
+                                    : `Celle du run du batch : ${year}.`
+                            } Elle date et nomme le fond de carte.`}
+                            placeholder={`ex. ${new Date().getFullYear() - 1}`}
+                            value={imageryYear}
+                            onChange={setImageryYear}
+                            min={IMAGERY_YEAR_MIN}
+                            max={IMAGERY_YEAR_MAX}
+                            allowDecimal={false}
+                            allowNegative={false}
+                            hideControls
+                            required
+                        />
+                    ) : null}
+
                     {overrideLabel ? (
                         <>
                             {alreadyDeployed ? (
@@ -230,9 +280,11 @@ export const ItemDeployButton: React.FC<{
                             title={
                                 pickingGeozone && !geozoneUuid
                                     ? 'Choisissez une collectivité'
-                                    : confirmDisabled
-                                      ? 'Activez l’écrasement pour redéployer cet élément'
-                                      : undefined
+                                    : yearMissing
+                                      ? `Renseignez une année entre ${IMAGERY_YEAR_MIN} et ${IMAGERY_YEAR_MAX}`
+                                      : confirmDisabled
+                                        ? 'Activez l’écrasement pour redéployer cet élément'
+                                        : undefined
                             }
                         >
                             Confirmer

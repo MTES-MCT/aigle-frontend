@@ -61,6 +61,18 @@
             .legend-item-square-dashed {
                 border-style: dashed;
             }
+
+            // as the map draws a disappeared object: thin outline, diagonal hatches
+            .legend-item-square-hatched {
+                border-width: 1px;
+                border-color: var(--text-mention-grey);
+
+                background-image: repeating-linear-gradient(
+                    -45deg,
+                    var(--text-mention-grey) 0 1px,
+                    transparent 1px 4px
+                );
+            }
         }
     }
 }

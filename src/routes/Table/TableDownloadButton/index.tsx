@@ -3,7 +3,7 @@ import React from 'react';
 import { DownloadOutputFormat, detectionEndpoints } from '@/api/endpoints';
 import { objectsFilterToApiParams } from '@/components/Map/utils/api';
 import { ObjectsFilter } from '@/models/detection-filter';
-import { FormValues, withoutControlPlan } from '@/routes/Table/utils';
+import { FormValues, withoutMapOnlyFilters } from '@/routes/Table/utils';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
 import { useStatistics } from '@/store/slices/statistics';
 import { apiFetchRaw } from '@/utils/api';
@@ -88,7 +88,7 @@ const Component: React.FC<ComponentProps> = ({ ordering, ...collectivities }: Co
 
     const apiObjectsFilter =
         objectsFilter && otherObjectTypesUuids
-            ? objectsFilterToApiParams(withoutControlPlan(objectsFilter), otherObjectTypesUuids)
+            ? objectsFilterToApiParams(withoutMapOnlyFilters(objectsFilter), otherObjectTypesUuids)
             : objectsFilter;
 
     const mutation: UseMutationResult<ExportFile, Error, DownloadOutputFormat, ExportContext> = useMutation({
