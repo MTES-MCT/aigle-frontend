@@ -37,30 +37,40 @@ import classes from './index.module.scss';
 type Section = 'EVOLUTION' | 'OBJECT_TYPES' | 'PRESCRIPTION' | 'VALIDATION' | 'CONTROL' | 'CUSTOM_ZONES' | 'SCORE';
 
 const ALL_SECTIONS: readonly Section[] = [
-    'EVOLUTION',
     'OBJECT_TYPES',
     'PRESCRIPTION',
     'VALIDATION',
     'CONTROL',
     'CUSTOM_ZONES',
+    'EVOLUTION',
     'SCORE',
 ] as const;
 
 const formatScore = (score: number) => String(Math.round(score));
 
-const EVOLUTION_OPTIONS: Record<DetectionEvolution, { label: string; hint: string }> = {
-    KNOWN: {
-        label: 'Objets déjà connus',
-        hint: 'Détectés sur le dernier millésime et déjà avant',
-    },
-    NEW: {
-        label: 'Nouveaux objets',
-        hint: 'Détectés pour la première fois sur le dernier millésime',
-    },
-    DISAPPEARED: {
-        label: 'Objets disparus',
-        hint: 'Détectés sur le millésime précédent, plus sur le dernier',
-    },
+const EVOLUTION_LABELS: Record<DetectionEvolution, string> = {
+    KNOWN: 'Objets anciens',
+    NEW: 'Objets nouveaux',
+    DISAPPEARED: 'Objets disparus',
+};
+
+// the two latest years of the map's background imagery, as the year selector lists them
+const getEvolutionHint = (evolution: DetectionEvolution, backgroundLayerYears: string[] = []) => {
+    const [latestYear, previousYear] = backgroundLayerYears;
+
+    if (!latestYear || !previousYear) {
+        return {
+            KNOWN: 'Détectés sur le dernier millésime et déjà avant',
+            NEW: 'Détectés pour la première fois sur le dernier millésime',
+            DISAPPEARED: 'Détectés sur le millésime précédent, plus sur le dernier',
+        }[evolution];
+    }
+
+    return {
+        KNOWN: `Détectés en ${latestYear} et en ${previousYear}`,
+        NEW: `Détectés pour la première fois en ${latestYear}`,
+        DISAPPEARED: `Détectés en ${previousYear}, plus en ${latestYear}`,
+    }[evolution];
 };
 
 const getScorePercent = (score: number) => Math.round(score * 100);
@@ -152,7 +162,7 @@ const Component: React.FC<ComponentProps> = ({
     evolutionsShown = false,
 }: ComponentProps) => {
     const { isExpanded, toggleSection } = useExpandedSections(ALL_SECTIONS);
-    const { settings } = useMap();
+    const { settings, backgroundLayerYears } = useMap();
     const { canAccessControlPlan } = useAuth();
     const scoreTrackingRef = useRef<{ timer: ReturnType<typeof setTimeout>; from: number; send: () => void } | null>(
         null,
@@ -287,7 +297,7 @@ const Component: React.FC<ComponentProps> = ({
         if (!evolutions.length) {
             notifications.show({
                 color: 'red',
-                title: 'Évolution entre millésimes',
+                title: 'Évolution du territoire',
                 message: 'Au moins un type d’objets doit rester sélectionné',
             });
             trackFilterEvent('Filtre refusé', 'Dernière évolution');
@@ -336,35 +346,6 @@ const Component: React.FC<ComponentProps> = ({
             </div>
 
             <div className="fr-accordions-group">
-                {evolutionsShown ? (
-                    <Accordion
-                        title="Évolution entre millésimes"
-                        expanded={isExpanded('EVOLUTION')}
-                        onToggle={(expanded) => toggleSection('EVOLUTION', expanded)}
-                    >
-                        <fieldset className={classes.fieldset} aria-describedby={`${hintsId}-evolution`}>
-                            <legend className="fr-sr-only">Évolution entre millésimes</legend>
-                            <p id={`${hintsId}-evolution`} className={classes['section-hint']}>
-                                Compare les deux derniers millésimes analysés de chaque commune.
-                            </p>
-                            {detectionEvolutions.map((evolution) => (
-                                <Checkbox
-                                    key={evolution}
-                                    className={classes.checkbox}
-                                    label={
-                                        <LabelWithColor
-                                            name={EVOLUTION_OPTIONS[evolution].label}
-                                            hatched={evolution === 'DISAPPEARED'}
-                                        />
-                                    }
-                                    hint={EVOLUTION_OPTIONS[evolution].hint}
-                                    checked={selectedEvolutions.includes(evolution)}
-                                    onChange={(checked) => toggleEvolution(evolution, checked)}
-                                />
-                            ))}
-                        </fieldset>
-                    </Accordion>
-                ) : null}
                 <Accordion
                     title="Catégories"
                     expanded={isExpanded('OBJECT_TYPES')}
@@ -563,6 +544,36 @@ const Component: React.FC<ComponentProps> = ({
                         ))}
                     </fieldset>
                 </Accordion>
+
+                {evolutionsShown ? (
+                    <Accordion
+                        title="Évolution du territoire"
+                        expanded={isExpanded('EVOLUTION')}
+                        onToggle={(expanded) => toggleSection('EVOLUTION', expanded)}
+                    >
+                        <fieldset className={classes.fieldset} aria-describedby={`${hintsId}-evolution`}>
+                            <legend className="fr-sr-only">Évolution du territoire</legend>
+                            <p id={`${hintsId}-evolution`} className={classes['section-hint']}>
+                                Compare les deux derniers millésimes analysés de chaque commune.
+                            </p>
+                            {detectionEvolutions.map((evolution) => (
+                                <Checkbox
+                                    key={evolution}
+                                    className={classes.checkbox}
+                                    label={
+                                        <LabelWithColor
+                                            name={EVOLUTION_LABELS[evolution]}
+                                            hatched={evolution === 'DISAPPEARED'}
+                                        />
+                                    }
+                                    hint={getEvolutionHint(evolution, backgroundLayerYears)}
+                                    checked={selectedEvolutions.includes(evolution)}
+                                    onChange={(checked) => toggleEvolution(evolution, checked)}
+                                />
+                            ))}
+                        </fieldset>
+                    </Accordion>
+                ) : null}
 
                 <Accordion
                     title="Score de fiabilité"
