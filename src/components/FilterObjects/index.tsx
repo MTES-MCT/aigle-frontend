@@ -62,14 +62,14 @@ const getEvolutionHint = (evolution: DetectionEvolution, backgroundLayerYears: s
         return {
             KNOWN: 'Détectés sur le dernier millésime et déjà avant',
             NEW: 'Détectés pour la première fois sur le dernier millésime',
-            DISAPPEARED: 'Détectés sur le millésime précédent, plus sur le dernier',
+            DISAPPEARED: 'Détectés sur le millésime précédent, n’apparaissent plus sur le dernier',
         }[evolution];
     }
 
     return {
-        KNOWN: `Détectés en ${latestYear} et en ${previousYear}`,
+        KNOWN: `Détectés en ${previousYear} et en ${latestYear}`,
         NEW: `Détectés pour la première fois en ${latestYear}`,
-        DISAPPEARED: `Détectés en ${previousYear}, plus en ${latestYear}`,
+        DISAPPEARED: `Détectés en ${previousYear}, n’apparaissent plus en ${latestYear}`,
     }[evolution];
 };
 
