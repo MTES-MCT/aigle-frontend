@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { getGeoListEndpoint } from '@/api/endpoints';
 import Autocomplete, { AutocompleteOption } from '@/components/dsfr/Autocomplete';
+import { Paginated } from '@/models/data';
+import { GeoCommune } from '@/models/geo/geo-commune';
 import { useAuth } from '@/store/slices/auth';
 import { useMap } from '@/store/slices/map';
+import { useParcelSearch } from '@/store/slices/parcel-search';
+import api from '@/utils/api';
 import { AddressSuggestion, getDepartmentPostcodePrefix, searchAddress } from '@/utils/geocoding';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
@@ -16,6 +21,24 @@ const SEARCH_DEBOUNCE_MS = 250;
 // The search runs as the agent types: a query only counts as failed once the typing has stopped.
 const FAILED_SEARCH_SETTLE_DELAY_MS = 1500;
 const MIN_TRACKED_QUERY_LENGTH = 3;
+
+// mapbox types that point inside one commune: a postcode, a department or a region spans several
+const COMMUNE_FEATURE_TYPES = new Set([
+    'place',
+    'locality',
+    'neighborhood',
+    'street',
+    'block',
+    'address',
+    'secondary_address',
+]);
+
+const findCommuneAt = async ([lng, lat]: [number, number]): Promise<GeoCommune | undefined> => {
+    const res = await api<Paginated<GeoCommune>>(getGeoListEndpoint('commune'), {
+        params: { lng, lat, limit: 1, offset: 0 },
+    });
+    return res.results[0];
+};
 
 type AddressSearchFailure = 'Aucun résultat' | 'Hors périmètre' | 'Erreur';
 
@@ -37,6 +60,9 @@ const Component: React.FC<ComponentProps> = ({ tracked }: ComponentProps) => {
     const [search, setSearch] = useState('');
     const [debouncedSearch] = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
     const sessionRef = useRef<SearchSession>({ failureTracked: false, errorNotified: false });
+    const { rememberCommune } = useParcelSearch();
+    // bumped by every pick: only the latest one's commune is kept
+    const communeLookupIdRef = useRef(0);
 
     // Non super-admins only get suggestions inside the postcodes of the zones they can access.
     const allowedPostcodePrefixes = useMemo(() => {
@@ -182,6 +208,22 @@ const Component: React.FC<ComponentProps> = ({ tracked }: ComponentProps) => {
                 sessionRef.current.lastSelectedLabel = label;
                 setSearch(label);
                 eventEmitter.emit('JUMP_TO', suggestion.center);
+
+                // the parcel search and the table follow the commune of the picked address
+                const lookupId = ++communeLookupIdRef.current;
+                if (userMe && suggestion.featureType && COMMUNE_FEATURE_TYPES.has(suggestion.featureType)) {
+                    findCommuneAt(suggestion.center)
+                        .then((commune) => {
+                            if (commune && lookupId === communeLookupIdRef.current) {
+                                rememberCommune({
+                                    userUuid: userMe.uuid,
+                                    commune: { value: commune.uuid, label: commune.name, description: commune.code },
+                                });
+                            }
+                        })
+                        // a convenience: the jump already happened, a failure here is not worth an error
+                        .catch(() => undefined);
+                }
             }}
         />
     );
