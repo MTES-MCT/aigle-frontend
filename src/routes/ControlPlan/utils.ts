@@ -124,6 +124,13 @@ export const FOLLOW_UP_BADGE_CLASSES: Record<ControlPlanFollowUpStatus, string> 
     RELEASED: '',
 };
 
+// The follow-up map draws a parcel as its badge reads: the label's hue as the outline, the badge's ground as the fill.
+export const FOLLOW_UP_MAP_COLORS: Record<ControlPlanFollowUpStatus, { line: string; fill: string }> = {
+    TO_CONTROL: { line: '#006a6f', fill: '#c7f6fc' },
+    CONTROLLED: { line: '#18753c', fill: '#b8fec9' },
+    RELEASED: { line: '#666666', fill: '#eeeeee' },
+};
+
 /** Where a plan stands, in a few words. */
 export const getPlanStatus = ({
     counters,

@@ -8,7 +8,7 @@ import { IconPencil, IconPhotoOff, IconZoomIn, IconZoomOut } from '@tabler/icons
 import clsx from 'clsx';
 import { MultiPolygon, Polygon, Position } from 'geojson';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Map, { Layer, MapEvent, MapRef, MapSourceDataEvent, MapStyle, Source } from 'react-map-gl';
+import Map, { Layer, MapEvent, MapRef, MapSourceDataEvent, MapStyle, NavigationControl, Source } from 'react-map-gl';
 import classes from './index.module.scss';
 
 interface PreviewGeometry {
@@ -56,6 +56,15 @@ const IMAGERY_TIMEOUT_MS = 15000;
 const IDLE_QUIET_PERIOD_MS = 200;
 
 type PreviewControl = 'ZOOM' | 'EDIT';
+
+// the map's own words, said when a wheel or a finger would scroll the page rather than the preview
+const INTERACTIVE_LOCALE = {
+    'ScrollZoomBlocker.CtrlMessage': 'Utilisez Ctrl + molette pour zoomer dans l’aperçu',
+    'ScrollZoomBlocker.CmdMessage': 'Utilisez ⌘ + molette pour zoomer dans l’aperçu',
+    'TouchPanBlocker.Message': 'Utilisez deux doigts pour déplacer l’aperçu',
+    'NavigationControl.ZoomIn': 'Zoomer',
+    'NavigationControl.ZoomOut': 'Dézoomer',
+};
 type ImageryStatus = 'LOADING' | 'LOADED' | 'UNAVAILABLE';
 
 interface ComponentProps {
@@ -75,6 +84,8 @@ interface ComponentProps {
     pinPosition?: Position;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fitBoundsOptions?: any;
+    // a map of its own to move and zoom in (the control plan's sheet), in place of the zoom buttons on hover
+    interactive?: boolean;
 }
 
 const Component: React.FC<ComponentProps> = ({
@@ -94,6 +105,7 @@ const Component: React.FC<ComponentProps> = ({
     reuseMaps = false,
     pinPosition,
     fitBoundsOptions,
+    interactive = false,
 }) => {
     const mapRef = useRef<MapRef>(null);
     const [currentExtendedLevel, setCurrentExtendedLevel] = useState(extendedLevel);
@@ -211,11 +223,11 @@ const Component: React.FC<ComponentProps> = ({
     return (
         <div
             className={clsx(classes['detection-tile-preview-wrapper'], classNames?.wrapper, {
-                [classes['no-controls']]: !controlsDisplayed?.length,
+                [classes['no-controls']]: !controlsDisplayed?.length && !interactive,
             })}
         >
             <div className={clsx(classes['detection-tile-preview-container'], classNames?.main)} ref={previewRef}>
-                {controlsDisplayed?.length && previewHovered ? (
+                {controlsDisplayed?.length && previewHovered && !interactive ? (
                     <Overlay blur={4} backgroundOpacity={0} className={classes['detection-tile-preview-controls']}>
                         {controlsDisplayed.includes('ZOOM') ? (
                             <>
@@ -261,7 +273,17 @@ const Component: React.FC<ComponentProps> = ({
                         mapboxAccessToken={MAPBOX_TOKEN}
                         style={{ width: '100%', height: '100%' }}
                         mapStyle={PREVIEW_MAP_STYLE}
-                        interactive={false}
+                        interactive={interactive}
+                        {...(interactive
+                            ? {
+                                  // the sheet scrolls under the wheel: zooming takes Ctrl or ⌘
+                                  cooperativeGestures: true,
+                                  dragRotate: false,
+                                  touchPitch: false,
+                                  locale: INTERACTIVE_LOCALE,
+                                  maxZoom: 22,
+                              }
+                            : {})}
                         reuseMaps={reuseMaps}
                         initialViewState={{ bounds: bounds_, fitBoundsOptions }}
                         onSourceData={handleSourceData}
@@ -348,6 +370,7 @@ const Component: React.FC<ComponentProps> = ({
                                 />
                             </Source>
                         ) : null}
+                        {interactive ? <NavigationControl position="bottom-right" showCompass={false} /> : null}
                     </Map>
                 </div>
             </div>

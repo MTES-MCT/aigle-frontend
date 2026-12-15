@@ -15,7 +15,6 @@ import ConfirmModal from '@/routes/ControlPlan/ConfirmModal';
 import { getCriteriaSummary, getInitialCriteriaFormState } from '@/routes/ControlPlan/criteria';
 import ErrorAlert from '@/routes/ControlPlan/ErrorAlert';
 import { useWorkspaceLayout } from '@/routes/ControlPlan/layout-context';
-import Progress from '@/routes/ControlPlan/PlanFollowUp/Progress';
 import CriteriaSummary from '@/routes/ControlPlan/PlanWorkspace/CriteriaSummary';
 import ObjectSheet from '@/routes/ControlPlan/PlanWorkspace/ObjectSheet';
 import ParcelCard from '@/routes/ControlPlan/PlanWorkspace/ParcelCard';
@@ -378,24 +377,15 @@ const Component: React.FC<ComponentProps> = ({
                                 : ''}
                         </p>
                     </div>
-                    {canEdit ? (
+                    {/* a parcel joins the plan from the sheet of one of its objects, on the map */}
+                    {canEdit && draftWave ? (
                         <div className={classes['head-actions']}>
-                            {/* a parcel joins the plan from the sheet of one of its objects, on the map */}
-                            {draftWave ? (
-                                <button
-                                    type="button"
-                                    className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-btn--icon-left fr-icon-arrow-right-line"
-                                    onClick={onResumeWave}
-                                >
-                                    Reprendre la vague {draftWave.number}
-                                </button>
-                            ) : null}
                             <button
                                 type="button"
-                                className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-btn--icon-left fr-icon-close-circle-line"
-                                onClick={onClosePlan}
+                                className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-btn--icon-left fr-icon-arrow-right-line"
+                                onClick={onResumeWave}
                             >
-                                Clôturer le plan
+                                Reprendre la vague {draftWave.number}
                             </button>
                         </div>
                     ) : null}
@@ -435,23 +425,51 @@ const Component: React.FC<ComponentProps> = ({
                     </div>
                 </div>
 
-                {counters.planned ? (
+                {/* as the wave's bar: where the plan stands, and its action on the right */}
+                {counters.planned || canEdit ? (
                     <div className={workspaceClasses.bar}>
                         <div className={workspaceClasses['bar-text']}>
-                            <p>
-                                <b>{formatCount(counters.controlled, 'parcelle contrôlée', 'parcelles contrôlées')}</b>{' '}
-                                sur {formatBigInt(counters.planned)}
-                            </p>
-                            <p className={workspaceClasses.mention}>
-                                {counters.toControl
-                                    ? formatCount(counters.toControl, 'reste à contrôler', 'restent à contrôler')
-                                    : 'Toutes les parcelles du plan sont traitées'}
-                                {counters.released
-                                    ? ` · ${formatCount(counters.released, 'sortie du plan', 'sorties du plan')}`
-                                    : ''}
-                            </p>
+                            {counters.planned ? (
+                                <>
+                                    <p>
+                                        <b>
+                                            {formatCount(
+                                                counters.controlled,
+                                                'parcelle contrôlée',
+                                                'parcelles contrôlées',
+                                            )}
+                                        </b>{' '}
+                                        sur {formatBigInt(counters.planned)}
+                                    </p>
+                                    <p className={workspaceClasses.mention}>
+                                        {counters.toControl
+                                            ? formatCount(
+                                                  counters.toControl,
+                                                  'reste à contrôler',
+                                                  'restent à contrôler',
+                                              )
+                                            : 'Toutes les parcelles du plan sont traitées'}
+                                        {counters.released
+                                            ? ` · ${formatCount(counters.released, 'sortie du plan', 'sorties du plan')}`
+                                            : ''}
+                                    </p>
+                                </>
+                            ) : (
+                                <p>Aucune parcelle dans le plan</p>
+                            )}
                         </div>
-                        <Progress counters={counters} className={classes.progress} />
+                        {canEdit ? (
+                            <div className={workspaceClasses['bar-actions']}>
+                                {/* the next step once nothing is left to control, a way out before */}
+                                <button
+                                    type="button"
+                                    className={clsx('fr-btn', counters.toControl && 'fr-btn--secondary')}
+                                    onClick={onClosePlan}
+                                >
+                                    Clôturer le plan
+                                </button>
+                            </div>
+                        ) : null}
                     </div>
                 ) : null}
             </div>
@@ -464,6 +482,8 @@ const Component: React.FC<ComponentProps> = ({
                         highlightedUuid={selectedUuid}
                         focus={focus}
                         emptyText="Aucun objet dans les parcelles de la liste."
+                        listKey={filter}
+                        followUp
                         onParcelClick={(parcel) => {
                             locate(parcel);
                             scrollToCard(parcel.uuid);

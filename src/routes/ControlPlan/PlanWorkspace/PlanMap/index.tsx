@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import Tooltip from '@/components/dsfr/Tooltip';
-import { ControlPlanParcel } from '@/models/control-plan';
+import { ControlPlanFollowUpStatus, ControlPlanParcel } from '@/models/control-plan';
 import { TileSet } from '@/models/tile-set';
 import { getParcelName, isToVerify } from '@/routes/ControlPlan/PlanWorkspace/parcels';
-import { trackControlPlanEvent } from '@/routes/ControlPlan/utils';
+import { FOLLOW_UP_LABELS, FOLLOW_UP_MAP_COLORS, trackControlPlanEvent } from '@/routes/ControlPlan/utils';
 import { useMap } from '@/store/slices/map';
 import { MAPBOX_TOKEN } from '@/utils/constants';
 import { formatDateOnly } from '@/utils/format';
@@ -27,7 +27,10 @@ type Bounds = [number, number, number, number];
 const SOURCE_ID = 'plan-objects';
 const MARKERS_SOURCE_ID = 'plan-parcels';
 const MARKERS_LAYER_ID = 'plan-parcels-marker';
-const CLICKABLE_LAYERS = ['plan-objects-fill', 'plan-objects-point', MARKERS_LAYER_ID];
+const OUTLINES_SOURCE_ID = 'plan-parcel-outlines';
+const OUTLINES_FILL_LAYER_ID = 'plan-parcel-outlines-fill';
+const CLICKABLE_LAYERS = ['plan-objects-fill', 'plan-objects-point', MARKERS_LAYER_ID, OUTLINES_FILL_LAYER_ID];
+const FOLLOW_UP_ORDER: ControlPlanFollowUpStatus[] = ['TO_CONTROL', 'CONTROLLED', 'RELEASED'];
 // from there on the outlines of the objects are large enough to be seen and clicked
 const MARKERS_MAX_ZOOM = 16;
 // blue france: read on an orthophoto with its white ring
@@ -51,6 +54,14 @@ interface ObjectProperties {
 interface MarkerProperties {
     parcelUuid: string;
     highlighted: boolean;
+    color: string;
+}
+
+interface OutlineProperties {
+    parcelUuid: string;
+    highlighted: boolean;
+    line: string;
+    fill: string;
 }
 
 // An object still « Non vérifié »: a warning on the top right corner of its outline.
@@ -73,26 +84,34 @@ interface ComponentProps {
     focus?: { parcelUuid: string; nonce: number };
     // said in place of the objects when the list has none
     emptyText?: string;
+    // another list in the same map (a tab, a filter): back to the overview of the new one
+    listKey?: string;
+    // the validated plan: each parcel outlined in the hue of its follow-up badge
+    followUp?: boolean;
     // a marker of the first view: the parcel is zoomed on
     onParcelClick: (parcel: ControlPlanParcel) => void;
     onObjectClick: (parcel: ControlPlanParcel, objectUuid: string) => void;
 }
 
 /**
- * The objects to treat of the listed parcels, on the latest orthophoto: nothing to edit, only to look. The
- * parcels themselves carry no colour (MAP-1); an object still to verify has a dashed outline and a warning on
- * its top right corner. Zoomed out, an object is a pixel: each parcel shows as a marker until its outlines can
- * be read.
+ * The objects to treat of the listed parcels, on the latest orthophoto: nothing to edit, only to look. While the
+ * plan is prepared the parcels carry no colour (MAP-1); once validated, each one is outlined in the hue of its
+ * follow-up badge. An object still to verify has a dashed outline and a warning on its top right corner. Zoomed
+ * out, an object is a pixel: each parcel shows as a marker until its outlines can be read.
  */
 const Component: React.FC<ComponentProps> = ({
     parcels,
     highlightedUuid,
     focus,
     emptyText = 'Aucun objet à traiter dans les parcelles de la liste.',
+    listKey,
+    followUp = false,
     onParcelClick,
     onObjectClick,
 }: ComponentProps) => {
     const mapRef = useRef<MapRef>(null);
+    const getFollowUpColors = (parcel: ControlPlanParcel) =>
+        followUp && parcel.followUpStatus ? FOLLOW_UP_MAP_COLORS[parcel.followUpStatus] : undefined;
     const containerRef = useRef<HTMLDivElement>(null);
     const { layers } = useMap();
     const [focusedUuid, setFocusedUuid] = useState<string>();
@@ -162,14 +181,45 @@ const Component: React.FC<ComponentProps> = ({
                                   type: 'Point' as const,
                                   coordinates: [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2],
                               },
-                              properties: { parcelUuid: parcel.uuid, highlighted: parcel.uuid === highlightedUuid },
+                              properties: {
+                                  parcelUuid: parcel.uuid,
+                                  highlighted: parcel.uuid === highlightedUuid,
+                                  color: getFollowUpColors(parcel)?.line ?? MARKER_COLOR,
+                              },
                           },
                       ]
                     : [];
             }),
         }),
-        [parcels, features, highlightedUuid],
+        [parcels, features, highlightedUuid, followUp],
     );
+    const outlines = useMemo<FeatureCollection<Geometry, OutlineProperties>>(
+        () => ({
+            type: 'FeatureCollection',
+            features: parcels.flatMap((parcel) => {
+                const colors = getFollowUpColors(parcel);
+
+                return parcel.geometry && colors
+                    ? [
+                          {
+                              type: 'Feature' as const,
+                              geometry: parcel.geometry,
+                              properties: {
+                                  parcelUuid: parcel.uuid,
+                                  highlighted: parcel.uuid === highlightedUuid,
+                                  ...colors,
+                              },
+                          },
+                      ]
+                    : [];
+            }),
+        }),
+        [parcels, highlightedUuid, followUp],
+    );
+    // the states on the map, in the order of the filters
+    const legend = followUp
+        ? FOLLOW_UP_ORDER.filter((status) => parcels.some(({ followUpStatus }) => followUpStatus === status))
+        : [];
     const warnings = useMemo<ToVerifyWarning[]>(
         () =>
             parcels.flatMap((parcel) =>
@@ -188,8 +238,8 @@ const Component: React.FC<ComponentProps> = ({
             ),
         [parcels],
     );
-    // the first view: every object of the list
-    const overviewBounds = useMemo(() => getBounds(features), [parcels]);
+    // the first view: every object of the list, and the whole parcels once they are drawn
+    const overviewBounds = useMemo(() => getBounds([...features, ...outlines.features]), [parcels, followUp]);
 
     const fitOverview = (duration: number) => {
         if (overviewBounds) {
@@ -207,10 +257,23 @@ const Component: React.FC<ComponentProps> = ({
         }
     }, [overviewKey]);
 
+    // another list: its overview, once its parcels are there (the effect above follows them)
+    const firstListKey = useRef(listKey);
+    useEffect(() => {
+        if (listKey !== firstListKey.current) {
+            firstListKey.current = listKey;
+            fitOverview(0);
+        }
+    }, [listKey]);
+
     useEffect(() => {
         const parcel = focus && parcels.find(({ uuid }) => uuid === focus.parcelUuid);
+        // the whole parcel once it is drawn, else its objects
         const bounds = parcel
-            ? getBounds(features.filter(({ properties }) => properties.parcelUuid === parcel.uuid))
+            ? getBounds([
+                  ...features.filter(({ properties }) => properties.parcelUuid === parcel.uuid),
+                  ...outlines.features.filter(({ properties }) => properties.parcelUuid === parcel.uuid),
+              ])
             : null;
 
         if (!parcel || !bounds) {
@@ -306,6 +369,34 @@ const Component: React.FC<ComponentProps> = ({
                     draws nothing until the next change */}
                 {features.length ? (
                     <>
+                        {/* under the objects: the parcel in the hue of its badge, a light halo under its outline */}
+                        <Source id={OUTLINES_SOURCE_ID} type="geojson" data={outlines}>
+                            <Layer
+                                id={OUTLINES_FILL_LAYER_ID}
+                                type="fill"
+                                source={OUTLINES_SOURCE_ID}
+                                paint={{
+                                    'fill-color': ['get', 'fill'],
+                                    // the state reads zoomed out, the imagery once zoomed in on the parcel
+                                    'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.35, 17, 0.1],
+                                }}
+                            />
+                            <Layer
+                                id="plan-parcel-outlines-halo"
+                                type="line"
+                                source={OUTLINES_SOURCE_ID}
+                                paint={{ 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.7 }}
+                            />
+                            <Layer
+                                id="plan-parcel-outlines-line"
+                                type="line"
+                                source={OUTLINES_SOURCE_ID}
+                                paint={{
+                                    'line-color': ['get', 'line'],
+                                    'line-width': ['case', ['get', 'highlighted'], 3.5, 2.5],
+                                }}
+                            />
+                        </Source>
                         <Source id={SOURCE_ID} type="geojson" data={data}>
                             <Layer
                                 id="plan-objects-fill"
@@ -361,7 +452,7 @@ const Component: React.FC<ComponentProps> = ({
                                 maxzoom={MARKERS_MAX_ZOOM}
                                 paint={{
                                     'circle-radius': ['case', ['get', 'highlighted'], 9, 6],
-                                    'circle-color': MARKER_COLOR,
+                                    'circle-color': ['get', 'color'],
                                     'circle-stroke-color': '#ffffff',
                                     'circle-stroke-width': 2,
                                 }}
@@ -423,6 +514,23 @@ const Component: React.FC<ComponentProps> = ({
                     </button>
                 </div>
             )}
+            {legend.length && features.length ? (
+                <ul className={classes.legend} aria-label="Légende de la carte">
+                    {legend.map((status) => (
+                        <li key={status}>
+                            <span
+                                className={classes.swatch}
+                                style={{
+                                    borderColor: FOLLOW_UP_MAP_COLORS[status].line,
+                                    backgroundColor: FOLLOW_UP_MAP_COLORS[status].fill,
+                                }}
+                                aria-hidden="true"
+                            />
+                            {FOLLOW_UP_LABELS[status]}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
             {features.length ? null : (
                 <div className={classes.empty}>
                     <div className="fr-alert fr-alert--info fr-alert--sm">
