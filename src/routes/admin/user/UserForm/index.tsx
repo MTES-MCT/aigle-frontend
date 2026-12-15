@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 
 import { userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import AdminFormError from '@/components/admin/AdminFormError';
@@ -14,6 +14,7 @@ import ErrorCard from '@/components/ui/ErrorCard';
 import Loader from '@/components/ui/Loader';
 import SelectItem from '@/components/ui/SelectItem';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
+import { getLoginMode, useProConnectStatus } from '@/hooks/useProConnectStatus';
 import { ObjectType } from '@/models/object-type';
 import { SelectOption } from '@/models/ui/select-option';
 import { User, UserRole, UserUserGroupInput, userGroupRights, userRoles } from '@/models/user';
@@ -73,11 +74,12 @@ interface FormValues {
 const FORM_FIELD_NAMES: (keyof FormValues)[] = ['email', 'userRole', 'password', 'isStaff', 'userUserGroups'];
 
 const postForm = (values: FormValues, uuid?: string) => {
+    // without one, a new account gets a random password nobody knows (ProConnect required of everyone)
+    const values_ = values.password.length === 0 ? omit(values, 'password') : values;
     if (uuid) {
-        const values_ = values.password.length === 0 ? omit(values, 'password') : values;
         return api<ObjectType>(usersEndpoints.detail(uuid), { method: 'PATCH', body: values_ });
     }
-    return api<ObjectType>(usersEndpoints.create, { method: 'POST', body: values });
+    return api<ObjectType>(usersEndpoints.create, { method: 'POST', body: values_ });
 };
 
 interface FormProps {
@@ -94,6 +96,11 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
     const { navigate, buildPath } = useFilterNavigation();
     const { userMe } = useAuth();
     const isSuperAdmin = userMe?.userRole === 'SUPER_ADMIN';
+    const { data: proConnectStatus } = useProConnectStatus();
+    // nobody logs in with a password: none to set
+    const passwordUnused = getLoginMode(proConnectStatus) === 'proconnect';
+    const passwordUnusedRef = useRef(passwordUnused);
+    passwordUnusedRef.current = passwordUnused;
 
     const [searchGroupValue, setSearchGroupValue] = useState('');
     // Values held while the "mark as internal?" confirmation modal is open.
@@ -106,7 +113,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
             email: isEmail("Le format de l'adresse mail est invalide"),
             userRole: isNotEmpty("Le rôle de l'utilisateur est requis"),
             password: (value) => {
-                if (uuid && !value.length) {
+                if ((uuid || passwordUnusedRef.current) && !value.length) {
                     return null;
                 }
 
@@ -222,19 +229,32 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
                 key={form.key('email')}
                 {...form.getInputProps('email')}
             />
-            <PasswordInput
-                mt="md"
-                withAsterisk={!uuid}
-                label="Mot de passe"
-                description={uuid ? 'Remplir ce champ pour modifier le mot de passe' : undefined}
-                placeholder="••••••••"
-                autoComplete="new-password"
-                key={form.key('password')}
-                {...form.getInputProps('password')}
-            />
-            <Button mt="xs" variant="light" onClick={() => form.setFieldValue('password', generateRandomPassword())}>
-                Générer un mot de passe aléatoire
-            </Button>
+            {passwordUnused ? (
+                <Text mt="md" size="sm" c="dimmed">
+                    La connexion à AIGLE se fait avec ProConnect, par cette adresse électronique : pas de mot de passe à
+                    définir.
+                </Text>
+            ) : (
+                <>
+                    <PasswordInput
+                        mt="md"
+                        withAsterisk={!uuid}
+                        label="Mot de passe"
+                        description={uuid ? 'Remplir ce champ pour modifier le mot de passe' : undefined}
+                        placeholder="••••••••"
+                        autoComplete="new-password"
+                        key={form.key('password')}
+                        {...form.getInputProps('password')}
+                    />
+                    <Button
+                        mt="xs"
+                        variant="light"
+                        onClick={() => form.setFieldValue('password', generateRandomPassword())}
+                    >
+                        Générer un mot de passe aléatoire
+                    </Button>
+                </>
+            )}
             {isSuperAdmin ? (
                 <Checkbox
                     mt="md"

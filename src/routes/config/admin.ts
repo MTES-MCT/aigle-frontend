@@ -10,6 +10,7 @@ import ObjectTypeCategoryForm from '@/routes/admin/object-type-category/ObjectTy
 import ObjectTypeCategoryList from '@/routes/admin/object-type-category/ObjectTypeCategoryList';
 import ObjectTypeForm from '@/routes/admin/object-type/ObjectTypeForm';
 import ObjectTypeList from '@/routes/admin/object-type/ObjectTypeList';
+import ProConnectSettingsForm from '@/routes/admin/proconnect/ProConnectSettingsForm';
 import RunCommand from '@/routes/admin/run-command';
 import SiteBannerForm from '@/routes/admin/site-banner/SiteBannerForm';
 import TileSetForm from '@/routes/admin/tile-set/TileSetForm';
@@ -208,6 +209,12 @@ export const adminRoutes: RouteGroup = {
         {
             path: '/admin/site-banner',
             component: SiteBannerForm,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
+        {
+            path: '/admin/proconnect',
+            component: ProConnectSettingsForm,
             roles: ['SUPER_ADMIN'],
             requiresAuth: true,
         },

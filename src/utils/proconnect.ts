@@ -3,12 +3,6 @@ import type { LoginRedirectState } from '@/utils/ProtectedRoute';
 // The tab that starts a login keeps what the API needs back, and the page to return to.
 const PENDING_LOGIN_STORAGE_KEY = 'aigle.proconnect-login';
 
-/** SHA-256 hex of the email as the API hashes it (`/auth/proconnect/`): trimmed, lowercased. */
-export const hashEmail = async (email: string): Promise<string> => {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()));
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-};
-
 export interface PendingProConnectLogin {
     flow: string;
     from?: LoginRedirectState['from'];

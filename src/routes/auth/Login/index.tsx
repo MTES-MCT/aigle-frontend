@@ -7,6 +7,8 @@ import ProConnectButton from '@/components/auth/ProConnectButton';
 import Input from '@/components/dsfr/Input';
 import PasswordInput from '@/components/dsfr/PasswordInput';
 import { SiteBannerNotice } from '@/components/SiteBanner';
+import Loader from '@/components/ui/Loader';
+import { getLoginMode, useProConnectStatus } from '@/hooks/useProConnectStatus';
 import { useLoginSiteBanner } from '@/hooks/useSiteBanner';
 import {
     AUTH_ERROR_MESSAGES,
@@ -20,20 +22,16 @@ import { useAuth } from '@/store/slices/auth';
 import api, { ApiError, trackPendingSessionClosed } from '@/utils/api';
 import { ENVIRONMENT } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
-import { hashEmail, storePendingProConnectLogin } from '@/utils/proconnect';
+import { storePendingProConnectLogin } from '@/utils/proconnect';
 import { LoginRedirectState } from '@/utils/ProtectedRoute';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
-import { useMutation, UseMutationResult, useQuery } from '@tanstack/react-query';
+import { useMutation, UseMutationResult } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import classes from './index.module.scss';
 
 interface JwtAuthResponse {
     access: string;
     refresh: string;
-}
-
-interface ProConnectEmailHashesResponse {
-    emailHashes: string[];
 }
 
 interface ProConnectAuthorizeResponse {
@@ -59,6 +57,11 @@ const LOGIN_ERRORS = {
     },
     ACCOUNT_INACTIVE: { message: 'Ce compte est inactif.', trackingName: 'Compte désactivé' },
     ACCOUNT_DEACTIVATED: { message: 'Votre compte est désactivé.', trackingName: 'Compte désactivé' },
+    // ProConnect required of everyone: the page offered the password before knowing it
+    PROCONNECT_REQUIRED: {
+        message: 'La connexion à AIGLE se fait désormais avec ProConnect.',
+        trackingName: 'ProConnect exigé',
+    },
 } as const;
 
 type LoginErrorCode = keyof typeof LOGIN_ERRORS;
@@ -69,41 +72,6 @@ const authorizeWithProConnect = () => api<ProConnectAuthorizeResponse>(authEndpo
 
 const PROCONNECT_STORAGE_ERROR_MESSAGE =
     'Votre navigateur bloque le stockage de session, nécessaire à la connexion avec ProConnect. Autorisez-le pour ce site, puis réessayez.';
-
-/**
- * The super admins log in with ProConnect only: their email swaps the password for the ProConnect button.
- * The API sends hashes, so the addresses stay out of the front; empty while ProConnect is off.
- */
-const useProConnectRequired = (email: string): boolean => {
-    const { data } = useQuery({
-        queryKey: [authEndpoints.proConnect],
-        queryFn: ({ signal }) => api<ProConnectEmailHashesResponse>(authEndpoints.proConnect, { signal }),
-        // once per page load: the list only changes with a deploy of the API
-        staleTime: Infinity,
-        gcTime: Infinity,
-    });
-    const [required, setRequired] = useState(false);
-    const emailHashes = data?.emailHashes;
-
-    useEffect(() => {
-        if (!emailHashes?.length || !email.includes('@')) {
-            setRequired(false);
-            return;
-        }
-
-        let cancelled = false;
-        hashEmail(email)
-            .then((hash) => !cancelled && setRequired(emailHashes.includes(hash)))
-            // no SubtleCrypto outside https: the password form, which the API refuses to a super admin
-            .catch(() => !cancelled && setRequired(false));
-
-        return () => {
-            cancelled = true;
-        };
-    }, [email, emailHashes]);
-
-    return required;
-};
 
 const getRejectionBody = (error: unknown): ErrorBody | undefined => {
     const body = error instanceof ApiError ? error.body : undefined;
@@ -157,6 +125,10 @@ const Component: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const [proConnectErrorMessage, setProConnectErrorMessage] = useState<string>();
+    // the password was refused for that reason: the status read on load is out of date
+    const [proConnectRequiredByApi, setProConnectRequiredByApi] = useState(false);
+    const { data: proConnectStatus, isPending: isProConnectStatusPending } = useProConnectStatus();
+    const loginMode = proConnectRequiredByApi ? 'proconnect' : getLoginMode(proConnectStatus);
 
     useEffect(() => {
         trackPendingSessionClosed();
@@ -193,6 +165,11 @@ const Component: React.FC = () => {
             failedSubmitsRef.current += 1;
             trackEvent(TRACKING_CATEGORIES.account, 'Connexion tentée', getLoginTrackingName(error, cause));
             setErrorMessage(getLoginErrorMessage(error, cause));
+
+            if (getLoginErrorCode(error) === 'PROCONNECT_REQUIRED') {
+                setProConnectRequiredByApi(true);
+                return;
+            }
 
             const body = getRejectionBody(error);
             if (body) {
@@ -233,7 +210,6 @@ const Component: React.FC = () => {
         return () => window.removeEventListener('pageshow', onPageShow);
     }, [resetProConnect]);
 
-    const proConnectRequired = useProConnectRequired(form.values.email);
     const { data: banner } = useLoginSiteBanner();
 
     const startProConnect = () => {
@@ -242,12 +218,102 @@ const Component: React.FC = () => {
     };
 
     const handleSubmit = (values: FormValues) => {
-        if (proConnectRequired) {
-            startProConnect();
-            return;
+        mutation.mutate(values);
+    };
+
+    const errorAlert = errorMessage ? (
+        <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+            <p>{errorMessage}</p>
+        </div>
+    ) : null;
+
+    const passwordForm = (
+        <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
+            {errorAlert}
+
+            <p className="fr-text--sm fr-mb-2w">Tous les champs sont obligatoires.</p>
+
+            <Input
+                label="Adresse électronique"
+                hint="Format attendu : nom@domaine.fr"
+                type="email"
+                name="email"
+                autoComplete="username"
+                spellCheck={false}
+                aria-required
+                value={form.values.email}
+                onChange={(event) => form.setFieldValue('email', event.currentTarget.value)}
+                error={toFieldError(form.errors.email)}
+            />
+            <PasswordInput
+                label="Mot de passe"
+                name="password"
+                autoComplete="current-password"
+                aria-required
+                value={form.values.password}
+                onChange={(event) => form.setFieldValue('password', event.currentTarget.value)}
+                error={toFieldError(form.errors.password)}
+            >
+                <p>
+                    <Link className="fr-link" to={`/reset-password?email=${encodeURIComponent(form.values.email)}`}>
+                        Mot de passe oublié ?
+                    </Link>
+                </p>
+            </PasswordInput>
+            <ul className="fr-btns-group">
+                <li>
+                    <button className="fr-btn fr-mt-2v" type="submit" disabled={mutation.isPending}>
+                        {mutation.isPending ? 'Connexion…' : 'Se connecter'}
+                    </button>
+                </li>
+            </ul>
+        </form>
+    );
+
+    const proConnect = (
+        <div className={classes.proconnect}>
+            {proConnectErrorMessage ? (
+                <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
+                    <p>{proConnectErrorMessage}</p>
+                </div>
+            ) : null}
+            <ProConnectButton
+                onClick={startProConnect}
+                // stays disabled while the browser leaves for ProConnect
+                disabled={proConnectMutation.isPending || (proConnectMutation.isSuccess && !proConnectErrorMessage)}
+            />
+        </div>
+    );
+
+    const renderContent = () => {
+        if (isProConnectStatusPending && !proConnectRequiredByApi) {
+            return <Loader />;
         }
 
-        mutation.mutate(values);
+        if (loginMode === 'proconnect') {
+            return (
+                <>
+                    {errorAlert}
+                    <p>Connectez-vous avec ProConnect, à l’aide de votre adresse électronique professionnelle.</p>
+                    {proConnect}
+                </>
+            );
+        }
+
+        return (
+            <>
+                {loginMode === 'proconnect-or-password' ? (
+                    <>
+                        <h2 className="fr-h5">Se connecter avec ProConnect</h2>
+                        <p className="fr-text--sm">Obligatoire pour les super-administrateurs.</p>
+                        {proConnect}
+                        <p className="fr-hr-or">ou</p>
+                        <h2 className="fr-h5">Se connecter avec son compte</h2>
+                    </>
+                ) : null}
+                {passwordForm}
+            </>
+        );
     };
 
     return (
@@ -268,75 +334,7 @@ const Component: React.FC = () => {
                 </div>
             ) : null}
 
-            <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
-                {errorMessage ? (
-                    <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
-                        <p>{errorMessage}</p>
-                    </div>
-                ) : null}
-
-                <p className="fr-text--sm fr-mb-2w">Tous les champs sont obligatoires.</p>
-
-                <Input
-                    label="Adresse électronique"
-                    hint="Format attendu : nom@domaine.fr"
-                    type="email"
-                    name="email"
-                    autoComplete="username"
-                    spellCheck={false}
-                    aria-required
-                    value={form.values.email}
-                    onChange={(event) => form.setFieldValue('email', event.currentTarget.value)}
-                    error={toFieldError(form.errors.email)}
-                />
-
-                {proConnectRequired ? (
-                    <div className={classes.proconnect}>
-                        <p>Les super-administrateurs se connectent avec ProConnect.</p>
-                        {proConnectErrorMessage ? (
-                            <div className="fr-alert fr-alert--error fr-alert--sm fr-mb-3w" role="alert">
-                                <p>{proConnectErrorMessage}</p>
-                            </div>
-                        ) : null}
-                        <ProConnectButton
-                            onClick={startProConnect}
-                            // stays disabled while the browser leaves for ProConnect
-                            disabled={
-                                proConnectMutation.isPending ||
-                                (proConnectMutation.isSuccess && !proConnectErrorMessage)
-                            }
-                        />
-                    </div>
-                ) : (
-                    <>
-                        <PasswordInput
-                            label="Mot de passe"
-                            name="password"
-                            autoComplete="current-password"
-                            aria-required
-                            value={form.values.password}
-                            onChange={(event) => form.setFieldValue('password', event.currentTarget.value)}
-                            error={toFieldError(form.errors.password)}
-                        >
-                            <p>
-                                <Link
-                                    className="fr-link"
-                                    to={`/reset-password?email=${encodeURIComponent(form.values.email)}`}
-                                >
-                                    Mot de passe oublié ?
-                                </Link>
-                            </p>
-                        </PasswordInput>
-                        <ul className="fr-btns-group">
-                            <li>
-                                <button className="fr-btn fr-mt-2v" type="submit" disabled={mutation.isPending}>
-                                    {mutation.isPending ? 'Connexion…' : 'Se connecter'}
-                                </button>
-                            </li>
-                        </ul>
-                    </>
-                )}
-            </form>
+            {renderContent()}
         </LayoutAuth>
     );
 };

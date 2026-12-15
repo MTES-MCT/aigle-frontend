@@ -13,6 +13,7 @@ import {
     IconDatabaseImport,
     IconHexagon,
     IconHistory,
+    IconKey,
     IconMap,
     IconPresentation,
     IconReportAnalytics,
@@ -138,6 +139,15 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
                         to="/admin/site-banner"
                         active={pathname.includes('/admin/site-banner')}
                         leftSection={<IconSpeakerphone size={ICON_SIZE} />}
+                    />
+                ) : null}
+                {userMe?.userRole === 'SUPER_ADMIN' ? (
+                    <NavLink
+                        label="Connexion ProConnect"
+                        component={Link}
+                        to="/admin/proconnect"
+                        active={pathname.includes('/admin/proconnect')}
+                        leftSection={<IconKey size={ICON_SIZE} />}
                     />
                 ) : null}
                 {userMe?.userRole === 'SUPER_ADMIN' ? (

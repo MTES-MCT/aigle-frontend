@@ -8,9 +8,14 @@ import { ApiError } from '@/utils/api';
 
 // The codes /auth/proconnect/ answers with.
 const PROCONNECT_ERRORS = {
-    PROCONNECT_NOT_ALLOWED: {
+    PROCONNECT_NO_ACCOUNT: {
         message:
-            'La connexion avec ProConnect est réservée aux super-administrateurs d’Aigle, et ce compte ProConnect n’en fait pas partie.',
+            'Aucun compte AIGLE n’est associé à l’adresse électronique de ce compte ProConnect. Votre compte AIGLE utilise peut-être une autre adresse : demandez à l’administrateur de votre structure de la mettre à jour.',
+        trackingName: 'Aucun compte',
+    },
+    // a super admin account missing its role or its place in the server's list
+    PROCONNECT_NOT_ALLOWED: {
+        message: 'Ce compte de super-administrateur n’est pas autorisé sur ce serveur.',
         trackingName: 'Non autorisée',
     },
     PROCONNECT_FAILED: {
@@ -22,6 +27,7 @@ const PROCONNECT_ERRORS = {
         trackingName: 'Indisponible',
     },
     ACCOUNT_INACTIVE: { message: 'Ce compte est inactif.', trackingName: 'Compte désactivé' },
+    ACCOUNT_DEACTIVATED: { message: 'Votre compte est désactivé.', trackingName: 'Compte désactivé' },
 } as const;
 
 type ProConnectErrorCode = keyof typeof PROCONNECT_ERRORS;
@@ -36,6 +42,19 @@ interface ProConnectErrorDescription {
     message: string;
     trackingName: string;
 }
+
+/** Sent with a refused account: ends the ProConnect session, so that another ProConnect account can be used. */
+export const getProConnectLogoutUrl = (error: unknown): string | undefined => {
+    const body = error instanceof ApiError ? error.body : undefined;
+    const logoutUrl = body && typeof body === 'object' ? (body as { logoutUrl?: unknown }).logoutUrl : undefined;
+    if (typeof logoutUrl !== 'string') {
+        return undefined;
+    }
+
+    // an href: https only (a local provider in development)
+    const safe = logoutUrl.startsWith('https://') || (import.meta.env.DEV && logoutUrl.startsWith('http://'));
+    return safe ? logoutUrl : undefined;
+};
 
 export const describeProConnectError = (error: unknown): ProConnectErrorDescription => {
     const code = getProConnectErrorCode(error);
@@ -62,3 +81,9 @@ export const PROCONNECT_RETURN_ERRORS = {
         trackingName: 'Expirée',
     },
 } as const;
+
+/** The password routes once ProConnect is required of everyone (`PROCONNECT_REQUIRED`). */
+export const isProConnectRequiredError = (error: unknown): boolean => {
+    const body = error instanceof ApiError ? error.body : undefined;
+    return !!body && typeof body === 'object' && (body as { code?: unknown }).code === 'PROCONNECT_REQUIRED';
+};
