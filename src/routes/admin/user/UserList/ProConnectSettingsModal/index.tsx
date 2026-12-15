@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 
 import { authEndpoints, proConnectSettingsEndpoints } from '@/api/endpoints';
 import AdminFormError from '@/components/admin/AdminFormError';
-import LayoutAdmin from '@/components/admin/LayoutAdmin';
 import ErrorCard from '@/components/ui/ErrorCard';
 import Loader from '@/components/ui/Loader';
 import { ProConnectSettings } from '@/models/proconnect';
@@ -22,19 +21,19 @@ const saveSettings = (requiredForAllUsers: boolean) =>
 
 interface FormProps {
     settings: ProConnectSettings;
+    onClose: () => void;
 }
 
-const Form: React.FC<FormProps> = ({ settings }) => {
+const Form: React.FC<FormProps> = ({ settings, onClose }) => {
     const queryClient = useQueryClient();
-    const [scope, setScope] = useState<Scope>(settings.requiredForAllUsers ? 'ALL_USERS' : 'SUPER_ADMINS');
-    const [confirmOpened, setConfirmOpened] = useState(false);
-    const [error, setError] = useState<ApiError>();
     const stored: Scope = settings.requiredForAllUsers ? 'ALL_USERS' : 'SUPER_ADMINS';
+    const [scope, setScope] = useState<Scope>(stored);
+    const [confirming, setConfirming] = useState(false);
+    const [error, setError] = useState<ApiError>();
 
     const mutation = useMutation({
         mutationFn: saveSettings,
         onSuccess: (saved) => {
-            setError(undefined);
             queryClient.setQueryData([proConnectSettingsEndpoints.detail], saved);
             queryClient.invalidateQueries({ queryKey: [authEndpoints.proConnect] });
             notifications.show({
@@ -43,18 +42,51 @@ const Form: React.FC<FormProps> = ({ settings }) => {
                     ? 'ProConnect est désormais exigé de tous les utilisateurs.'
                     : 'ProConnect n’est plus exigé que des super-administrateurs.',
             });
+            onClose();
         },
         onError: (mutationError) => {
+            setConfirming(false);
             if (mutationError instanceof ApiError) {
                 setError(mutationError);
             }
         },
     });
 
-    const save = () => {
-        setConfirmOpened(false);
-        mutation.mutate(scope === 'ALL_USERS');
-    };
+    const save = () => mutation.mutate(scope === 'ALL_USERS');
+
+    if (confirming) {
+        return (
+            <>
+                <Text size="sm" fw={700}>
+                    Exiger ProConnect de tous les utilisateurs ? Dès l’enregistrement :
+                </Text>
+                <ul className="fr-text--sm fr-mt-1w fr-mb-0">
+                    <li>
+                        les sessions ouvertes avec un mot de passe sont fermées : chacun devra se reconnecter avec
+                        ProConnect ;
+                    </li>
+                    <li>le mot de passe n’est plus accepté, et « Mot de passe oublié » n’envoie plus de lien ;</li>
+                    <li>
+                        un utilisateur dont le compte AIGLE n’a pas la même adresse électronique que son compte
+                        ProConnect ne peut plus se connecter, jusqu’à ce que son adresse soit corrigée dans
+                        Utilisateurs.
+                    </li>
+                </ul>
+                <Text size="sm" mt="md">
+                    Les sessions déjà ouvertes avec ProConnect continuent. Revenir à « Super-administrateurs seulement »
+                    rend le mot de passe aux autres utilisateurs.
+                </Text>
+                <Group justify="flex-end" mt="lg">
+                    <Button variant="default" disabled={mutation.isPending} onClick={() => setConfirming(false)}>
+                        Retour
+                    </Button>
+                    <Button color="red" loading={mutation.isPending} onClick={save}>
+                        Exiger ProConnect de tous
+                    </Button>
+                </Group>
+            </>
+        );
+    }
 
     return (
         <>
@@ -68,7 +100,7 @@ const Form: React.FC<FormProps> = ({ settings }) => {
             {error ? <AdminFormError error={error} fieldNames={FIELD_NAMES} /> : null}
 
             <Radio.Group
-                mt="md"
+                mt={settings.enabled ? undefined : 'md'}
                 label="ProConnect est exigé de"
                 value={scope}
                 onChange={(value) => setScope(value as Scope)}
@@ -94,54 +126,24 @@ const Form: React.FC<FormProps> = ({ settings }) => {
                 </Text>
             ) : null}
 
-            <div className="form-actions">
+            <Group justify="flex-end" mt="lg">
+                <Button variant="default" onClick={onClose}>
+                    Annuler
+                </Button>
                 <Button
                     disabled={scope === stored || mutation.isPending}
                     loading={mutation.isPending}
                     leftSection={<IconDeviceFloppy />}
-                    onClick={() => (scope === 'ALL_USERS' ? setConfirmOpened(true) : save())}
+                    onClick={() => (scope === 'ALL_USERS' ? setConfirming(true) : save())}
                 >
                     Enregistrer
                 </Button>
-            </div>
-
-            <Modal
-                opened={confirmOpened}
-                onClose={() => setConfirmOpened(false)}
-                title="Exiger ProConnect de tous les utilisateurs ?"
-                size="lg"
-            >
-                <Text size="sm">Dès l’enregistrement :</Text>
-                <ul className="fr-text--sm fr-mt-1w fr-mb-0">
-                    <li>
-                        les sessions ouvertes avec un mot de passe sont fermées : chacun devra se reconnecter avec
-                        ProConnect ;
-                    </li>
-                    <li>le mot de passe n’est plus accepté, et « Mot de passe oublié » n’envoie plus de lien ;</li>
-                    <li>
-                        un utilisateur dont le compte AIGLE n’a pas la même adresse électronique que son compte
-                        ProConnect ne peut plus se connecter, jusqu’à ce que son adresse soit corrigée dans
-                        Utilisateurs.
-                    </li>
-                </ul>
-                <Text size="sm" mt="md">
-                    Les sessions déjà ouvertes avec ProConnect continuent. Revenir à « Super-administrateurs seulement »
-                    rend le mot de passe aux autres utilisateurs.
-                </Text>
-                <Group justify="flex-end" mt="lg">
-                    <Button variant="default" onClick={() => setConfirmOpened(false)}>
-                        Annuler
-                    </Button>
-                    <Button color="red" onClick={save}>
-                        Exiger ProConnect de tous
-                    </Button>
-                </Group>
-            </Modal>
+            </Group>
         </>
     );
 };
 
-const ComponentInner: React.FC = () => {
+const Content: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const { data, isLoading, error } = useQuery({
         queryKey: [proConnectSettingsEndpoints.detail],
         queryFn: ({ signal }) => api<ProConnectSettings>(proConnectSettingsEndpoints.detail, { signal }),
@@ -155,13 +157,18 @@ const ComponentInner: React.FC = () => {
         return <ErrorCard>{error?.message ?? 'Réglage introuvable'}</ErrorCard>;
     }
 
-    return <Form settings={data} />;
+    return <Form settings={data} onClose={onClose} />;
 };
 
-const Component: React.FC = () => (
-    <LayoutAdmin title="Connexion ProConnect">
-        <ComponentInner />
-    </LayoutAdmin>
+interface ComponentProps {
+    opened: boolean;
+    onClose: () => void;
+}
+
+const Component: React.FC<ComponentProps> = ({ opened, onClose }) => (
+    <Modal opened={opened} onClose={onClose} title="Connexion ProConnect" size="lg">
+        <Content onClose={onClose} />
+    </Modal>
 );
 
 export default Component;

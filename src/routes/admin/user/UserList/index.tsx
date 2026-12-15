@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import { userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import PillsDataCell from '@/components/DataCells/PillsDataCell';
@@ -13,12 +13,13 @@ import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { Uuided } from '@/models/data';
 import { User, UserRole, UserUserGroup, userRoles } from '@/models/user';
 import { UserGroup } from '@/models/user-group';
+import ProConnectSettingsModal from '@/routes/admin/user/UserList/ProConnectSettingsModal';
 import { userBulkConfig } from '@/routes/admin/user/UserList/bulkConfig';
 import { useAuth } from '@/store/slices/auth';
 import api from '@/utils/api';
 import { DEFAULT_DATETIME_FORMAT, ROLES_NAMES_MAP, USER_GROUP_RIGHTS_ORDERED } from '@/utils/constants';
 import { Badge, Button, Checkbox, Input, MultiSelect, Stack, Table, Tooltip } from '@mantine/core';
-import { IconCheck, IconSearch, IconUserPlus } from '@tabler/icons-react';
+import { IconCheck, IconKey, IconSearch, IconUserPlus } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import isEqual from 'lodash/isEqual';
@@ -44,6 +45,7 @@ const Component: React.FC = () => {
     const { userMe } = useAuth();
     const { navigate, buildPath } = useFilterNavigation();
     const [filter, setFilter] = useUrlFilter(DATA_FILTER_INITIAL_VALUE);
+    const [proConnectOpened, setProConnectOpened] = useState(false);
 
     const { data: userGroups } = useQuery({
         queryKey: [userGroupEndpoints.list],
@@ -55,6 +57,16 @@ const Component: React.FC = () => {
             title="Liste des utilisateurs"
             actions={
                 <>
+                    {userMe?.userRole === 'SUPER_ADMIN' ? (
+                        <Button
+                            variant="light"
+                            mr="md"
+                            leftSection={<IconKey size={16} />}
+                            onClick={() => setProConnectOpened(true)}
+                        >
+                            Connexion ProConnect
+                        </Button>
+                    ) : null}
                     <BulkImportExportButtons config={userBulkConfig} exportParams={filter} />
                     <Button leftSection={<IconUserPlus />} component={Link} to={buildPath('/admin/users/form')}>
                         Ajouter un utilisateur
@@ -184,6 +196,9 @@ const Component: React.FC = () => {
                 ]}
                 onItemClick={({ uuid }) => navigate(`/admin/users/form/${uuid}`)}
             />
+            {userMe?.userRole === 'SUPER_ADMIN' ? (
+                <ProConnectSettingsModal opened={proConnectOpened} onClose={() => setProConnectOpened(false)} />
+            ) : null}
         </LayoutAdminBase>
     );
 };

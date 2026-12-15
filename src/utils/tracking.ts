@@ -88,7 +88,6 @@ export const PAGE_TRACKING_TITLES: Record<string, string> = {
     '/admin/tile-sets/form/:uuid': 'Administration - Fond de carte (modification)',
     '/admin/imports': 'Administration - Imports',
     '/admin/run-command': 'Administration - Commandes',
-    '/admin/proconnect': 'Administration - Connexion ProConnect',
     '/admin/user-action-logs': 'Administration - Journal des actions',
     '/admin/deployed-data': 'Administration - Données déployées',
     '/admin/deployed-data/:uuid': 'Administration - Données déployées (détail)',

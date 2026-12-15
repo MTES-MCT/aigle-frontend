@@ -2,7 +2,7 @@
 export interface ProConnectStatus {
     // ProConnect configured on the API: it is then required of the super admins
     enabled: boolean;
-    // and of everyone, when a super admin requires it (/admin/proconnect)
+    // and of everyone, when a super admin requires it (« Connexion ProConnect » on /admin/users)
     requiredForAllUsers: boolean;
 }
 
