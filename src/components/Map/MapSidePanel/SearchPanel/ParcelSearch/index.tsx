@@ -125,7 +125,7 @@ interface ComponentProps {
 const Component: React.FC<ComponentProps> = ({ onSearched, tracked }: ComponentProps) => {
     const { eventEmitter } = useMap();
     const { userMe } = useAuth();
-    const { rememberCommune, getRememberedCommune } = useParcelSearch();
+    const { rememberedCommune, rememberCommune, getRememberedCommune } = useParcelSearch();
     const [form, setForm] = useState<FormState>(() => getInitialForm(getRememberedCommune(userMe?.uuid)));
     const [lookupFailure, setLookupFailure] = useState<ParcelLookupFailure | null>(null);
     const [parcelUuid, setParcelUuid] = useState<string | null>(null);
@@ -207,6 +207,15 @@ const Component: React.FC<ComponentProps> = ({ onSearched, tracked }: ComponentP
             return { ...prev, [field]: state };
         });
     };
+
+    // a commune remembered elsewhere (the address search) replaces the one of the form
+    useEffect(() => {
+        const commune = getRememberedCommune(userMe?.uuid);
+
+        if (commune && commune.value !== form.commune.option?.value) {
+            setField('commune', { search: commune.label, option: commune });
+        }
+    }, [rememberedCommune]);
 
     const loadParcel = async (): Promise<ParcelLookupOutcome> => {
         const lookupId = ++lookupIdRef.current;

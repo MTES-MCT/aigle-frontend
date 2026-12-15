@@ -22,9 +22,10 @@ import TableHeader from '@/routes/Table/TableHeader';
 import { DataTableFilter, FormValues, getOrdering, withoutMapOnlyFilters } from '@/routes/Table/utils';
 import { useAuth } from '@/store/slices/auth';
 import { useObjectsFilter } from '@/store/slices/objects-filter';
+import { useParcelSearch } from '@/store/slices/parcel-search';
 import { useStatistics } from '@/store/slices/statistics';
 import { formatParcel } from '@/utils/format';
-import { geoZoneToGeoOption } from '@/utils/geojson';
+import { GeoValues, geoZoneToGeoOption } from '@/utils/geojson';
 import { MAIN_CONTENT_ID, getPageTitle } from '@/utils/html';
 import { trackEvent } from '@/utils/matomo';
 import { isObjectsFilterDefault } from '@/utils/objects-filter';
@@ -95,6 +96,29 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
         window.matchMedia('(max-width: 992px)').matches ? undefined : 'FILTER',
     );
     const { getAccessibleGeozones, userMe } = useAuth();
+    const { getRememberedCommune } = useParcelSearch();
+    // The commune last picked in the map's parcel search narrows the table too; without one, the whole territory.
+    const [initialGeoSelectedValues] = useState<GeoValues>(() => {
+        const rememberedCommune = getRememberedCommune(userMe?.uuid);
+
+        if (rememberedCommune) {
+            const { value, label, description } = rememberedCommune;
+            return {
+                commune: [{ value, label: description ? `${label} (${description})` : label }],
+                epci: [],
+                region: [],
+                department: [],
+            };
+        }
+
+        return {
+            commune: getAccessibleGeozones('COMMUNE').map((com) => geoZoneToGeoOption(com)),
+            // A group scoped to an EPCI holds no COMMUNE zone: without it, its table would open permanently empty.
+            epci: getAccessibleGeozones('EPCI').map((epci) => geoZoneToGeoOption(epci)),
+            region: [],
+            department: [],
+        };
+    });
     // The API only applies a bulk edit with WRITE rights (a scoped SUPER_ADMIN gets them on its group).
     const canEditMultiple =
         userMe?.userRole === 'SUPER_ADMIN' ||
@@ -103,10 +127,8 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
     const lastSettledFilterKeyRef = useRef<string>();
     const form: UseFormReturnType<FormValues> = useForm({
         initialValues: {
-            communesUuids: getAccessibleGeozones('COMMUNE').map((zone) => zone.uuid),
-            // Seeded too: a group scoped to an EPCI holds no COMMUNE zone, so without
-            // this its table would open permanently empty.
-            epcisUuids: getAccessibleGeozones('EPCI').map((zone) => zone.uuid),
+            communesUuids: initialGeoSelectedValues.commune.map(({ value }) => value),
+            epcisUuids: initialGeoSelectedValues.epci.map(({ value }) => value),
             departmentsUuids: [] as string[],
             regionsUuids: [] as string[],
         },
@@ -130,12 +152,7 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({
                 <div className={classes.search}>
                     <GeoCollectivitiesMultiSelects
                         form={form}
-                        initialGeoSelectedValues={{
-                            commune: getAccessibleGeozones('COMMUNE').map((com) => geoZoneToGeoOption(com)),
-                            epci: getAccessibleGeozones('EPCI').map((epci) => geoZoneToGeoOption(epci)),
-                            region: [],
-                            department: [],
-                        }}
+                        initialGeoSelectedValues={initialGeoSelectedValues}
                         displayedCollectivityTypes={new Set(['epci', 'commune'])}
                         onUserChange={(collectivityType, change, count) =>
                             trackEvent(
