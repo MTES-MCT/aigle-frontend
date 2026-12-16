@@ -18,10 +18,7 @@ interface ComponentProps {
     onChange: (controlPlan: boolean) => void;
 }
 
-/**
- * Above the filters of the map: the agent's control plan, or the button that starts one. A member without the
- * write right and no plan to follow gets nothing.
- */
+/** Above the filters of the map: the agent's control plans, nothing when there is none. */
 const Component: React.FC<ComponentProps> = ({ objectsFilter, onChange }: ComponentProps) => {
     const navigate = useNavigate();
     const { data: groups } = useQuery({
@@ -76,22 +73,7 @@ const Component: React.FC<ComponentProps> = ({ objectsFilter, onChange }: Compon
         );
     }
 
-    if (!groups.some(({ canEdit }) => canEdit)) {
-        return null;
-    }
-
-    return (
-        <div className={classes.container}>
-            <p className={classes.text}>Identifiez les parcelles à contrôler en priorité sur votre territoire.</p>
-            <a
-                className="fr-btn fr-btn--icon-left fr-icon-add-line"
-                href={PLAN_PAGE}
-                onClick={(event) => openPlanPage(event, 'Création ouverte depuis les filtres')}
-            >
-                Créer mon plan de contrôle
-            </a>
-        </div>
-    );
+    return null;
 };
 
 export default Component;
