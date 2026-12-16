@@ -309,11 +309,13 @@ const useMenuModal = () => {
 };
 
 interface ComponentProps {
-    // the admin section has its own navigation: no nav row there
-    mainNav?: boolean;
+    // the nav row (the menu modal below 992px): the app's pages by default, the admin section has its own
+    navigation?: React.ReactNode;
+    // the nav row's container, to line it up with a page wider than the DSFR one
+    navigationContainerClassName?: string;
 }
 
-const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
+const Component: React.FC<ComponentProps> = ({ navigation = <MainNav />, navigationContainerClassName }) => {
     const handleNavigate = useNavigateKeepingScope();
     const menu = useMenuModal();
 
@@ -328,17 +330,15 @@ const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
                                 Contenu
                             </a>
                         </li>
-                        {mainNav ? (
-                            <li>
-                                <a className="fr-link" href={`#${MENU_ID}`}>
-                                    Menu
-                                </a>
-                            </li>
-                        ) : null}
+                        <li>
+                            <a className="fr-link" href={`#${MENU_ID}`}>
+                                Menu
+                            </a>
+                        </li>
                     </ul>
                 </nav>
             </div>
-            <header role="banner" className={clsx('fr-header', !mainNav && classes['header-without-nav'])}>
+            <header role="banner" className="fr-header">
                 {/* the DSFR notice goes above the header */}
                 <SiteBanner />
                 <div className="fr-header__body">
@@ -405,7 +405,7 @@ const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
                     role={menu.opened ? 'dialog' : undefined}
                     aria-modal={menu.opened ? true : undefined}
                 >
-                    <div className="fr-container">
+                    <div className={clsx('fr-container', navigationContainerClassName)}>
                         <button
                             type="button"
                             className="fr-btn--close fr-btn"
@@ -419,7 +419,7 @@ const Component: React.FC<ComponentProps> = ({ mainNav = true }) => {
                         <div className="fr-header__menu-links">
                             <QuickAccessLinks onChatOpen={() => menu.setOpened(false)} />
                         </div>
-                        {mainNav ? <MainNav /> : null}
+                        {navigation}
                     </div>
                 </div>
             </header>

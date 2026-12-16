@@ -13,8 +13,6 @@ export const DEFAULT_ROUTE = '/';
 
 // $header-height in constants.scss without the site banner: read the real one with getHeaderHeight().
 export const HEADER_HEIGHT_PX = 128;
-// Must match $header-body-height: the header without its nav row, as in the admin section.
-export const HEADER_BODY_HEIGHT_PX = 72;
 
 export const TILES_URL_FALLBACK = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
