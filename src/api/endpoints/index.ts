@@ -7,6 +7,7 @@ export * from './geo';
 export * from './help-center';
 export * from './proconnect';
 export * from './site-banner';
+export * from './site-modal';
 export * from './statistics';
 export * from './users';
 export * from './utils';

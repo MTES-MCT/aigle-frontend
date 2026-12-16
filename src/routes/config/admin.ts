@@ -12,6 +12,7 @@ import ObjectTypeForm from '@/routes/admin/object-type/ObjectTypeForm';
 import ObjectTypeList from '@/routes/admin/object-type/ObjectTypeList';
 import RunCommand from '@/routes/admin/run-command';
 import SiteBannerForm from '@/routes/admin/site-banner/SiteBannerForm';
+import SiteModalForm from '@/routes/admin/site-modal/SiteModalForm';
 import TileSetForm from '@/routes/admin/tile-set/TileSetForm';
 import TileSetList from '@/routes/admin/tile-set/TileSetList';
 import UserActionLogList from '@/routes/admin/user-action-log/UserActionLogList';
@@ -208,6 +209,12 @@ export const adminRoutes: RouteGroup = {
         {
             path: '/admin/site-banner',
             component: SiteBannerForm,
+            roles: ['SUPER_ADMIN'],
+            requiresAuth: true,
+        },
+        {
+            path: '/admin/site-modal',
+            component: SiteModalForm,
             roles: ['SUPER_ADMIN'],
             requiresAuth: true,
         },

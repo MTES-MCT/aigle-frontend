@@ -7,6 +7,7 @@ import { getPageTitle, MAIN_CONTENT_ID } from '@/utils/html';
 import { AppShell, NavLink } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
+    IconAppWindow,
     IconBuilding,
     IconCategory,
     IconCube,
@@ -138,6 +139,15 @@ const Component: React.FC<ComponentProps> = ({ children, title }) => {
                         to="/admin/site-banner"
                         active={pathname.includes('/admin/site-banner')}
                         leftSection={<IconSpeakerphone size={ICON_SIZE} />}
+                    />
+                ) : null}
+                {userMe?.userRole === 'SUPER_ADMIN' ? (
+                    <NavLink
+                        label="Modale d’information"
+                        component={Link}
+                        to="/admin/site-modal"
+                        active={pathname.includes('/admin/site-modal')}
+                        leftSection={<IconAppWindow size={ICON_SIZE} />}
                     />
                 ) : null}
                 {userMe?.userRole === 'SUPER_ADMIN' ? (
