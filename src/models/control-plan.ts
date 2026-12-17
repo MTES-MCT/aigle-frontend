@@ -237,6 +237,8 @@ export interface ControlPlanParcel extends Uuided {
     fromWaitingList: boolean;
     // live: those still to treat on the draft's sections, the plan's own on a planned parcel; else empty
     objects: ControlPlanParcelObject[];
+    // the cadastral outline, on a planned parcel only (null elsewhere, or once the cadastre dropped it)
+    geometry: Polygon | MultiPolygon | null;
 }
 
 // The answer to an exclusion: the parcel, and the one of the waiting list that took its place.

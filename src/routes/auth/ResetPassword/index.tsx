@@ -3,8 +3,11 @@ import React, { useState } from 'react';
 
 import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
+import ProConnectOnly from '@/components/auth/ProConnectOnly';
 import Input from '@/components/dsfr/Input';
+import { getLoginMode, useProConnectStatus } from '@/hooks/useProConnectStatus';
 import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause, toFieldError } from '@/routes/auth/errors';
+import { isProConnectRequiredError } from '@/routes/auth/proconnect-errors';
 import api, { ApiError } from '@/utils/api';
 import { trackEvent } from '@/utils/matomo';
 import { TRACKING_CATEGORIES } from '@/utils/tracking';
@@ -50,6 +53,8 @@ const trackResetRequested = (name: string) =>
 const Component: React.FC = () => {
     const [searchParams] = useSearchParams();
     const [errorMessage, setErrorMessage] = useState<string>();
+    const { data: proConnectStatus } = useProConnectStatus();
+    const [proConnectRequiredByApi, setProConnectRequiredByApi] = useState(false);
 
     const form: UseFormReturnType<FormValues> = useForm({
         initialValues: {
@@ -65,6 +70,11 @@ const Component: React.FC = () => {
         // The API answers the same whether the address has an account or not.
         onSuccess: () => trackResetRequested('Envoyée'),
         onError: (error) => {
+            if (isProConnectRequiredError(error)) {
+                setProConnectRequiredByApi(true);
+                return;
+            }
+
             const cause = getAuthErrorCause(error);
 
             if (cause !== 'rejected') {
@@ -84,6 +94,10 @@ const Component: React.FC = () => {
     const handleSubmit = (values: FormValues) => {
         mutation.mutate(values);
     };
+
+    if (proConnectRequiredByApi || getLoginMode(proConnectStatus) === 'proconnect') {
+        return <ProConnectOnly heading={'Mot de passe oublié'} />;
+    }
 
     if (mutation.status === 'success') {
         return <Success email={form.getValues().email} />;

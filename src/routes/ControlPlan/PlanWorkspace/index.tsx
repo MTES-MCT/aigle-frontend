@@ -126,14 +126,23 @@ const Component: React.FC<ComponentProps> = ({
         };
     }, [eventEmitter, queryClient]);
 
-    // a parcel left without any object to treat drops out of the list, but not under the agent's eyes
-    const proposedParcels = (proposed.data?.results ?? []).filter(
-        (parcel) => parcel.objects.length || parcel.uuid === sheet?.parcelUuid,
-    );
+    // the tab's parcels as the API lists them: one left without any object to treat is still there
+    const sectionParcels = sectionQuery.data?.results ?? [];
+    // a parcel left without any object suspect or not verified drops out of the list, the sheet open on it or not
     const listedParcels =
-        tab === 'PROPOSED'
-            ? proposedParcels
-            : (other.data?.results ?? []).filter((parcel) => tab !== 'WAITING' || parcel.objects.length);
+        tab === 'EXCLUDED' ? sectionParcels : sectionParcels.filter((parcel) => parcel.objects.length);
+
+    // The proposal's figures date from its computation: once its parcels are all loaded, what they hold now, so
+    // that a parcel found legal leaves the counts with its card.
+    const proposedLive = (proposed.data?.results ?? []).filter((parcel) => parcel.objects.length);
+    const proposedComplete = !!proposed.data && proposed.data.results.length >= proposed.data.count;
+    const proposedCount = proposedComplete ? proposedLive.length : proposal.proposedCount;
+    const objectsCount = proposedComplete
+        ? proposedLive.reduce((sum, parcel) => sum + parcel.objects.length, 0)
+        : proposal.objectsCount;
+    const unverifiedObjectsCount = proposedComplete
+        ? proposedLive.reduce((sum, parcel) => sum + getToVerifyCount(parcel), 0)
+        : proposal.unverifiedObjectsCount;
 
     const scrollToCard = (parcelUuid: string) =>
         window.setTimeout(
@@ -214,14 +223,16 @@ const Component: React.FC<ComponentProps> = ({
         onError: (error) => trackControlPlanError('Annulation d’un écartement', error),
     });
 
-    const sheetParcel = sheet && proposedParcels.find(({ uuid }) => uuid === sheet.parcelUuid);
-    const sheetIndex = sheet ? proposedParcels.findIndex(({ uuid }) => uuid === sheet.parcelUuid) : -1;
-    const nextParcel = proposedParcels.slice(sheetIndex + 1).find((parcel) => getToVerifyCount(parcel) > 0);
+    // read in the tab's own list: a parcel whose objects were all decided has left the cards, not the API's list,
+    // and the sheet says it verified
+    const sheetParcel = sheet && sectionParcels.find(({ uuid }) => uuid === sheet.parcelUuid);
+    const sheetIndex = sheet ? sectionParcels.findIndex(({ uuid }) => uuid === sheet.parcelUuid) : -1;
+    const nextParcel = sectionParcels.slice(sheetIndex + 1).find((parcel) => getToVerifyCount(parcel) > 0);
 
     const total = sectionQuery.data?.count ?? 0;
     const loaded = sectionQuery.data?.results.length ?? 0;
     const tabs: TabsItem<DraftSection>[] = [
-        { value: 'PROPOSED', label: `Proposées (${formatBigInt(proposal.proposedCount)})` },
+        { value: 'PROPOSED', label: `Proposées (${formatBigInt(proposedCount)})` },
         { value: 'WAITING', label: `Liste d’attente (${formatBigInt(proposal.waitingCount)})`, shortLabel: 'Attente' },
         { value: 'EXCLUDED', label: `Écartées (${formatBigInt(proposal.excludedCount)})` },
     ];
@@ -394,6 +405,8 @@ const Component: React.FC<ComponentProps> = ({
                     value={tab}
                     onChange={(value) => {
                         trackControlPlanEvent('Onglet affiché', value);
+                        // the map shows the new tab's parcels: nothing of the former one stays open over it
+                        closeSheet();
                         setTab(value);
                     }}
                 >
@@ -415,14 +428,14 @@ const Component: React.FC<ComponentProps> = ({
                     <div className={classes.bar}>
                         <div className={classes['bar-text']}>
                             <p>
-                                <b>{formatCount(proposal.proposedCount, 'parcelle')}</b> et{' '}
-                                <b>{formatCount(proposal.objectsCount, 'objet')}</b>{' '}
+                                <b>{formatCount(proposedCount, 'parcelle')}</b> et{' '}
+                                <b>{formatCount(objectsCount, 'objet')}</b>{' '}
                                 {firstWave ? 'dans votre plan' : 'à ajouter au plan'}
                             </p>
-                            {proposal.unverifiedObjectsCount ? (
+                            {unverifiedObjectsCount ? (
                                 <p className={classes.mention}>
                                     {formatCount(
-                                        proposal.unverifiedObjectsCount,
+                                        unverifiedObjectsCount,
                                         'objet reste à vérifier',
                                         'objets restent à vérifier',
                                     )}
@@ -439,9 +452,9 @@ const Component: React.FC<ComponentProps> = ({
                             <button
                                 type="button"
                                 className="fr-btn"
-                                disabled={!proposal.proposedCount}
+                                disabled={!proposedCount}
                                 onClick={() => {
-                                    trackControlPlanEvent('Validation ouverte', undefined, proposal.proposedCount);
+                                    trackControlPlanEvent('Validation ouverte', undefined, proposedCount);
                                     setValidateOpened(true);
                                 }}
                             >
@@ -456,9 +469,15 @@ const Component: React.FC<ComponentProps> = ({
                 {/* the map stays mounted under the sheet: it keeps its view, and is not loaded again */}
                 <div className={clsx(classes.layer, sheet && classes.covered)}>
                     <PlanMap
-                        parcels={proposedParcels}
+                        parcels={listedParcels}
                         highlightedUuid={selectedUuid}
                         focus={focus}
+                        listKey={tab}
+                        emptyText={
+                            tab === 'EXCLUDED'
+                                ? 'Les parcelles écartées ne sont pas affichées sur la carte.'
+                                : undefined
+                        }
                         onParcelClick={(parcel) => {
                             locate(parcel);
                             scrollToCard(parcel.uuid);
@@ -484,7 +503,8 @@ const Component: React.FC<ComponentProps> = ({
 
             <ValidateModal
                 opened={validateOpened}
-                wave={wave}
+                // the figures of the bar it confirms
+                wave={{ ...wave, proposal: { ...proposal, proposedCount, objectsCount, unverifiedObjectsCount } }}
                 onClose={() => setValidateOpened(false)}
                 onValidated={(report) => {
                     setValidateOpened(false);

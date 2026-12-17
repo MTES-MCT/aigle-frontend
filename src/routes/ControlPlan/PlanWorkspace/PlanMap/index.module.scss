@@ -72,3 +72,52 @@
         margin: 0;
     }
 }
+
+/* the follow-up states the parcels are drawn in, bottom left: the zoom buttons hold the bottom right */
+.legend {
+    --ul-type: none;
+    --ul-start: 0;
+
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    z-index: 2;
+
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    list-style: none;
+
+    background-color: var(--background-default-grey);
+    box-shadow: var(--raised-shadow);
+
+    > li {
+        padding: 0;
+
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+}
+
+/* a parcel as the map draws it: the badge's ground inside the label's hue */
+.swatch {
+    flex: 0 0 auto;
+
+    width: 1rem;
+    height: 1rem;
+
+    border: 2px solid;
+}
+
+@media (forced-colors: active) {
+    .swatch {
+        forced-color-adjust: none;
+    }
+}

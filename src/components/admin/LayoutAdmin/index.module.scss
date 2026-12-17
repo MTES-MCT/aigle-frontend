@@ -1,15 +1,25 @@
-.content-container {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
+@use '@/constants.scss' as constants;
 
-    min-height: 100vh;
-    height: 100vh;
+// wider than the DSFR container: the admin tables need the room
+$content-max-width: var(--mantine-breakpoint-xl);
 
-    .content {
-        height: 100%;
+.main {
+    padding: constants.$content-padding;
+    padding-top: calc(constants.$header-height + constants.$content-padding);
+}
 
-        width: 100%;
-        max-width: var(--mantine-breakpoint-xl);
+.content {
+    width: 100%;
+    max-width: $content-max-width;
+    margin: 0 auto;
+}
+
+// the nav row lines up with the page content (DSFR pulls its first link back by its padding); below 992px
+// it is the menu modal, left as DSFR draws it
+@media (min-width: 62em) {
+    .nav-container:global(.fr-container) {
+        max-width: calc(#{$content-max-width} + 2 * #{constants.$content-padding});
+        padding-right: constants.$content-padding;
+        padding-left: constants.$content-padding;
     }
 }

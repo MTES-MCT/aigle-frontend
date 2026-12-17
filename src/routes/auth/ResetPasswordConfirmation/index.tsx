@@ -3,8 +3,11 @@ import React, { useState } from 'react';
 
 import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
+import ProConnectOnly from '@/components/auth/ProConnectOnly';
 import PasswordInput from '@/components/dsfr/PasswordInput';
+import { getLoginMode, useProConnectStatus } from '@/hooks/useProConnectStatus';
 import { AUTH_ERROR_MESSAGES, AUTH_ERROR_TRACKING_NAMES, getAuthErrorCause, toFieldError } from '@/routes/auth/errors';
+import { isProConnectRequiredError } from '@/routes/auth/proconnect-errors';
 import api, { ApiError } from '@/utils/api';
 import { PASSWORD_MIN_LENGTH } from '@/utils/constants';
 import { trackEvent } from '@/utils/matomo';
@@ -53,6 +56,8 @@ type ResetConfirmError = { kind: 'link' } | { kind: 'password' } | { kind: 'othe
 
 const Component: React.FC = () => {
     const [error, setError] = useState<ResetConfirmError>();
+    const { data: proConnectStatus } = useProConnectStatus();
+    const [proConnectRequiredByApi, setProConnectRequiredByApi] = useState(false);
     const { uid, token } = useParams<{ uid: string; token: string }>();
 
     const form: UseFormReturnType<FormValues> = useForm({
@@ -83,6 +88,11 @@ const Component: React.FC = () => {
         mutationFn: (form) => resetPasswordConfirm(form, String(uid), String(token)),
         onSuccess: () => trackResetConfirmed('Accepté'),
         onError: (error) => {
+            if (isProConnectRequiredError(error)) {
+                setProConnectRequiredByApi(true);
+                return;
+            }
+
             const cause = getAuthErrorCause(error);
 
             if (cause !== 'rejected') {
@@ -108,6 +118,10 @@ const Component: React.FC = () => {
     const handleSubmit = (values: FormValues) => {
         mutation.mutate(values);
     };
+
+    if (proConnectRequiredByApi || getLoginMode(proConnectStatus) === 'proconnect') {
+        return <ProConnectOnly heading={HEADING} />;
+    }
 
     if (mutation.status === 'success') {
         return <Success />;

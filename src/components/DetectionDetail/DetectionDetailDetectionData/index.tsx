@@ -487,7 +487,8 @@ const Component: React.FC<ComponentProps> = ({
                 <div className={classes['detection-tile-preview-container']}>
                     <DetectionTilePreview
                         key={`${tileSetSelected.uuid}-${detectionObject.uuid}-${detectionSelected?.uuid}`}
-                        controlsDisplayed={['ZOOM']}
+                        controlsDisplayed={compact ? undefined : ['ZOOM']}
+                        interactive={compact}
                         bounds={previewBounds}
                         geometries={[
                             {
@@ -499,10 +500,18 @@ const Component: React.FC<ComponentProps> = ({
                         tileSet={tileSetSelected}
                         displayName={false}
                         reuseMaps={false}
-                        classNames={{
-                            inner: 'detection-tile-preview-detail-container',
-                            main: 'detection-tile-preview-detail',
-                        }}
+                        classNames={
+                            compact
+                                ? {
+                                      wrapper: classes['large-preview-wrapper'],
+                                      main: classes['large-preview'],
+                                      inner: classes['large-preview-inner'],
+                                  }
+                                : {
+                                      inner: 'detection-tile-preview-detail-container',
+                                      main: 'detection-tile-preview-detail',
+                                  }
+                        }
                     />
                 </div>
 

@@ -1,3 +1,5 @@
+@use '@/constants.scss' as constants;
+
 .detection-tile-preview-form-container {
     position: relative;
     padding-top: var(--mantine-spacing-md);
@@ -31,4 +33,25 @@
 
 .title {
     margin-bottom: var(--mantine-spacing-sm);
+}
+
+/* the control plan's sheets judge the status on the image: as wide as the sheet, twice the height of the map's
+   thumbnail, drawn at its real size (no scaled tile) so it can be zoomed in */
+.large-preview-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.large-preview {
+    width: 100%;
+    height: calc(2 * #{constants.$tile-preview-detail-size});
+
+    overflow: hidden;
+
+    border-radius: constants.$border-radius-small;
+}
+
+.large-preview-inner {
+    width: 100%;
+    height: 100%;
 }

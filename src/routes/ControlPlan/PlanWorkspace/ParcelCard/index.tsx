@@ -85,8 +85,8 @@ const Component: React.FC<ComponentProps> = ({
         : parcel.newObjectsCount;
     const planned = section === 'PLANNED';
     const toVerify = section === 'PROPOSED' || planned ? getToVerifyCount(parcel) : 0;
-    // the proposed and the planned parcels are on the map: their title locates them
-    const locatable = section === 'PROPOSED' || planned;
+    // the parcels with objects to treat are on the map: their title locates them
+    const locatable = section !== 'EXCLUDED';
     const fromWaitingList = section === 'PROPOSED' && (parcel.fromWaitingList || parcel.addedByAgent);
 
     let rank = position ? `Rang ${position}` : null;

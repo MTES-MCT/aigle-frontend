@@ -1,5 +1,6 @@
 import { mapEndpoints, userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import { markDetectionObjectOpened } from '@/components/DetectionDetail/tracking';
+import SiteModal from '@/components/SiteModal';
 import Loader from '@/components/ui/Loader';
 import { collectivityTypes } from '@/models/geo/_common';
 import { MapSettings } from '@/models/map-settings';
@@ -367,6 +368,7 @@ const AppRoutes: React.FC = () => {
         <>
             <SupportWidgetsVisibility />
             <MatomoUrlSync />
+            {isAuthenticated_ ? <SiteModal /> : null}
             <Routes>
                 <Route index element={<Navigate to="/map" replace />} />
                 <Route path="/admin" element={<Navigate to="/admin/users" replace />} />

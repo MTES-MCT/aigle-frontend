@@ -20,6 +20,7 @@ import {
     SiteBannerType,
 } from '@/models/site-banner';
 import api, { ApiError } from '@/utils/api';
+import { flattenApiErrors } from '@/utils/form-errors';
 import {
     ActionIcon,
     Button,
@@ -80,30 +81,6 @@ const validateUrl = (value: string) => {
     }
 };
 
-// DRF nests the errors of the links ({ links: { 1: { url: [...] } } }, a list before DRF 3.18): Mantine wants « links.1.url »
-const flattenErrors = (value: unknown, path = ''): Record<string, string> => {
-    if (typeof value === 'string') {
-        return { [path]: value };
-    }
-
-    if (Array.isArray(value)) {
-        if (value.every((item) => typeof item === 'string')) {
-            return value.length ? { [path]: value.join(' ') } : {};
-        }
-
-        return Object.assign({}, ...value.map((item, index) => flattenErrors(item, `${path}.${index}`)));
-    }
-
-    if (value && typeof value === 'object') {
-        return Object.assign(
-            {},
-            ...Object.entries(value).map(([key, item]) => flattenErrors(item, path ? `${path}.${key}` : key)),
-        );
-    }
-
-    return {};
-};
-
 interface FormProps {
     banner: SiteBanner | null;
 }
@@ -133,7 +110,7 @@ const Form: React.FC<FormProps> = ({ banner }) => {
         },
         onError: (error) => {
             if (error.body && typeof error.body === 'object') {
-                form.setErrors(flattenErrors(error.body));
+                form.setErrors(flattenApiErrors(error.body));
             }
         },
     });

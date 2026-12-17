@@ -6,7 +6,11 @@ import { authEndpoints } from '@/api/endpoints';
 import LayoutAuth from '@/components/auth/LayoutAuth';
 import ErrorCard from '@/components/ui/ErrorCard';
 import Loader from '@/components/ui/Loader';
-import { describeProConnectError, PROCONNECT_RETURN_ERRORS } from '@/routes/auth/proconnect-errors';
+import {
+    describeProConnectError,
+    getProConnectLogoutUrl,
+    PROCONNECT_RETURN_ERRORS,
+} from '@/routes/auth/proconnect-errors';
 import { useAuth } from '@/store/slices/auth';
 import api from '@/utils/api';
 import { trackEvent } from '@/utils/matomo';
@@ -31,6 +35,7 @@ const Component: React.FC = () => {
     const { setAccessToken, setRefreshToken, setProConnectLogoutUrl } = useAuth();
     const navigate = useNavigate();
     const [errorMessage, setErrorMessage] = useState<string>();
+    const [logoutUrl, setLogoutUrl] = useState<string>();
     // StrictMode runs the effect twice: ProConnect accepts a code once.
     const startedRef = useRef(false);
 
@@ -43,6 +48,8 @@ const Component: React.FC = () => {
         const params = new URLSearchParams(window.location.search);
         const code = params.get('code');
         const state = params.get('state');
+        // RFC 9207: the API checks it is ProConnect's
+        const iss = params.get('iss');
         const pendingLogin = takePendingProConnectLogin();
         // Out of the history: a reload or a back must not replay the code.
         navigate(window.location.pathname, { replace: true });
@@ -63,7 +70,7 @@ const Component: React.FC = () => {
 
         api<ProConnectLoginResponse>(authEndpoints.proConnectLogin, {
             method: 'POST',
-            body: { code, state, flow: pendingLogin.flow },
+            body: { code, state, flow: pendingLogin.flow, ...(iss ? { iss } : {}) },
         })
             .then(({ access, refresh, logoutUrl }) => {
                 trackEvent(TRACKING_CATEGORIES.account, 'Connexion ProConnect', 'Réussie');
@@ -78,7 +85,10 @@ const Component: React.FC = () => {
                 setRefreshToken(refresh);
                 setAccessToken(access);
             })
-            .catch((error: unknown) => fail(describeProConnectError(error)));
+            .catch((error: unknown) => {
+                setLogoutUrl(getProConnectLogoutUrl(error));
+                fail(describeProConnectError(error));
+            });
     }, [navigate, setAccessToken, setRefreshToken, setProConnectLogoutUrl]);
 
     return (
@@ -86,9 +96,16 @@ const Component: React.FC = () => {
             {errorMessage ? (
                 <div className={classes.content}>
                     <ErrorCard title="Connexion avec ProConnect impossible">{errorMessage}</ErrorCard>
-                    <Button component={Link} to="/login" mt="md">
-                        Retour à la connexion
-                    </Button>
+                    {logoutUrl ? (
+                        // ProConnect would otherwise log the same account straight back in
+                        <Button component="a" href={logoutUrl} mt="md">
+                            Se connecter avec un autre compte ProConnect
+                        </Button>
+                    ) : (
+                        <Button component={Link} to="/login" mt="md">
+                            Retour à la connexion
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className={clsx(classes.content, classes.pending)}>
