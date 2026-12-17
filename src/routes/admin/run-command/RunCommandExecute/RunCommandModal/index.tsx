@@ -1,10 +1,14 @@
 import { runCommandEndpoints } from '@/api/endpoints';
-import ErrorCard from '@/components/ui/ErrorCard';
+import Alert from '@/components/dsfr/Alert';
+import Checkbox from '@/components/dsfr/Checkbox';
+import Input from '@/components/dsfr/Input';
+import Modal from '@/components/dsfr/Modal';
+import NumberInput from '@/components/dsfr/NumberInput';
+import SegmentedControl from '@/components/dsfr/SegmentedControl';
+import Textarea from '@/components/dsfr/Textarea';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { CommandParameter, CommandWithParameters } from '@/models/command';
 import api, { ApiError } from '@/utils/api';
-import { Button, Checkbox, Modal, NumberInput, SegmentedControl, Textarea, TextInput } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconPlayerPlay } from '@tabler/icons-react';
 import { useMutation, UseMutationResult, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import classes from './index.module.scss';
@@ -28,10 +32,10 @@ const CommandParam = ({ parameter, value, setValue }: CommandParamProps) => {
             <NumberInput
                 placeholder="123"
                 allowDecimal={false}
-                value={value as number}
+                value={(value as number | undefined) ?? ''}
                 onChange={(value) => setValue(value)}
-                label={parameter.name}
-                mt="sm"
+                label={<code>{parameter.name}</code>}
+                withAsterisk={parameter.required}
             />
         );
     }
@@ -39,23 +43,23 @@ const CommandParam = ({ parameter, value, setValue }: CommandParamProps) => {
     if (parameter.type === 'bool') {
         return (
             <Checkbox
-                checked={value as boolean}
-                onChange={(event) => setValue(event.currentTarget.checked)}
-                description={parameter.multiple ? MULTIPLE_DESCRIPTION : undefined}
-                label={parameter.name}
-                mt="sm"
+                checked={!!value}
+                onChange={(checked) => setValue(checked)}
+                hint={parameter.multiple ? MULTIPLE_DESCRIPTION : undefined}
+                label={<code>{parameter.name}</code>}
+                className="fr-mb-3w"
             />
         );
     }
 
     return (
-        <TextInput
+        <Input
             placeholder="mon texte"
-            value={value as string}
+            value={(value as string | undefined) ?? ''}
             onChange={(event) => setValue(event.currentTarget.value)}
-            description={parameter.multiple ? MULTIPLE_DESCRIPTION : undefined}
-            label={parameter.name}
-            mt="sm"
+            hint={parameter.multiple ? MULTIPLE_DESCRIPTION : undefined}
+            label={<code>{parameter.name}</code>}
+            withAsterisk={parameter.required}
         />
     );
 };
@@ -150,8 +154,8 @@ const Component: React.FC<ComponentProps> = ({ isShowed, hide, command, initialP
     const mutation: UseMutationResult<void, ApiError, ParamsValues> = useMutation({
         mutationFn: (values: ParamsValues) => postForm(String(command?.name), values),
         onSuccess: () => {
-            notifications.show({
-                color: 'green',
+            notify({
+                type: 'success',
                 title: 'Commande lancée',
                 message: 'Son avancement est visible dans l’onglet Tâches.',
             });
@@ -170,66 +174,84 @@ const Component: React.FC<ComponentProps> = ({ isShowed, hide, command, initialP
         hide();
     };
 
+    const pending = mutation.status === 'pending';
+
     return (
-        <Modal opened={isShowed} onClose={close} title={`Executer ${command ? command.name : null}`}>
-            {mutation.error ? <ErrorCard>{mutation.error.message}</ErrorCard> : null}
+        <Modal
+            opened={isShowed}
+            onClose={close}
+            title={`Exécuter ${command ? command.name : ''}`}
+            footer={
+                command ? (
+                    <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg fr-btns-group--icon-left">
+                        <button
+                            type="button"
+                            className="fr-btn fr-icon-play-line"
+                            onClick={() => handleSubmit(paramsValues)}
+                            disabled={!paramsValid || pending}
+                            aria-busy={pending || undefined}
+                        >
+                            {pending ? 'Lancement…' : 'Exécuter la commande'}
+                        </button>
+                        <button type="button" className="fr-btn fr-btn--secondary" onClick={close}>
+                            Annuler
+                        </button>
+                    </div>
+                ) : undefined
+            }
+        >
+            {mutation.error ? (
+                <Alert type="error" title="La commande n’a pas pu être lancée" role="alert" className="fr-mb-3w">
+                    {mutation.error.message}
+                </Alert>
+            ) : null}
 
             {command ? (
                 <>
-                    {command.help ? <p className={classes['command-help']}>{command.help}</p> : null}
+                    {command.help ? <p className={`fr-mb-3w ${classes['command-help']}`}>{command.help}</p> : null}
 
-                    <SegmentedControl
-                        fullWidth
+                    <SegmentedControl<'normal' | 'json'>
+                        legend="Saisie des paramètres"
+                        legendHidden
                         value={formMode}
-                        onChange={(value) => setFormMode(value as 'normal' | 'json')}
-                        data={[
+                        onChange={setFormMode}
+                        options={[
                             { label: 'Formulaire', value: 'normal' },
                             { label: 'JSON', value: 'json' },
                         ]}
-                        mt="md"
+                        className="fr-mb-3w"
                     />
 
                     {formMode === 'normal' ? (
-                        command.parameters.map((parameter) => (
-                            <CommandParam
-                                key={parameter.name}
-                                parameter={parameter}
-                                value={paramsValues[parameter.name]}
-                                setValue={(value: CommandParameterType) =>
-                                    setParamsValues((paramsValues) => ({
-                                        ...paramsValues,
-                                        [parameter.name]: value,
-                                    }))
-                                }
-                            />
-                        ))
+                        command.parameters.length ? (
+                            command.parameters.map((parameter) => (
+                                <CommandParam
+                                    key={parameter.name}
+                                    parameter={parameter}
+                                    value={paramsValues[parameter.name]}
+                                    setValue={(value: CommandParameterType) =>
+                                        setParamsValues((paramsValues) => ({
+                                            ...paramsValues,
+                                            [parameter.name]: value,
+                                        }))
+                                    }
+                                />
+                            ))
+                        ) : (
+                            <p className={classes.muted}>Cette commande ne prend aucun paramètre.</p>
+                        )
                     ) : (
                         <Textarea
                             label="Paramètres JSON"
                             placeholder="Entrez les paramètres au format JSON"
                             value={jsonValue}
                             onChange={(event) => handleJsonChange(event.currentTarget.value)}
-                            error={!isValidJson ? 'JSON invalide' : null}
-                            minRows={6}
-                            mt="sm"
-                            autosize
+                            error={!isValidJson ? 'JSON invalide' : undefined}
+                            rows={10}
+                            className={classes.json}
+                            spellCheck={false}
                         />
                     )}
-
-                    <div className="form-actions">
-                        <Button type="button" variant="outline" onClick={close}>
-                            Annuler
-                        </Button>
-
-                        <Button
-                            type="button"
-                            onClick={() => handleSubmit(paramsValues)}
-                            leftSection={<IconPlayerPlay />}
-                            disabled={!paramsValid || mutation.status === 'pending'}
-                        >
-                            Exécuter la commande
-                        </Button>
-                    </div>
                 </>
             ) : null}
         </Modal>

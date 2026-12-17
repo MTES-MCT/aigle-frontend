@@ -8,6 +8,7 @@ export interface RadioOption<T extends string> {
     hint?: ReactNode;
     // beside the label, outside it: a « ? » button cannot sit in a label
     aside?: ReactNode;
+    disabled?: boolean;
 }
 
 interface ComponentProps<T extends string> {
@@ -60,6 +61,7 @@ const Component = <T extends string>({
                             name={id}
                             value={option.value}
                             checked={value === option.value}
+                            disabled={option.disabled}
                             onChange={() => onChange(option.value)}
                         />
                         <label className="fr-label" htmlFor={`${id}-${option.value}`}>

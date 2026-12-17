@@ -1,13 +1,17 @@
 import { useState } from 'react';
 
 import { trackAdminImportRejected } from '@/components/admin/tracking';
+import Alert from '@/components/dsfr/Alert';
+import FileUpload from '@/components/dsfr/FileUpload';
+import Loader from '@/components/dsfr/Loader';
+import Modal from '@/components/dsfr/Modal';
+import Stepper from '@/components/dsfr/Stepper';
+import Table from '@/components/dsfr/Table';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import api, { ApiError } from '@/utils/api';
 import { triggerDownload } from '@/utils/download';
-import { Alert, Button, Group, Loader, Modal, Stack, Stepper, Table, Text } from '@mantine/core';
-import { Dropzone, MIME_TYPES } from '@mantine/dropzone';
-import { notifications } from '@mantine/notifications';
-import { IconAlertCircle, IconCheck, IconDownload, IconUpload, IconX } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
+import classes from './ImportDialog.module.scss';
 
 import { BulkConfig, BulkError, BulkImportPreviewResponse, BulkImportResponse } from './types';
 
@@ -23,6 +27,11 @@ interface Props {
 type Step = 'upload' | 'preview' | 'importing' | 'success';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ACCEPTED_TYPES = ['text/csv', 'application/vnd.ms-excel'];
+const STEPS = ['Format et fichier', 'Aperçu', 'Import'];
+
+// some systems give a .csv no MIME type: its name is enough
+const isCsv = (file: File) => ACCEPTED_TYPES.includes(file.type) || file.name.toLowerCase().endsWith('.csv');
 
 const ImportDialog = ({ config, opened, onClose }: Props) => {
     const queryClient = useQueryClient();
@@ -93,10 +102,10 @@ const ImportDialog = ({ config, opened, onClose }: Props) => {
             });
             setImportResponse(data);
             setStep('success');
-            notifications.show({
+            notify({
+                type: 'success',
                 title: 'Import réussi',
                 message: `${data.createdCount} ${config.entityLabel} créés`,
-                color: 'green',
             });
             queryClient.invalidateQueries({ queryKey: [config.listEndpoint] });
         } catch (err) {
@@ -123,174 +132,183 @@ const ImportDialog = ({ config, opened, onClose }: Props) => {
     const stepIndex = step === 'upload' ? 0 : step === 'preview' ? 1 : 2;
     const previewHasErrors = !!previewData && previewData.errors.length > 0;
 
+    const pickFile = (selected: File | null) => {
+        if (!selected) {
+            return;
+        }
+        if (!isCsv(selected) || selected.size > MAX_FILE_SIZE) {
+            trackAdminImportRejected(config.entityLabel, 'dépôt');
+            setErrorMessage('Fichier invalide (CSV requis, taille max 5 Mo)');
+            return;
+        }
+        submitFile(selected);
+    };
+
     return (
-        <Modal opened={opened} onClose={handleClose} size="xl" title={`Importer des ${config.entityLabel}`}>
-            <Stepper active={stepIndex} allowNextStepsSelect={false}>
-                <Stepper.Step label="Format & fichier">
-                    <Stack mt="md">
-                        <Text size="sm">
-                            Format CSV attendu (séparateur <code>;</code>, listes séparées par <code>|</code>) :
-                        </Text>
-                        <Table withTableBorder withColumnBorders striped>
-                            <Table.Thead>
-                                <Table.Tr>
-                                    <Table.Th>Colonne</Table.Th>
-                                    <Table.Th>Description</Table.Th>
-                                    <Table.Th>Exemple</Table.Th>
-                                </Table.Tr>
-                            </Table.Thead>
-                            <Table.Tbody>
-                                {config.columns.map((col) => (
-                                    <Table.Tr key={col.name}>
-                                        <Table.Td>
-                                            <strong>{col.name}</strong>
-                                        </Table.Td>
-                                        <Table.Td>{col.description}</Table.Td>
-                                        <Table.Td>{col.example ?? ''}</Table.Td>
-                                    </Table.Tr>
-                                ))}
-                            </Table.Tbody>
-                        </Table>
+        <Modal
+            opened={opened}
+            onClose={handleClose}
+            title={`Importer des ${config.entityLabel}`}
+            colClassName="fr-col-12 fr-col-lg-10"
+        >
+            <Stepper steps={STEPS} currentStep={stepIndex + 1} titleAs="h3" />
 
-                        <Button
-                            variant="subtle"
-                            leftSection={<IconDownload size={16} />}
+            {stepIndex === 0 ? (
+                <div className={classes.step}>
+                    <p className="fr-text--sm fr-mb-0">
+                        Format CSV attendu (séparateur <code>;</code>, listes séparées par <code>|</code>) :
+                    </p>
+                    <Table caption="Colonnes attendues" size="sm" bordered className={classes.table}>
+                        <thead>
+                            <tr>
+                                <th scope="col">Colonne</th>
+                                <th scope="col">Description</th>
+                                <th scope="col">Exemple</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {config.columns.map((col) => (
+                                <tr key={col.name}>
+                                    <td>
+                                        <strong>{col.name}</strong>
+                                    </td>
+                                    <td>{col.description}</td>
+                                    <td>{col.example ?? ''}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+
+                    <div>
+                        <button
+                            type="button"
+                            className="fr-btn fr-btn--tertiary fr-btn--sm fr-btn--icon-left fr-icon-download-line"
                             onClick={downloadTemplate}
-                            size="compact-sm"
                         >
-                            Télécharger un template vide
-                        </Button>
+                            Télécharger un modèle vide
+                        </button>
+                    </div>
 
-                        {errorMessage ? (
-                            <Alert color="red" icon={<IconAlertCircle size={16} />}>
-                                {errorMessage}
+                    {errorMessage ? (
+                        <Alert type="error" small role="alert">
+                            {errorMessage}
+                        </Alert>
+                    ) : null}
+
+                    <FileUpload
+                        label="Fichier CSV à importer"
+                        hint="Taille maximale : 5 Mo. Format supporté : csv."
+                        accept=".csv,text/csv,application/vnd.ms-excel"
+                        disabled={uploading}
+                        file={file}
+                        onFile={pickFile}
+                    />
+                    {uploading ? <Loader size="sm" labelShown label="Lecture du fichier…" /> : null}
+                </div>
+            ) : null}
+
+            {stepIndex === 1 ? (
+                <div className={classes.step}>
+                    {previewHasErrors ? (
+                        <>
+                            <Alert
+                                type="error"
+                                titleAs="p"
+                                title={`${previewData!.errors.length} erreur${previewData!.errors.length > 1 ? 's' : ''} détectée${previewData!.errors.length > 1 ? 's' : ''}`}
+                            >
+                                <p>Corrigez le fichier, puis importez-le à nouveau.</p>
                             </Alert>
-                        ) : null}
-
-                        <Dropzone
-                            onDrop={(files) => files[0] && submitFile(files[0])}
-                            onReject={() => {
-                                trackAdminImportRejected(config.entityLabel, 'dépôt');
-                                setErrorMessage('Fichier invalide (CSV requis, taille max 5 Mo)');
-                            }}
-                            accept={[MIME_TYPES.csv, 'text/csv', 'application/vnd.ms-excel']}
-                            maxSize={MAX_FILE_SIZE}
-                            multiple={false}
-                            loading={uploading}
-                        >
-                            <Group justify="center" gap="xl" mih={120} style={{ pointerEvents: 'none' }}>
-                                <Dropzone.Accept>
-                                    <IconUpload size={48} />
-                                </Dropzone.Accept>
-                                <Dropzone.Reject>
-                                    <IconX size={48} />
-                                </Dropzone.Reject>
-                                <Dropzone.Idle>
-                                    <IconUpload size={48} />
-                                </Dropzone.Idle>
-                                <div>
-                                    <Text size="lg" inline>
-                                        Déposer un fichier CSV ici, ou cliquer pour le sélectionner
-                                    </Text>
-                                    <Text size="sm" c="dimmed" inline mt={7}>
-                                        Taille maximale 5 Mo
-                                    </Text>
-                                </div>
-                            </Group>
-                        </Dropzone>
-                    </Stack>
-                </Stepper.Step>
-
-                <Stepper.Step label="Aperçu">
-                    <Stack mt="md">
-                        {previewHasErrors ? (
-                            <>
-                                <Alert
-                                    color="red"
-                                    icon={<IconAlertCircle size={16} />}
-                                    title={`${previewData!.errors.length} erreur${previewData!.errors.length > 1 ? 's' : ''} détectée${previewData!.errors.length > 1 ? 's' : ''}`}
-                                />
-                                <Table withTableBorder withColumnBorders striped>
-                                    <Table.Thead>
-                                        <Table.Tr>
-                                            <Table.Th style={{ width: 80 }}>Ligne</Table.Th>
-                                            <Table.Th>Erreur</Table.Th>
-                                        </Table.Tr>
-                                    </Table.Thead>
-                                    <Table.Tbody>
-                                        {previewData!.errors.map((err, i) => (
-                                            <Table.Tr key={i}>
-                                                <Table.Td>{err.line ?? '-'}</Table.Td>
-                                                <Table.Td>{err.message}</Table.Td>
-                                            </Table.Tr>
+                            <Table caption="Erreurs du fichier" size="sm" bordered className={classes.table}>
+                                <colgroup>
+                                    <col className={classes['line-col']} />
+                                    <col />
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Ligne</th>
+                                        <th scope="col">Erreur</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {previewData!.errors.map((err, i) => (
+                                        <tr key={i}>
+                                            <td>{err.line ?? '-'}</td>
+                                            <td>{err.message}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </Table>
+                            <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-lg">
+                                <button type="button" className="fr-btn fr-btn--secondary" onClick={reset}>
+                                    Réimporter un fichier
+                                </button>
+                            </div>
+                        </>
+                    ) : previewData ? (
+                        <>
+                            <p className="fr-mb-0">
+                                <strong>{previewData.rowsCount}</strong> {config.entityLabel} seront créés
+                            </p>
+                            <Table caption="Aperçu de l’import" size="sm" bordered className={classes.table}>
+                                <thead>
+                                    <tr>
+                                        {config.columns.map((col) => (
+                                            <th scope="col" key={col.name}>
+                                                {col.label}
+                                            </th>
                                         ))}
-                                    </Table.Tbody>
-                                </Table>
-                                <Group justify="flex-end">
-                                    <Button variant="default" onClick={reset}>
-                                        Réimporter un fichier
-                                    </Button>
-                                </Group>
-                            </>
-                        ) : previewData ? (
-                            <>
-                                <Text>
-                                    <strong>{previewData.rowsCount}</strong> {config.entityLabel} seront créés
-                                </Text>
-                                <Table withTableBorder withColumnBorders striped>
-                                    <Table.Thead>
-                                        <Table.Tr>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {previewData.preview.map((row, i) => (
+                                        <tr key={i}>
                                             {config.columns.map((col) => (
-                                                <Table.Th key={col.name}>{col.label}</Table.Th>
+                                                <td key={col.name}>{row[col.name] ?? ''}</td>
                                             ))}
-                                        </Table.Tr>
-                                    </Table.Thead>
-                                    <Table.Tbody>
-                                        {previewData.preview.map((row, i) => (
-                                            <Table.Tr key={i}>
-                                                {config.columns.map((col) => (
-                                                    <Table.Td key={col.name}>{row[col.name] ?? ''}</Table.Td>
-                                                ))}
-                                            </Table.Tr>
-                                        ))}
-                                    </Table.Tbody>
-                                </Table>
-                                {errorMessage ? (
-                                    <Alert color="red" icon={<IconAlertCircle size={16} />}>
-                                        {errorMessage}
-                                    </Alert>
-                                ) : null}
-                                <Group justify="flex-end">
-                                    <Button variant="default" onClick={reset}>
-                                        Annuler
-                                    </Button>
-                                    <Button onClick={runImport}>Importer</Button>
-                                </Group>
-                            </>
-                        ) : null}
-                    </Stack>
-                </Stepper.Step>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </Table>
+                            {errorMessage ? (
+                                <Alert type="error" small role="alert">
+                                    {errorMessage}
+                                </Alert>
+                            ) : null}
+                            {/* primary first in the markup, shown on the right */}
+                            <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
+                                <button type="button" className="fr-btn" onClick={runImport}>
+                                    Importer
+                                </button>
+                                <button type="button" className="fr-btn fr-btn--secondary" onClick={reset}>
+                                    Annuler
+                                </button>
+                            </div>
+                        </>
+                    ) : null}
+                </div>
+            ) : null}
 
-                <Stepper.Step label="Succès">
-                    <Stack mt="md" align="center">
-                        {step === 'importing' ? (
-                            <>
-                                <Loader />
-                                <Text>Import en cours…</Text>
-                            </>
-                        ) : importResponse ? (
-                            <>
-                                <IconCheck size={48} color="green" />
-                                <Text size="lg">
+            {stepIndex === 2 ? (
+                <div className={classes.step}>
+                    {step === 'importing' ? (
+                        <Loader block labelShown label="Import en cours…" />
+                    ) : importResponse ? (
+                        <>
+                            <Alert type="success" titleAs="p" title="Import terminé">
+                                <p>
                                     {importResponse.createdCount} {config.entityLabel} créés avec succès
-                                </Text>
-                                {config.renderSuccessExtra?.(importResponse)}
-                                <Button onClick={handleClose}>Fermer</Button>
-                            </>
-                        ) : null}
-                    </Stack>
-                </Stepper.Step>
-            </Stepper>
+                                </p>
+                            </Alert>
+                            {config.renderSuccessExtra?.(importResponse)}
+                            <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-lg">
+                                <button type="button" className="fr-btn" onClick={handleClose}>
+                                    Fermer
+                                </button>
+                            </div>
+                        </>
+                    ) : null}
+                </div>
+            ) : null}
         </Modal>
     );
 };

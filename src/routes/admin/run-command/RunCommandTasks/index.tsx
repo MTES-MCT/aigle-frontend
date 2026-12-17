@@ -2,8 +2,11 @@ import React from 'react';
 
 import { runCommandEndpoints } from '@/api/endpoints';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Input from '@/components/dsfr/Input';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import {
     CommandRun,
@@ -14,13 +17,10 @@ import {
 } from '@/models/command';
 import RunCommandModal from '@/routes/admin/run-command/RunCommandExecute/RunCommandModal';
 import api, { ApiError } from '@/utils/api';
-import { colors } from '@/utils/colors';
 import { DEFAULT_DATETIME_FORMAT } from '@/utils/constants';
 import { formatDurationMs } from '@/utils/format';
-import { ActionIcon, Badge, Checkbox, Code, Group, Input, Progress, Stack, Table, Text, Tooltip } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconCancel, IconReload, IconSearch } from '@tabler/icons-react';
 import { useMutation, UseMutationResult, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import { format } from 'date-fns';
 import { isEqual } from 'lodash';
 import classes from './index.module.scss';
@@ -37,20 +37,14 @@ const ArgumentsDisplay: React.FC<ArgumentsDisplayProps> = ({ arguments: args }) 
     const hasArgs = positionalArgs.length > 0;
 
     if (!hasKwargs && !hasArgs) {
-        return (
-            <Text size="sm" c="dimmed">
-                Aucun argument
-            </Text>
-        );
+        return <span className={classes.muted}>Aucun argument</span>;
     }
 
     return (
-        <Stack gap="xs">
+        <div className={classes.arguments}>
             {hasKwargs && (
                 <div>
-                    <Text size="xs" fw={500} c="dimmed" mb={4}>
-                        Arguments nommés:
-                    </Text>
+                    <p className={classes['arguments-title']}>Arguments nommés :</p>
                     <ul>
                         {Object.entries(kwargs).map(([key, value]) => (
                             <li key={key}>
@@ -62,9 +56,7 @@ const ArgumentsDisplay: React.FC<ArgumentsDisplayProps> = ({ arguments: args }) 
             )}
             {hasArgs && (
                 <div>
-                    <Text size="xs" fw={500} c="dimmed" mb={4}>
-                        Arguments positionnels:
-                    </Text>
+                    <p className={classes['arguments-title']}>Arguments positionnels :</p>
                     <ul>
                         {positionalArgs.map((arg, index) => (
                             <li key={index}>{String(arg)}</li>
@@ -72,7 +64,7 @@ const ArgumentsDisplay: React.FC<ArgumentsDisplayProps> = ({ arguments: args }) 
                     </ul>
                 </div>
             )}
-        </Stack>
+        </div>
     );
 };
 
@@ -80,12 +72,12 @@ interface StatusBadgeProps {
     status: CommandRunStatus;
 }
 
-const COMMAND_RUN_STATUS_COLORS_MAP: Record<CommandRunStatus, string> = {
-    PENDING: colors.BLUE,
-    RUNNING: colors.YELLOW,
-    SUCCESS: colors.GREEN,
-    ERROR: colors.RED,
-    CANCELED: colors.GREY,
+const COMMAND_RUN_STATUS_CLASSES_MAP: Record<CommandRunStatus, string> = {
+    PENDING: 'fr-badge--no-icon fr-badge--blue-cumulus',
+    RUNNING: 'fr-badge--info',
+    SUCCESS: 'fr-badge--success',
+    ERROR: 'fr-badge--error',
+    CANCELED: 'fr-badge--no-icon',
 };
 
 const COMMAND_RUN_STATUS_NAMES_MAP: Record<CommandRunStatus, string> = {
@@ -98,9 +90,9 @@ const COMMAND_RUN_STATUS_NAMES_MAP: Record<CommandRunStatus, string> = {
 
 const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
     return (
-        <Badge color={COMMAND_RUN_STATUS_COLORS_MAP[status]} variant="filled">
+        <p className={clsx('fr-badge fr-badge--sm', COMMAND_RUN_STATUS_CLASSES_MAP[status])}>
             {COMMAND_RUN_STATUS_NAMES_MAP[status]}
-        </Badge>
+        </p>
     );
 };
 
@@ -110,17 +102,17 @@ const StatusCell: React.FC<{ item: CommandRun }> = ({ item }) => {
     const percent = hasProgress ? Math.min(100, (progress.current / progress.total) * 100) : 0;
 
     return (
-        <Stack gap={4} align="flex-start">
+        <div className={classes.status}>
             <StatusBadge status={item.status} />
             {hasProgress ? (
-                <Stack gap={2} w={120}>
-                    <Progress value={percent} size="sm" />
-                    <Text size="xs" c="dimmed">
+                <div className={classes.progress}>
+                    <progress value={percent} max={100} aria-label="Avancement" />
+                    <span className={classes.muted}>
                         {progress.current}/{progress.total} ({percent.toFixed(0)}%)
-                    </Text>
-                </Stack>
+                    </span>
+                </div>
             ) : null}
-        </Stack>
+        </div>
     );
 };
 
@@ -130,9 +122,9 @@ const COMMAND_RUN_ORIGIN_NAMES_MAP: Record<CommandRunOrigin, string> = {
 };
 
 const OriginBadge: React.FC<{ origin: CommandRunOrigin }> = ({ origin }) => (
-    <Badge color={origin === 'CLI' ? colors.GREY : colors.BLUE} variant="light">
+    <p className={clsx('fr-badge fr-badge--sm fr-badge--no-icon', origin === 'API' && 'fr-badge--blue-ecume')}>
         {COMMAND_RUN_ORIGIN_NAMES_MAP[origin]}
-    </Badge>
+    </p>
 );
 
 // run_ended_at is null while a run is active, so the duration ticks against "now" — it
@@ -149,14 +141,10 @@ const DurationDisplay: React.FC<{ item: CommandRun }> = ({ item }) => {
     const durationMs = getDurationMs(item);
 
     if (durationMs === null) {
-        return (
-            <Text size="sm" c="dimmed">
-                -
-            </Text>
-        );
+        return <span className={classes.muted}>-</span>;
     }
 
-    return <Text size="sm">{formatDurationMs(durationMs)}</Text>;
+    return <span className={classes.number}>{formatDurationMs(durationMs)}</span>;
 };
 
 const ACTIVE_STATUSES: CommandRunStatus[] = ['PENDING', 'RUNNING'];
@@ -183,34 +171,30 @@ const CommandRunDetail: React.FC<CommandRunDetailProps> = ({ item }) => {
     const hasError = !!item.error && item.error.trim().length > 0;
 
     return (
-        <Stack gap="md" className={classes['detail-container']}>
+        <div className={classes['detail-container']}>
             {hasError ? (
                 <div>
-                    <Text size="sm" fw={600} c="red" mb={4}>
-                        Erreur
-                    </Text>
-                    <Code block className={classes['detail-log']} color="var(--mantine-color-red-light)">
-                        {item.error}
-                    </Code>
+                    <p className={clsx(classes['detail-title'], classes['detail-title-error'])}>Erreur</p>
+                    <pre className={clsx(classes['detail-log'], classes['detail-log-error'])}>
+                        <code>{item.error}</code>
+                    </pre>
                 </div>
             ) : null}
             <div>
-                <Text size="sm" fw={600} mb={4}>
-                    Sortie
-                </Text>
+                <p className={classes['detail-title']}>Sortie</p>
                 {hasOutput ? (
-                    <Code block className={classes['detail-log']}>
-                        {item.output}
-                    </Code>
+                    <pre className={classes['detail-log']}>
+                        <code>{item.output}</code>
+                    </pre>
                 ) : (
-                    <Text size="sm" c="dimmed">
+                    <p className={clsx('fr-text--sm fr-mb-0', classes.muted)}>
                         {ACTIVE_STATUSES.includes(item.status)
                             ? 'Les logs apparaîtront quand la tâche commencera.'
                             : 'Aucune sortie.'}
-                    </Text>
+                    </p>
                 )}
             </div>
-        </Stack>
+        </div>
     );
 };
 
@@ -219,14 +203,16 @@ const Component: React.FC = () => {
     const mutation: UseMutationResult<string, ApiError, string> = useMutation({
         mutationFn: (taskId: string) => cancelTask(taskId),
         onSuccess: () => {
-            notifications.show({
+            notify({
+                type: 'success',
                 title: 'La tâche a été annulée',
                 message: 'La tâche a été annulée avec succès.',
             });
             queryClient.invalidateQueries({ queryKey: [runCommandEndpoints.tasks] });
         },
         onError: (error) => {
-            notifications.show({
+            notify({
+                type: 'error',
                 title: "Erreur lors de l'annulation de la tâche",
                 message: String(error.body) || "Une erreur est survenue lors de l'annulation de la tâche.",
             });
@@ -249,7 +235,8 @@ const Component: React.FC = () => {
         const command = (commands || []).find((command) => command.name === item.command_name);
 
         if (!command) {
-            notifications.show({
+            notify({
+                type: 'error',
                 title: 'Commande introuvable',
                 message: "Cette commande n'est plus disponible et ne peut pas être relancée.",
             });
@@ -268,11 +255,14 @@ const Component: React.FC = () => {
                 showCopyUuidCol
                 filter={filter}
                 refetchInterval={INITIAL_REFETCH_INTERVAL_MS}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                // sized by content: command names and ids must not break mid-word
+                layout="auto"
+                caption="Tâches"
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher une commande"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher une commande"
+                            type="search"
                             value={filter.q}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -281,93 +271,98 @@ const Component: React.FC = () => {
                                     q: value,
                                 }));
                             }}
-                            mb="md"
                         />
-                        <Checkbox.Group
-                            label="Statuts"
+                        <CheckboxGroup<CommandRunStatus>
+                            legend="Statuts"
+                            size="sm"
                             value={filter.statuses}
+                            options={commandRunStatuses.map((status) => ({
+                                value: status,
+                                label: COMMAND_RUN_STATUS_NAMES_MAP[status],
+                            }))}
                             onChange={(statuses) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    statuses: (statuses as CommandRunStatus[]).sort(),
+                                    statuses: [...statuses].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {commandRunStatuses.map((status) => (
-                                    <Checkbox
-                                        mt="xs"
-                                        key={status}
-                                        value={status}
-                                        label={COMMAND_RUN_STATUS_NAMES_MAP[status]}
-                                    />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
-                    </SoloAccordion>
+                        />
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="actions" />,
-                    <Table.Th key="createdAt">Submission</Table.Th>,
-                    <Table.Th key="origin">Origine</Table.Th>,
-                    <Table.Th key="name">Commande</Table.Th>,
-                    <Table.Th key="arguments">Arguments</Table.Th>,
-                    <Table.Th key="status">Statut</Table.Th>,
-                    <Table.Th key="startedAt">Démarrage</Table.Th>,
-                    <Table.Th key="duration">Durée</Table.Th>,
-                    <Table.Th key="taskId">Task id</Table.Th>,
+                    <th scope="col" key="actions" className={classes['actions-col']}>
+                        <span className="fr-sr-only">Actions</span>
+                    </th>,
+                    <th scope="col" key="createdAt">
+                        Soumission
+                    </th>,
+                    <th scope="col" key="origin">
+                        Origine
+                    </th>,
+                    <th scope="col" key="name">
+                        Commande
+                    </th>,
+                    <th scope="col" key="arguments">
+                        Arguments
+                    </th>,
+                    <th scope="col" key="status">
+                        Statut
+                    </th>,
+                    <th scope="col" key="startedAt">
+                        Démarrage
+                    </th>,
+                    <th scope="col" key="duration">
+                        Durée
+                    </th>,
+                    <th scope="col" key="taskId">
+                        Task id
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
                     (item: CommandRun) => (
-                        <Group gap="xs" wrap="nowrap">
-                            <Tooltip label="Annuler la tâche">
-                                <ActionIcon
-                                    disabled={!ACTIVE_STATUSES.includes(item.status)}
+                        <div className={classes['row-actions']}>
+                            <button
+                                type="button"
+                                className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-close-circle-line"
+                                title="Annuler la tâche"
+                                disabled={!ACTIVE_STATUSES.includes(item.status)}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    mutation.mutate(item.task_id);
+                                }}
+                            >
+                                Annuler la tâche
+                            </button>
+                            {!ACTIVE_STATUSES.includes(item.status) ? (
+                                <button
+                                    type="button"
+                                    className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line"
+                                    title="Relancer la commande"
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        mutation.mutate(item.task_id);
+                                        handleRetry(item);
                                     }}
-                                    color="red"
-                                    variant="subtle"
                                 >
-                                    <IconCancel />
-                                </ActionIcon>
-                            </Tooltip>
-                            {!ACTIVE_STATUSES.includes(item.status) ? (
-                                <Tooltip label="Relancer la commande">
-                                    <ActionIcon
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            handleRetry(item);
-                                        }}
-                                        color="blue"
-                                        variant="subtle"
-                                    >
-                                        <IconReload />
-                                    </ActionIcon>
-                                </Tooltip>
+                                    Relancer la commande
+                                </button>
                             ) : null}
-                        </Group>
+                        </div>
                     ),
-                    (item: CommandRun) => <DateInfo date={item.created_at} />,
+                    (item: CommandRun) => <DateCell date={item.created_at} />,
                     (item: CommandRun) => <OriginBadge origin={item.run_origin} />,
                     (item: CommandRun) => item.command_name,
                     (item: CommandRun) => <ArgumentsDisplay arguments={item.arguments} />,
                     (item: CommandRun) => <StatusCell item={item} />,
                     (item: CommandRun) =>
                         item.run_started_at ? (
-                            <Text size="sm">{format(item.run_started_at, DEFAULT_DATETIME_FORMAT)}</Text>
+                            <span className={classes.number}>
+                                {format(item.run_started_at, DEFAULT_DATETIME_FORMAT)}
+                            </span>
                         ) : (
-                            <Text size="sm" c="dimmed">
-                                -
-                            </Text>
+                            <span className={classes.muted}>-</span>
                         ),
                     (item: CommandRun) => <DurationDisplay item={item} />,
-                    (item: CommandRun) => (
-                        <Text size="xs" c="dimmed" className={classes['task-id']}>
-                            {item.task_id}
-                        </Text>
-                    ),
+                    (item: CommandRun) => <span className={classes['task-id']}>{item.task_id}</span>,
                 ]}
                 getExpandedContent={(item: CommandRun) => <CommandRunDetail item={item} />}
             />

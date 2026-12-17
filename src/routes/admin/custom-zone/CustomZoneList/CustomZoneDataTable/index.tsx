@@ -1,13 +1,13 @@
 import { customZoneEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import Input from '@/components/dsfr/Input';
 import OptionalText from '@/components/ui/OptionalText';
 import { GeoCustomZone } from '@/models/geo/geo-custom-zone';
+import ColorValue from '@/routes/admin/custom-zone/ColorValue';
 import { useAuth } from '@/store/slices/auth';
 import { GEO_CUSTOM_ZONE_STATUSES_NAMES_MAP } from '@/utils/constants';
-import { ColorSwatch, Input, Table } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
 import { isEqual } from 'lodash';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -26,13 +26,15 @@ const Component: React.FC<Props> = ({ filter, onFilterChange }) => {
     return (
         <DataTable<GeoCustomZone, CustomZoneDataFilter>
             endpoint={customZoneEndpoints.list}
+            caption="Zones à enjeux"
             showCopyUuidCol
             filter={filter}
-            SoloAccordion={
-                <SoloAccordion indicatorShown={!isEqual(filter, CUSTOM_ZONE_DATA_FILTER_INITIAL_VALUE)}>
+            filters={
+                <AdminFilters active={!isEqual(filter, CUSTOM_ZONE_DATA_FILTER_INITIAL_VALUE)}>
                     <Input
-                        placeholder="Rechercher une zone"
-                        leftSection={<IconSearch size={16} />}
+                        label="Rechercher une zone"
+                        type="search"
+                        placeholder="Nom de la zone"
                         value={filter.q}
                         onChange={(event) => {
                             const value = event.currentTarget.value;
@@ -42,34 +44,48 @@ const Component: React.FC<Props> = ({ filter, onFilterChange }) => {
                             }));
                         }}
                     />
-                </SoloAccordion>
+                </AdminFilters>
             }
             tableHeader={[
-                <Table.Th key="id">ID</Table.Th>,
-                <Table.Th key="createdAt">Date création</Table.Th>,
-                <Table.Th key="name">Nom</Table.Th>,
-                <Table.Th key="nameShort">Nom court</Table.Th>,
-                <Table.Th key="geoCustomZoneCategoryName">Catégorie</Table.Th>,
-                <Table.Th key="color">Couleur</Table.Th>,
-                <Table.Th key="description">Description</Table.Th>,
-                ...(userMe?.userRole === 'SUPER_ADMIN' ? [<Table.Th key="status">Statut</Table.Th>] : []),
+                <th scope="col" key="id">
+                    ID
+                </th>,
+                <th scope="col" key="createdAt">
+                    Date création
+                </th>,
+                <th scope="col" key="name">
+                    Nom
+                </th>,
+                <th scope="col" key="nameShort">
+                    Nom court
+                </th>,
+                <th scope="col" key="geoCustomZoneCategoryName">
+                    Catégorie
+                </th>,
+                <th scope="col" key="color">
+                    Couleur
+                </th>,
+                <th scope="col" key="description">
+                    Description
+                </th>,
+                ...(userMe?.userRole === 'SUPER_ADMIN'
+                    ? [
+                          <th scope="col" key="status">
+                              Statut
+                          </th>,
+                      ]
+                    : []),
             ]}
             tableBodyRenderFns={[
                 (item: GeoCustomZone) => item.id,
-                (item: GeoCustomZone) => <DateInfo date={item.createdAt} />,
+                (item: GeoCustomZone) => <DateCell date={item.createdAt} />,
                 (item: GeoCustomZone) => item.name,
                 (item: GeoCustomZone) => <OptionalText text={item.nameShort} />,
                 (item: GeoCustomZone) => (
                     <OptionalText text={item.geoCustomZoneCategory?.name} emptyText="aucune catégorie" />
                 ),
                 (item: GeoCustomZone) => (
-                    <div className="color-cell">
-                        <ColorSwatch
-                            color={item.geoCustomZoneCategory ? item.geoCustomZoneCategory.color : item.color}
-                            size={24}
-                        />
-                        {item.geoCustomZoneCategory ? item.geoCustomZoneCategory.color : item.color}
-                    </div>
+                    <ColorValue color={item.geoCustomZoneCategory ? item.geoCustomZoneCategory.color : item.color} />
                 ),
                 (item: GeoCustomZone) => <OptionalText text={item.description} emptyText="aucune description" />,
                 ...(userMe?.userRole === 'SUPER_ADMIN'

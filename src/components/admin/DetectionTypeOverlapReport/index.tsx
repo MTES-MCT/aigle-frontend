@@ -1,9 +1,9 @@
 import React from 'react';
 
-import DateInfo from '@/components/ui/DateInfo';
+import DateCell from '@/components/admin/DateCell';
+import Table from '@/components/dsfr/Table';
 import { DetectionTypeOverlapReport } from '@/models/detection-type-overlap-report';
 import { formatBigInt } from '@/utils/format';
-import { ColorSwatch, Table, Text } from '@mantine/core';
 
 import classes from './index.module.scss';
 import { formatOverlapRate, formatReportTileSets } from './utils';
@@ -52,14 +52,10 @@ const getScopes = (report: DetectionTypeOverlapReport): Scope[] => {
 };
 
 const RateCell: React.FC<{ count: number; total: number }> = ({ count, total }) => (
-    <Table.Td>
-        <Text size="sm" fw={600}>
-            {formatOverlapRate(count, total)}
-        </Text>
-        <Text size="xs" c="dimmed">
-            {formatBigInt(count)}
-        </Text>
-    </Table.Td>
+    <td className={classes.number}>
+        <span className={classes.rate}>{formatOverlapRate(count, total)}</span>
+        <span className={classes.count}>{formatBigInt(count)}</span>
+    </td>
 );
 
 interface ComponentProps {
@@ -71,33 +67,39 @@ const Component: React.FC<ComponentProps> = ({ report }) => {
 
     return (
         <div className={classes.container}>
-            <Text size="sm">
-                Millésime {formatReportTileSets(report)}, calculé le <DateInfo date={report.reportDate} />
-            </Text>
-            <Table className={classes.table} withTableBorder>
-                <Table.Thead>
-                    <Table.Tr>
-                        <Table.Th />
+            <p className="fr-text--sm fr-mb-0">
+                Millésime {formatReportTileSets(report)}, calculé le <DateCell date={report.reportDate} />
+            </p>
+            <Table caption="Superpositions de types" size="sm" bordered className={classes.table}>
+                <thead>
+                    <tr>
+                        <th scope="col">
+                            <span className="fr-sr-only">Mesure</span>
+                        </th>
                         {scopes.map((scope) => (
-                            <Table.Th key={scope.label}>{scope.label}</Table.Th>
+                            <th scope="col" key={scope.label} className={classes.number}>
+                                {scope.label}
+                            </th>
                         ))}
-                    </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                    <Table.Tr>
-                        <Table.Td>Détections</Table.Td>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">Détections</th>
                         {scopes.map((scope) => (
-                            <Table.Td key={scope.label}>{formatBigInt(scope.detectionsCount)}</Table.Td>
+                            <td key={scope.label} className={classes.number}>
+                                {formatBigInt(scope.detectionsCount)}
+                            </td>
                         ))}
-                    </Table.Tr>
-                    <Table.Tr>
-                        <Table.Td>Superposées à un autre type</Table.Td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Superposées à un autre type</th>
                         {scopes.map((scope) => (
                             <RateCell key={scope.label} count={scope.overlappingCount} total={scope.detectionsCount} />
                         ))}
-                    </Table.Tr>
-                    <Table.Tr>
-                        <Table.Td>… dont l&apos;un est prescriptible</Table.Td>
+                    </tr>
+                    <tr>
+                        <th scope="row">… dont l&apos;un est prescriptible</th>
                         {scopes.map((scope) => (
                             <RateCell
                                 key={scope.label}
@@ -105,16 +107,20 @@ const Component: React.FC<ComponentProps> = ({ report }) => {
                                 total={scope.detectionsCount}
                             />
                         ))}
-                    </Table.Tr>
+                    </tr>
                     {report.objectTypes.map(({ objectType }) => (
-                        <Table.Tr key={objectType.uuid}>
-                            <Table.Td>
+                        <tr key={objectType.uuid}>
+                            <th scope="row">
                                 … dont l&apos;un est{' '}
                                 <span className={classes['object-type']}>
-                                    <ColorSwatch color={objectType.color} size={10} />
+                                    <span
+                                        className={classes.swatch}
+                                        style={{ backgroundColor: objectType.color }}
+                                        aria-hidden="true"
+                                    />
                                     {objectType.name}
                                 </span>
-                            </Table.Td>
+                            </th>
                             {scopes.map((scope) => (
                                 <RateCell
                                     key={scope.label}
@@ -122,16 +128,16 @@ const Component: React.FC<ComponentProps> = ({ report }) => {
                                     total={scope.detectionsCount}
                                 />
                             ))}
-                        </Table.Tr>
+                        </tr>
                     ))}
-                </Table.Tbody>
+                </tbody>
             </Table>
-            <Text size="xs" c="dimmed">
+            <p className={`fr-text--xs fr-mb-0 ${classes.note}`}>
                 Une détection est superposée quand elle recouvre une détection d&apos;un autre type du même millésime
                 sur au moins 50 % de la surface de la plus petite des deux. Taux = détections superposées / détections
                 de la colonne. Les types prescriptibles sont ceux qui avaient une durée de prescription au moment du
                 calcul.
-            </Text>
+            </p>
         </div>
     );
 };

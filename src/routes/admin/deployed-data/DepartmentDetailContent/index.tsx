@@ -1,48 +1,107 @@
-import React from 'react';
+import React, { useState } from 'react';
 
-import SoloAccordion from '@/components/SoloAccordion';
-import StatTile from '@/components/ui/StatTile';
+import Accordion from '@/components/dsfr/Accordion';
+import Table from '@/components/dsfr/Table';
 import { DeployedDataDepartment, getDeployedDepartmentUsersCount } from '@/models/deployed-data';
-import { Anchor, Badge, ColorSwatch, Group, Paper, SimpleGrid, Stack, Table, Text, ThemeIcon } from '@mantine/core';
-import {
-    IconBuildingCommunity,
-    IconChartBar,
-    IconFileCertificate,
-    IconHexagons,
-    IconMap2,
-    IconRulerMeasure,
-    IconUser,
-    IconUsers,
-    IconUsersGroup,
-} from '@tabler/icons-react';
+import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 import classes from './index.module.scss';
 
 const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
-const DEFAULT_SWATCH_COLOR = 'var(--mantine-color-gray-3)';
+interface StatProps {
+    icon: string;
+    label: string;
+    value: number;
+}
+
+const Stat: React.FC<StatProps> = ({ icon, label, value }) => (
+    <li className={classes.stat}>
+        <span className={clsx(icon, classes['stat-icon'])} aria-hidden="true" />
+        <span className={classes['stat-value']}>{value}</span>
+        <span className={classes['stat-label']}>{label}</span>
+    </li>
+);
 
 interface SectionProps {
-    icon: React.ReactNode;
+    icon: string;
     title: string;
     count: number;
     children: React.ReactNode;
 }
 
 const Section: React.FC<SectionProps> = ({ icon, title, count, children }) => (
-    <div className={classes.section}>
-        <Group gap="xs" mb="xs" className={classes['section-header']}>
-            <ThemeIcon variant="transparent" size="sm" color="gray">
-                {icon}
-            </ThemeIcon>
-            <Text fw={600}>{title}</Text>
-            <Badge variant="light" size="sm" radius="sm">
-                {count}
-            </Badge>
-        </Group>
+    <section className={classes.section}>
+        <h2 className={clsx('fr-h6', classes['section-title'])}>
+            <span className={clsx(icon, 'fr-icon--sm')} aria-hidden="true" />
+            {title}
+            <span className="fr-badge fr-badge--sm fr-badge--no-icon">{count}</span>
+        </h2>
         {children}
-    </div>
+    </section>
 );
+
+const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <p className={clsx('fr-text--sm', classes.muted)}>{children}</p>
+);
+
+const CountsTable: React.FC<{
+    caption: string;
+    nameHeader: string;
+    totalHeader: string;
+    zaeHeader: string;
+    rows: { key: string; name: React.ReactNode; total: number; zae: number }[];
+}> = ({ caption, nameHeader, totalHeader, zaeHeader, rows }) => (
+    <Table caption={caption} size="sm" bordered className={classes.table}>
+        <thead>
+            <tr>
+                <th scope="col">{nameHeader}</th>
+                <th scope="col" className={classes['count-col']}>
+                    {totalHeader}
+                </th>
+                <th scope="col" className={classes['count-col']}>
+                    {zaeHeader}
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            {rows.map((row) => (
+                <tr key={row.key}>
+                    <td>{row.name}</td>
+                    <td className={classes['count-col']}>{row.total}</td>
+                    <td className={classes['count-col']}>{row.zae}</td>
+                </tr>
+            ))}
+        </tbody>
+    </Table>
+);
+
+const GroupUsers: React.FC<{ group: DeployedDataDepartment['userGroups'][number] }> = ({ group }) => {
+    const [expanded, setExpanded] = useState(false);
+
+    return (
+        <Accordion
+            titleAs="h4"
+            expanded={expanded}
+            onToggle={setExpanded}
+            title={`${group.users.length} utilisateur${group.users.length > 1 ? 's' : ''}`}
+        >
+            <ul className={classes.users}>
+                {group.users.map((user) => (
+                    <li key={user.uuid}>
+                        <Link
+                            className="fr-link fr-link--sm fr-icon-user-line fr-link--icon-left"
+                            to={`/admin/users/form/${user.uuid}`}
+                            {...NEW_TAB_PROPS}
+                        >
+                            {user.email}
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </Accordion>
+    );
+};
 
 interface ComponentProps {
     department: DeployedDataDepartment;
@@ -52,197 +111,126 @@ const Component: React.FC<ComponentProps> = ({ department }) => {
     const usersCount = getDeployedDepartmentUsersCount(department);
 
     return (
-        <Stack gap="lg" className={classes.container}>
-            <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} spacing="sm">
-                <StatTile icon={<IconRulerMeasure size={20} />} label="Parcelles" value={department.parcelsCount} />
-                <StatTile
-                    icon={<IconBuildingCommunity size={20} />}
+        <div className={classes.container}>
+            <ul className={classes.stats}>
+                <Stat icon="fr-icon-ruler-line" label="Parcelles" value={department.parcelsCount} />
+                <Stat
+                    icon="fr-icon-community-line"
                     label="Communes déployées"
                     value={department.communesWithDetectionsCount}
                 />
-                <StatTile
-                    icon={<IconFileCertificate size={20} />}
+                <Stat
+                    icon="fr-icon-file-text-line"
                     label="Parcelles mises à jour via SITADEL"
                     value={department.sitadelUpdatedParcelsCount}
                 />
-                <StatTile icon={<IconUsersGroup size={20} />} label="Groupes" value={department.userGroups.length} />
-                <StatTile icon={<IconUser size={20} />} label="Utilisateurs" value={usersCount} />
-                <StatTile
-                    icon={<IconMap2 size={20} />}
+                <Stat icon="fr-icon-team-line" label="Groupes" value={department.userGroups.length} />
+                <Stat icon="fr-icon-user-line" label="Utilisateurs" value={usersCount} />
+                <Stat
+                    icon="fr-icon-road-map-line"
                     label="Fonds de carte"
                     value={department.detectionsByTileSet.length}
                 />
-            </SimpleGrid>
+            </ul>
 
-            <Section
-                icon={<IconBuildingCommunity size={16} />}
-                title="Communes avec détections"
-                count={department.communes.length}
-            >
+            <Section icon="fr-icon-community-line" title="Communes avec détections" count={department.communes.length}>
                 {department.communes.length ? (
-                    <Table className={classes['communes-table']} highlightOnHover withTableBorder verticalSpacing="xs">
-                        <Table.Thead>
-                            <Table.Tr>
-                                <Table.Th>Commune</Table.Th>
-                                <Table.Th className={classes['count-col']}>Nombre total d&apos;objets</Table.Th>
-                                <Table.Th className={classes['count-col']}>
-                                    Nombre de d&apos;objets incluses en ZAE
-                                </Table.Th>
-                            </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
-                            {department.communes.map((commune) => (
-                                <Table.Tr key={commune.uuid}>
-                                    <Table.Td>{commune.name}</Table.Td>
-                                    <Table.Td className={classes['count-col']}>
-                                        <Badge variant="light" radius="sm">
-                                            {commune.detectionObjectsCount}
-                                        </Badge>
-                                    </Table.Td>
-                                    <Table.Td className={classes['count-col']}>
-                                        <Badge variant="light" radius="sm" color="orange">
-                                            {commune.detectionObjectsInCustomZoneCount}
-                                        </Badge>
-                                    </Table.Td>
-                                </Table.Tr>
-                            ))}
-                        </Table.Tbody>
-                    </Table>
+                    <CountsTable
+                        caption="Communes avec détections"
+                        nameHeader="Commune"
+                        totalHeader="Nombre total d’objets"
+                        zaeHeader="Nombre d’objets inclus en ZAE"
+                        rows={department.communes.map((commune) => ({
+                            key: commune.uuid,
+                            name: commune.name,
+                            total: commune.detectionObjectsCount,
+                            zae: commune.detectionObjectsInCustomZoneCount,
+                        }))}
+                    />
                 ) : (
-                    <Text c="dimmed" size="sm">
-                        Aucune commune
-                    </Text>
+                    <Empty>Aucune commune</Empty>
                 )}
             </Section>
 
             <Section
-                icon={<IconChartBar size={16} />}
+                icon="fr-icon-bar-chart-box-line"
                 title="Détections par fond de carte"
                 count={department.detectionsByTileSet.length}
             >
                 {department.detectionsByTileSet.length ? (
-                    <Table className={classes['communes-table']} highlightOnHover withTableBorder verticalSpacing="xs">
-                        <Table.Thead>
-                            <Table.Tr>
-                                <Table.Th>Fond de carte</Table.Th>
-                                <Table.Th className={classes['count-col']}>Nombre total de détections</Table.Th>
-                                <Table.Th className={classes['count-col']}>
-                                    Nombre de détections incluses en ZAE
-                                </Table.Th>
-                            </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
-                            {department.detectionsByTileSet.map((tileSet) => (
-                                <Table.Tr key={tileSet.uuid}>
-                                    <Table.Td>
-                                        <Anchor
-                                            component={Link}
-                                            to={`/admin/tile-sets/form/${tileSet.uuid}`}
-                                            {...NEW_TAB_PROPS}
-                                        >
-                                            {tileSet.name}
-                                        </Anchor>
-                                    </Table.Td>
-                                    <Table.Td className={classes['count-col']}>
-                                        <Badge variant="light" radius="sm">
-                                            {tileSet.detectionsCount}
-                                        </Badge>
-                                    </Table.Td>
-                                    <Table.Td className={classes['count-col']}>
-                                        <Badge variant="light" radius="sm" color="orange">
-                                            {tileSet.detectionsInCustomZoneCount}
-                                        </Badge>
-                                    </Table.Td>
-                                </Table.Tr>
-                            ))}
-                        </Table.Tbody>
-                    </Table>
-                ) : (
-                    <Text c="dimmed" size="sm">
-                        Aucune détection
-                    </Text>
-                )}
-            </Section>
-
-            <Section
-                icon={<IconUsersGroup size={16} />}
-                title="Groupes utilisateurs"
-                count={department.userGroups.length}
-            >
-                {department.userGroups.length ? (
-                    <Stack gap="xs">
-                        {department.userGroups.map((group) => (
-                            <Paper key={group.uuid} withBorder p="sm" radius="md">
-                                <Anchor
-                                    component={Link}
-                                    to={`/admin/user-groups/form/${group.uuid}`}
-                                    fw={600}
+                    <CountsTable
+                        caption="Détections par fond de carte"
+                        nameHeader="Fond de carte"
+                        totalHeader="Nombre total de détections"
+                        zaeHeader="Nombre de détections incluses en ZAE"
+                        rows={department.detectionsByTileSet.map((tileSet) => ({
+                            key: tileSet.uuid,
+                            name: (
+                                <Link
+                                    className="fr-link fr-link--sm"
+                                    to={`/admin/tile-sets/form/${tileSet.uuid}`}
                                     {...NEW_TAB_PROPS}
                                 >
-                                    {group.name}
-                                </Anchor>
-                                {group.users.length ? (
-                                    <SoloAccordion
-                                        className={classes['users-accordion']}
-                                        icon={<IconUsers size={20} />}
-                                        title={`${group.users.length} utilisateur${group.users.length > 1 ? 's' : ''}`}
-                                    >
-                                        <Stack gap={6}>
-                                            {group.users.map((user) => (
-                                                <Anchor
-                                                    key={user.uuid}
-                                                    component={Link}
-                                                    to={`/admin/users/form/${user.uuid}`}
-                                                    size="sm"
-                                                    className={classes['user-link']}
-                                                    {...NEW_TAB_PROPS}
-                                                >
-                                                    <Group gap={6} wrap="nowrap" align="center">
-                                                        <IconUser size={14} />
-                                                        {user.email}
-                                                    </Group>
-                                                </Anchor>
-                                            ))}
-                                        </Stack>
-                                    </SoloAccordion>
-                                ) : (
-                                    <Text c="dimmed" size="sm" mt={4}>
-                                        Aucun utilisateur
-                                    </Text>
-                                )}
-                            </Paper>
-                        ))}
-                    </Stack>
+                                    {tileSet.name}
+                                </Link>
+                            ),
+                            total: tileSet.detectionsCount,
+                            zae: tileSet.detectionsInCustomZoneCount,
+                        }))}
+                    />
                 ) : (
-                    <Text c="dimmed" size="sm">
-                        Aucun groupe utilisateur
-                    </Text>
+                    <Empty>Aucune détection</Empty>
                 )}
             </Section>
 
-            <Section icon={<IconHexagons size={16} />} title="Zones à enjeux" count={department.customZones.length}>
+            <Section icon="fr-icon-team-line" title="Groupes utilisateurs" count={department.userGroups.length}>
+                {department.userGroups.length ? (
+                    <ul className={classes.groups}>
+                        {department.userGroups.map((group) => (
+                            <li key={group.uuid} className={classes.group}>
+                                <h3 className="fr-text--md fr-text--bold fr-mb-1w">
+                                    <Link
+                                        className="fr-link"
+                                        to={`/admin/user-groups/form/${group.uuid}`}
+                                        {...NEW_TAB_PROPS}
+                                    >
+                                        {group.name}
+                                    </Link>
+                                </h3>
+                                {group.users.length ? <GroupUsers group={group} /> : <Empty>Aucun utilisateur</Empty>}
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <Empty>Aucun groupe utilisateur</Empty>
+                )}
+            </Section>
+
+            <Section icon="fr-icon-shapes-line" title="Zones à enjeux" count={department.customZones.length}>
                 {department.customZones.length ? (
-                    <Stack gap="sm">
+                    <ul className={classes.zones}>
                         {department.customZones.map((zone) => (
-                            <Group key={zone.uuid} gap={8} wrap="nowrap" align="center">
-                                <ColorSwatch color={zone.color ?? DEFAULT_SWATCH_COLOR} size={14} />
-                                <Anchor
-                                    component={Link}
+                            <li key={zone.uuid}>
+                                <span
+                                    className={classes.swatch}
+                                    style={zone.color ? { backgroundColor: zone.color } : undefined}
+                                    aria-hidden="true"
+                                />
+                                <Link
+                                    className="fr-link fr-link--sm"
                                     to={`/admin/custom-zones/form/${zone.uuid}`}
                                     {...NEW_TAB_PROPS}
                                 >
                                     {zone.categoryName ?? zone.name}
-                                </Anchor>
-                            </Group>
+                                </Link>
+                            </li>
                         ))}
-                    </Stack>
+                    </ul>
                 ) : (
-                    <Text c="dimmed" size="sm">
-                        Aucune zone à enjeux
-                    </Text>
+                    <Empty>Aucune zone à enjeux</Empty>
                 )}
             </Section>
-        </Stack>
+        </div>
     );
 };
 

@@ -1,0 +1,46 @@
+.loader {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--text-mention-grey);
+    font-size: 0.875rem;
+    vertical-align: middle;
+}
+
+.block {
+    display: flex;
+    justify-content: center;
+    padding: 2.5rem 0;
+}
+
+.ring {
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border: 3px solid var(--background-contrast-grey);
+    border-top-color: var(--background-action-high-blue-france);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+
+    .sm & {
+        width: 1rem;
+        height: 1rem;
+        border-width: 2px;
+    }
+}
+
+.label {
+    line-height: 1.5rem;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ring {
+        animation-duration: 2.4s;
+    }
+}

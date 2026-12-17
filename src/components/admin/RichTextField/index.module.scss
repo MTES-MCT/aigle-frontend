@@ -1,3 +1,79 @@
+// the look of a DSFR input: grey ground, the bottom border as the field’s edge
 .editor {
-    min-height: 10rem;
+    margin-top: 0.5rem;
+    border-radius: 0.25rem 0.25rem 0 0;
+    background-color: var(--background-contrast-grey);
+    box-shadow: inset 0 -2px 0 0 var(--border-plain-grey);
+
+    &:focus-within {
+        outline: 2px solid #0a76f6;
+        outline-offset: 2px;
+    }
+}
+
+.error {
+    box-shadow: inset 0 -2px 0 0 var(--border-plain-error);
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-bottom: 1px solid var(--border-default-grey);
+}
+
+.group {
+    display: flex;
+    gap: 0.125rem;
+
+    & + & {
+        padding-left: 0.75rem;
+        border-left: 1px solid var(--border-default-grey);
+    }
+}
+
+.tool[aria-pressed='true'] {
+    --hover: var(--background-action-low-blue-france-hover);
+    --active: var(--background-action-low-blue-france-active);
+
+    background-color: var(--background-action-low-blue-france);
+}
+
+.link-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--border-default-grey);
+
+    > input {
+        flex: 1 1 16rem;
+        margin-top: 0;
+        background-color: var(--background-default-grey);
+    }
+}
+
+.content {
+    [class~='ProseMirror'] {
+        min-height: 10rem;
+        padding: 0.75rem 1rem;
+        outline: none;
+
+        > *:last-child {
+            margin-bottom: 0;
+        }
+
+        a {
+            color: var(--text-action-high-blue-france);
+            text-decoration: underline;
+        }
+    }
+}
+
+// the DSFR group sets its own width and margins for a form row
+.external.external {
+    flex: 0 0 auto;
+    margin: 0;
 }

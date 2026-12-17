@@ -5,7 +5,9 @@ import Modal from '@/components/dsfr/Modal';
 import { isAppPath, SiteModalContent, SiteModalCurrent } from '@/models/site-modal';
 import { useAuth } from '@/store/slices/auth';
 import api from '@/utils/api';
+import { trackEvent } from '@/utils/matomo';
 import { hasSeenSiteModal, markSiteModalSeen } from '@/utils/site-modal-seen';
+import { TRACKING_CATEGORIES } from '@/utils/tracking';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
@@ -31,11 +33,17 @@ export const SiteModalDialog: React.FC<DialogProps> = ({ modal, opened, onClose,
                 <ul className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
                     {modal.links.map((link, index) => {
                         const className = clsx('fr-btn', index > 0 && 'fr-btn--secondary');
+                        const onClick = () => {
+                            if (!preview) {
+                                trackEvent(TRACKING_CATEGORIES.siteModal, link.label, modal.title);
+                            }
+                            onClose();
+                        };
 
                         return (
                             <li key={index}>
                                 {isAppPath(link.url) && !preview ? (
-                                    <Link className={className} to={link.url} onClick={onClose}>
+                                    <Link className={className} to={link.url} onClick={onClick}>
                                         {link.label}
                                     </Link>
                                 ) : (
@@ -45,7 +53,7 @@ export const SiteModalDialog: React.FC<DialogProps> = ({ modal, opened, onClose,
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         title={`${link.label} - nouvelle fenêtre`}
-                                        onClick={onClose}
+                                        onClick={onClick}
                                     >
                                         {link.label}
                                     </a>

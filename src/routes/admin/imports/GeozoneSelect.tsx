@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 
 import { getGeoListEndpoint } from '@/api/endpoints';
+import Autocomplete from '@/components/dsfr/Autocomplete';
+import SegmentedControl from '@/components/dsfr/SegmentedControl';
 import { Paginated } from '@/models/data';
 import { CollectivityType, GeoCollectivity } from '@/models/geo/_common';
 import { SelectOption } from '@/models/ui/select-option';
 import api from '@/utils/api';
 import { geoZoneToGeoOption } from '@/utils/geojson';
-import { SegmentedControl, Select, Stack } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 
@@ -52,35 +53,49 @@ const Component: React.FC<ComponentProps> = ({ label, description, value, onChan
         [selected, geos],
     );
 
-    const changeCollectivityType = (type: string) => {
-        setCollectivityType(type as CollectivityType);
+    const changeCollectivityType = (type: CollectivityType) => {
+        setCollectivityType(type);
         setSearch('');
         setSelected(null);
         onChange(null);
     };
 
     return (
-        <Stack gap="xs">
-            <SegmentedControl data={COLLECTIVITY_TYPES} value={collectivityType} onChange={changeCollectivityType} />
-            <Select
-                label={label}
-                description={description}
-                placeholder="Rechercher une collectivité"
-                data={options}
-                value={value}
-                onChange={(uuid, option) => {
-                    setSelected(uuid ? option : null);
-                    onChange(uuid);
-                }}
-                searchValue={search}
-                onSearchChange={setSearch}
-                searchable
-                clearable
-                nothingFoundMessage={isFetching ? 'Recherche en cours…' : 'Aucun résultat'}
-                // the backend already did the filtering, keep all it returned
-                filter={({ options }) => options}
+        <>
+            <SegmentedControl<CollectivityType>
+                legend="Niveau de la collectivité"
+                legendHidden
+                size="sm"
+                options={COLLECTIVITY_TYPES}
+                value={collectivityType}
+                onChange={changeCollectivityType}
+                className="fr-mb-2w"
             />
-        </Stack>
+            <Autocomplete
+                label={label}
+                hint={description}
+                placeholder="Rechercher une collectivité"
+                value={search}
+                options={options}
+                loading={isFetching}
+                emptyText={isFetching ? 'Recherche en cours…' : 'Aucun résultat'}
+                openOnFocus
+                selected={!!value && !!selected && search === selected.label}
+                onChange={(text) => {
+                    setSearch(text);
+                    // typing over the picked collectivity un-picks it, as clearing the Mantine select did
+                    if (selected && text !== selected.label) {
+                        setSelected(null);
+                        onChange(null);
+                    }
+                }}
+                onSelect={(option) => {
+                    setSelected({ value: option.value, label: option.label });
+                    setSearch(option.label);
+                    onChange(option.value);
+                }}
+            />
+        </>
     );
 };
 

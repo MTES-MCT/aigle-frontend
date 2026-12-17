@@ -22,6 +22,8 @@ interface ComponentProps {
     unselectedError?: string;
     onChange: (value: string) => void;
     onSelect: (option: AutocompleteOption) => void;
+    // a list known in advance: shown on focus, before anything is typed
+    openOnFocus?: boolean;
 }
 
 /** DSFR ships no combobox, so this pairs a DSFR field with a portalled suggestion list. */
@@ -40,6 +42,7 @@ const Component: React.FC<ComponentProps> = ({
     unselectedError,
     onChange,
     onSelect,
+    openOnFocus = false,
 }: ComponentProps) => {
     const id = `autocomplete-${useId()}`;
     const messagesId = `${id}-messages`;
@@ -49,6 +52,7 @@ const Component: React.FC<ComponentProps> = ({
         options,
         loading,
         emptyText,
+        openOnFocus,
         onQueryChange: onChange,
         onPick: onSelect,
     });

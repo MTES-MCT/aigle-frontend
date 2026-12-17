@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 
+import Checkbox from '@/components/dsfr/Checkbox';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Modal from '@/components/dsfr/Modal';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { DataDeploymentBatch, DataDeploymentRunResult, DataDeploymentZaeLayer } from '@/models/data-deployment';
 import api, { ApiError } from '@/utils/api';
-import { Button, Checkbox, Group, Modal, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
-import { IconRocket } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
+import classes from './index.module.scss';
 import { OVERRIDE_DESCRIPTION } from './shared';
 import { invalidateDeploymentLists } from './utils';
 
@@ -16,14 +19,13 @@ const SelectAllButton: React.FC<{ allIds: string[]; selectedIds: string[]; onCha
     selectedIds,
     onChange,
 }) => (
-    <Button
-        variant="subtle"
-        size="compact-xs"
-        style={{ alignSelf: 'flex-start' }}
+    <button
+        type="button"
+        className={clsx('fr-btn fr-btn--tertiary-no-outline fr-btn--sm', classes['select-all'])}
         onClick={() => onChange(selectedIds.length ? [] : allIds)}
     >
         {selectedIds.length ? 'Tout désélectionner' : 'Tout sélectionner'}
-    </Button>
+    </button>
 );
 
 interface ComponentProps {
@@ -49,7 +51,7 @@ const Component: React.FC<ComponentProps> = ({
     const queryClient = useQueryClient();
     const [confirmOpened, { open, close }] = useDisclosure(false);
 
-    // Checkbox.Group works in strings; ids are numbers
+    // the checkboxes work in strings; ids are numbers
     const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
     const [selectedZaeIds, setSelectedZaeIds] = useState<string[]>([]);
     const [overrideCustomZones, setOverrideCustomZones] = useState(false);
@@ -83,22 +85,22 @@ const Component: React.FC<ComponentProps> = ({
         onSuccess: (result) => {
             close();
             const skipped = result.skippedBatches.length ? ` ${result.skippedBatches.length} batch(s) ignoré(s).` : '';
-            notifications.show({
+            notify({
+                type: 'success',
                 title: 'Déploiement lancé',
                 message:
                     `${result.tileSetsCreated.length} fond(s) de carte créé(s), ` +
                     `${result.queuedCommands.length} commande(s) en file d'attente.${skipped}`,
-                color: 'green',
             });
             // imports run async on the queue, so statuses won't flip yet; refetch
             // anyway so a DEPLOYMENT_RUNNING already in flight is reflected
             invalidateDeploymentLists(queryClient);
         },
         onError: (error) => {
-            notifications.show({
+            notify({
+                type: 'error',
                 title: 'Erreur lors du déploiement',
                 message: error.body?.detail ?? error.message,
-                color: 'red',
             });
         },
     });
@@ -116,109 +118,112 @@ const Component: React.FC<ComponentProps> = ({
 
     return (
         <>
-            <Group justify="flex-end">
-                <Button
-                    leftSection={<IconRocket size={16} />}
+            <div className={classes['row-actions']}>
+                <button
+                    type="button"
+                    className="fr-btn fr-btn--icon-left fr-icon-send-plane-line"
                     onClick={openModal}
                     disabled={!!disabledReason}
                     title={disabledReason}
                 >
                     {label}
-                </Button>
-            </Group>
+                </button>
+            </div>
 
-            <Modal opened={confirmOpened} onClose={close} title={label} centered>
-                <Stack>
-                    <Text size="sm">
+            <Modal
+                opened={confirmOpened}
+                onClose={close}
+                title={label}
+                footer={
+                    <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
+                        <button
+                            type="button"
+                            className="fr-btn"
+                            onClick={() => mutation.mutate()}
+                            disabled={deploying}
+                            aria-busy={deploying || undefined}
+                        >
+                            {deploying ? 'Déploiement…' : 'Confirmer le déploiement'}
+                        </button>
+                        <button type="button" className="fr-btn fr-btn--secondary" onClick={close} disabled={deploying}>
+                            Annuler
+                        </button>
+                    </div>
+                }
+            >
+                <div className={classes['modal-body']}>
+                    <p>
                         Sélectionnez les batches et zones à enjeux à déployer pour {targetName ?? 'cette collectivité'}{' '}
                         :
-                    </Text>
+                    </p>
 
                     {batches.length ? (
-                        <Checkbox.Group
-                            label={`Batches (${selectedBatchIds.length}/${batches.length})`}
-                            value={selectedBatchIds}
-                            onChange={setSelectedBatchIds}
-                        >
-                            <Stack gap="xs" mt="xs">
-                                {batches.length > 1 ? (
-                                    <SelectAllButton
-                                        allIds={allBatchIds}
-                                        selectedIds={selectedBatchIds}
-                                        onChange={setSelectedBatchIds}
-                                    />
-                                ) : null}
-                                {batches.map((batch) => (
-                                    <Checkbox
-                                        key={batch.id}
-                                        value={String(batch.id)}
-                                        label={batch.name ?? `Batch ${batch.id}`}
-                                    />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
+                        <div>
+                            <CheckboxGroup
+                                legend={`Batches (${selectedBatchIds.length}/${batches.length})`}
+                                size="sm"
+                                value={selectedBatchIds}
+                                options={batches.map((batch) => ({
+                                    value: String(batch.id),
+                                    label: batch.name ?? `Batch ${batch.id}`,
+                                }))}
+                                onChange={setSelectedBatchIds}
+                            />
+                            {batches.length > 1 ? (
+                                <SelectAllButton
+                                    allIds={allBatchIds}
+                                    selectedIds={selectedBatchIds}
+                                    onChange={setSelectedBatchIds}
+                                />
+                            ) : null}
+                        </div>
                     ) : (
-                        <Text size="sm" c="dimmed">
-                            Aucun batch à déployer.
-                        </Text>
+                        <p className={clsx('fr-text--sm', classes.muted)}>Aucun batch à déployer.</p>
                     )}
 
                     {zaeLayers.length ? (
                         <>
-                            <Checkbox.Group
-                                label={`Zones à enjeux (${selectedZaeIds.length}/${zaeLayers.length})`}
-                                value={selectedZaeIds}
-                                onChange={setSelectedZaeIds}
-                            >
-                                <Stack gap="xs" mt="xs">
-                                    {zaeLayers.length > 1 ? (
-                                        <SelectAllButton
-                                            allIds={allZaeIds}
-                                            selectedIds={selectedZaeIds}
-                                            onChange={setSelectedZaeIds}
-                                        />
-                                    ) : null}
-                                    {zaeLayers.map((zae) => (
-                                        <Checkbox
-                                            key={zae.id}
-                                            value={String(zae.id)}
-                                            label={zae.name ?? `Zone à enjeux ${zae.id}`}
-                                            // a deployed layer needs the override below to
-                                            // be redeployed — say so before they confirm
-                                            description={
-                                                zae.deployStatus === 'DEPLOYED'
-                                                    ? 'Déjà déployée : nécessite l’écrasement'
-                                                    : undefined
-                                            }
-                                        />
-                                    ))}
-                                </Stack>
-                            </Checkbox.Group>
+                            <div>
+                                <CheckboxGroup
+                                    legend={`Zones à enjeux (${selectedZaeIds.length}/${zaeLayers.length})`}
+                                    size="sm"
+                                    value={selectedZaeIds}
+                                    options={zaeLayers.map((zae) => ({
+                                        value: String(zae.id),
+                                        label: zae.name ?? `Zone à enjeux ${zae.id}`,
+                                        // a deployed layer needs the override below to be redeployed — say so
+                                        // before they confirm
+                                        hint:
+                                            zae.deployStatus === 'DEPLOYED'
+                                                ? 'Déjà déployée : nécessite l’écrasement'
+                                                : undefined,
+                                    }))}
+                                    onChange={setSelectedZaeIds}
+                                />
+                                {zaeLayers.length > 1 ? (
+                                    <SelectAllButton
+                                        allIds={allZaeIds}
+                                        selectedIds={selectedZaeIds}
+                                        onChange={setSelectedZaeIds}
+                                    />
+                                ) : null}
+                            </div>
 
                             <Checkbox
                                 label="Écraser les zones personnalisées existantes"
-                                description={OVERRIDE_DESCRIPTION}
+                                hint={OVERRIDE_DESCRIPTION}
                                 checked={overrideCustomZones}
-                                onChange={(event) => setOverrideCustomZones(event.currentTarget.checked)}
+                                onChange={setOverrideCustomZones}
                             />
                         </>
                     ) : null}
 
-                    <Text size="xs" c="dimmed">
+                    <p className={clsx('fr-text--xs fr-mb-0', classes.muted)}>
                         Crée un fond de carte par batch sélectionné et le groupe « Cabanisation », puis met en file les
                         imports (zones à enjeux sélectionnées, tuiles, parcelles, détections, rapport de superpositions,
                         Sitadel).
-                    </Text>
-
-                    <Group justify="flex-end">
-                        <Button variant="outline" onClick={close} disabled={deploying}>
-                            Annuler
-                        </Button>
-                        <Button onClick={() => mutation.mutate()} loading={deploying}>
-                            Confirmer le déploiement
-                        </Button>
-                    </Group>
-                </Stack>
+                    </p>
+                </div>
             </Modal>
         </>
     );

@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
 
 import { objectTypeCategoryEndpoints, objectTypeEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
+import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
-import SelectItem from '@/components/ui/SelectItem';
+import Alert from '@/components/dsfr/Alert';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import Select from '@/components/dsfr/Select';
+import Table from '@/components/dsfr/Table';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { ObjectType } from '@/models/object-type';
 import {
@@ -16,13 +20,18 @@ import {
 } from '@/models/object-type-category';
 import api, { ApiError } from '@/utils/api';
 import { OBJECT_TYPE_CATEGROY_OBJECT_TYPE_STATUSES_NAMES_MAP } from '@/utils/constants';
-import { ActionIcon, Autocomplete, Button, Group, Select, Table, TextInput } from '@mantine/core';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
-import { IconCubePlus, IconTrash } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import classes from './index.module.scss';
 
 const BACK_URL = '/admin/object-type-categories';
+const FORM_FIELD_NAMES = ['name', 'objectTypeCategoryObjectTypes'] as const;
+
+const STATUS_OPTIONS = objectTypeCategoryObjectTypeStatuses.map((status) => ({
+    value: status,
+    label: OBJECT_TYPE_CATEGROY_OBJECT_TYPE_STATUSES_NAMES_MAP[status],
+}));
 
 interface ObjectTypeCategoryObjectTypeInput {
     objectTypeUuid: string;
@@ -54,10 +63,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, objectTypes }) => {
     const [error, setError] = useState<ApiError>();
     const { navigate, buildPath } = useFilterNavigation();
 
-    const [searchObjectTypeValue, setSearchObjectTypeValue] = useState('');
-
     const form: UseFormReturnType<FormValues> = useForm({
-        mode: 'uncontrolled',
         initialValues,
         validate: {
             name: isNotEmpty('Le nom de la thématique est requis'),
@@ -105,114 +111,127 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, objectTypes }) => {
             label: name,
         }));
 
+    const pending = mutation.status === 'pending';
+    const rows = form.getValues().objectTypeCategoryObjectTypes;
+
     return (
-        <form onSubmit={form.onSubmit(handleSubmit)}>
+        <form onSubmit={form.onSubmit(handleSubmit)} noValidate>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
-            {error ? (
-                <ErrorCard>
-                    <p>Voir les indications ci-dessous pour plus d&apos;info</p>
-                </ErrorCard>
-            ) : null}
-            <TextInput
-                mt="md"
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
+            {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
+            <Input
                 withAsterisk
                 label="Nom de la thématique"
                 placeholder="Ma thématique"
-                key={form.key('name')}
                 {...form.getInputProps('name')}
             />
 
-            <h2 className="form-sub-title">Types d&apos;objets associés</h2>
-            <Autocomplete
-                mt="md"
+            <h2 className="fr-h5 fr-mt-5w fr-mb-2w">Types d&apos;objets associés</h2>
+            <Select
                 label="Ajouter un type d'objet"
-                placeholder="Rechercher un type d'objet"
-                data={objectTypesOptions}
-                onOptionSubmit={(value) => {
+                hint="Il est ajouté avec le statut « Visible par défaut », modifiable ensuite"
+                placeholder={objectTypes ? 'Choisir un type d’objet' : 'Chargement…'}
+                disabled={!objectTypesOptions.length}
+                value=""
+                options={objectTypesOptions}
+                onChange={(value) => {
+                    if (!value) {
+                        return;
+                    }
                     form.setFieldValue('objectTypeCategoryObjectTypes', [
                         ...form.getValues().objectTypeCategoryObjectTypes,
                         { objectTypeUuid: value, objectTypeCategoryObjectTypeStatus: 'VISIBLE' },
                     ]);
-                    setSearchObjectTypeValue('');
                 }}
-                renderOption={(item) => <SelectItem item={item} color={objectTypesMap[item.option.value].color} />}
-                value={searchObjectTypeValue}
-                onChange={setSearchObjectTypeValue}
             />
 
-            <h3 className="form-sub-sub-title">Types d&apos; objets et leur statuts</h3>
-
             {objectTypes ? (
-                <Table withRowBorders={false} layout="fixed">
-                    <Table.Tbody>
-                        {form.getValues().objectTypeCategoryObjectTypes.map(({ objectTypeUuid }, index) => (
-                            <Table.Tr key={objectTypeUuid}>
-                                <Table.Td>{objectTypesMap[objectTypeUuid].name}</Table.Td>
-                                <Table.Td colSpan={2}>
-                                    <Group align="flex-end">
+                <Table caption="Types d'objets associés et leur statut" size="sm" bordered className={classes.table}>
+                    <colgroup>
+                        <col />
+                        <col className={classes['status-col']} />
+                        <col className={classes['action-col']} />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th scope="col">Type d&apos;objet</th>
+                            <th scope="col">Statut</th>
+                            <th scope="col">
+                                <span className="fr-sr-only">Retirer</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map(({ objectTypeUuid }, index) => {
+                            const objectType = objectTypesMap[objectTypeUuid];
+
+                            return (
+                                <tr key={objectTypeUuid}>
+                                    <td>
+                                        <span className={classes['type-cell']}>
+                                            <span
+                                                className={classes.swatch}
+                                                style={{ backgroundColor: objectType?.color }}
+                                                aria-hidden="true"
+                                            />
+                                            {objectType?.name}
+                                        </span>
+                                    </td>
+                                    <td>
                                         <Select
-                                            flex={1}
-                                            mt="md"
-                                            label="Statut"
-                                            placeholder="Visible, caché,..."
-                                            renderOption={(item) => <SelectItem item={item} />}
-                                            data={objectTypeCategoryObjectTypeStatuses.map((status) => ({
-                                                value: status,
-                                                label: OBJECT_TYPE_CATEGROY_OBJECT_TYPE_STATUSES_NAMES_MAP[status],
-                                            }))}
-                                            key={form.key(
-                                                `objectTypeCategoryObjectTypes.${index}.objectTypeCategoryObjectTypeStatus`,
-                                            )}
+                                            className={classes['status-select']}
+                                            label={`Statut de ${objectType?.name}`}
+                                            labelHidden
+                                            options={STATUS_OPTIONS}
                                             {...form.getInputProps(
                                                 `objectTypeCategoryObjectTypes.${index}.objectTypeCategoryObjectTypeStatus`,
                                             )}
                                         />
-
-                                        <ActionIcon
-                                            variant="transparent"
+                                    </td>
+                                    <td>
+                                        <button
+                                            type="button"
+                                            className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-delete-line"
+                                            title={`Retirer ${objectType?.name}`}
                                             onClick={() => form.removeListItem('objectTypeCategoryObjectTypes', index)}
                                         >
-                                            <IconTrash />
-                                        </ActionIcon>
-                                    </Group>
-                                </Table.Td>
-                            </Table.Tr>
-                        ))}
+                                            {`Retirer ${objectType?.name}`}
+                                        </button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
 
-                        {form.getValues().objectTypeCategoryObjectTypes.length === 0 ? (
-                            <Table.Tr>
-                                <Table.Td className="empty-results-cell" colSpan={3}>
-                                    Cet thématique n&apos;a aucune type d&apos;objet associé
-                                </Table.Td>
-                            </Table.Tr>
+                        {rows.length === 0 ? (
+                            <tr>
+                                <td className={classes.empty} colSpan={3}>
+                                    Cette thématique n&apos;a aucun type d&apos;objet associé
+                                </td>
+                            </tr>
                         ) : null}
-                    </Table.Tbody>
+                    </tbody>
                 </Table>
             ) : (
-                <Loader />
+                <Loader block />
             )}
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
+            <AdminFormActions>
+                <Link
+                    className="fr-btn fr-btn--secondary"
                     to={buildPath(BACK_URL)}
+                    aria-disabled={pending || undefined}
                 >
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
                     type="submit"
-                    leftSection={<IconCubePlus />}
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
+                    disabled={pending}
+                    aria-busy={pending || undefined}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {pending ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -262,11 +281,15 @@ const ComponentInner: React.FC = () => {
     });
 
     if (isLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="La thématique n'a pas pu être chargée">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form uuid={uuid} initialValues={initialValues || EMPTY_FORM_VALUES} objectTypes={objectTypes} />;

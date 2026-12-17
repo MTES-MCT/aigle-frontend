@@ -1,11 +1,22 @@
+import { FieldLabel, FieldMessages } from '@/components/dsfr/Input';
 import SuggestionsPopup, { SuggestionOption, SuggestionsStatus } from '@/components/dsfr/SuggestionsPopup';
 import { useCombobox } from '@/hooks/useCombobox';
 import clsx from 'clsx';
-import React, { useId, useRef } from 'react';
+import React, { ReactNode, useId, useRef } from 'react';
 import classes from './index.module.scss';
 
 interface ComponentProps {
     label: string;
+    hint?: ReactNode;
+    error?: ReactNode;
+    withAsterisk?: boolean;
+    className?: string;
+    // a list known in advance: shown on focus, before anything is typed
+    openOnFocus?: boolean;
+    // the search text stays after a pick (to add several matches of the same search)
+    keepSearchOnSelect?: boolean;
+    // the list stays open after a pick
+    keepOpenOnSelect?: boolean;
     search: string;
     options: SuggestionOption[];
     selected: SuggestionOption[];
@@ -25,6 +36,13 @@ interface ComponentProps {
  */
 const Component: React.FC<ComponentProps> = ({
     label,
+    hint,
+    error,
+    withAsterisk,
+    className,
+    openOnFocus = false,
+    keepSearchOnSelect = false,
+    keepOpenOnSelect = false,
     search,
     options,
     selected,
@@ -46,10 +64,14 @@ const Component: React.FC<ComponentProps> = ({
         options: selectableOptions,
         loading,
         emptyText,
+        openOnFocus,
+        closeOnPick: !keepOpenOnSelect,
         onQueryChange: onSearchChange,
         onPick: (option) => {
             onSelect(option);
-            onSearchChange('');
+            if (!keepSearchOnSelect) {
+                onSearchChange('');
+            }
         },
     });
 
@@ -63,10 +85,15 @@ const Component: React.FC<ComponentProps> = ({
     };
 
     return (
-        <div className={clsx('fr-input-group', disabled && 'fr-input-group--disabled')}>
-            <label className="fr-label" htmlFor={id}>
-                {label}
-            </label>
+        <div
+            className={clsx(
+                'fr-input-group',
+                disabled && 'fr-input-group--disabled',
+                !!error && 'fr-input-group--error',
+                className,
+            )}
+        >
+            <FieldLabel label={label} hint={hint} withAsterisk={withAsterisk} htmlFor={id} />
 
             {selected.length ? (
                 <ul className={clsx('fr-tags-group', 'fr-tags-group--sm', classes.tags)}>
@@ -89,7 +116,7 @@ const Component: React.FC<ComponentProps> = ({
             <div {...combobox.fieldProps}>
                 <input
                     ref={inputRef}
-                    className="fr-input"
+                    className={clsx('fr-input', !!error && 'fr-input--error')}
                     type="text"
                     placeholder={placeholder}
                     disabled={disabled}
@@ -97,6 +124,7 @@ const Component: React.FC<ComponentProps> = ({
                 />
             </div>
 
+            {error !== undefined ? <FieldMessages id={`${id}-messages`} error={error} /> : null}
             <SuggestionsStatus {...combobox.statusProps} />
             {combobox.popupProps ? <SuggestionsPopup {...combobox.popupProps} /> : null}
         </div>

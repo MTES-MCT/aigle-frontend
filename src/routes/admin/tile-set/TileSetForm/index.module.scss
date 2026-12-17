@@ -3,9 +3,33 @@
 }
 
 .map-preview-container {
-    margin-top: var(--mantine-spacing-md);
+    margin-top: 2rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border-default-grey);
+}
 
-    h2 {
-        margin-bottom: var(--mantine-spacing-md);
-    }
+.placeholder {
+    margin: 0;
+    color: var(--text-mention-grey);
+}
+
+.date.date {
+    max-width: 16rem;
+}
+
+.zones {
+    margin: 0 0 1.5rem;
+    padding: 1.5rem 1.5rem 0.5rem;
+    border: 1px solid var(--border-default-grey);
+}
+
+// the selects and zooms two by two: short values
+.advanced {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 0 1.5rem;
+}
+
+.preview-button.preview-button {
+    margin-top: 1.5rem;
 }

@@ -1,0 +1,36 @@
+@use '@/constants.scss' as constants;
+
+.region {
+    position: fixed;
+    inset: auto 1rem auto auto;
+    top: calc(constants.$header-height + 1rem);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+}
+
+.toast {
+    background-color: var(--background-default-grey);
+    box-shadow: 0 6px 18px 0 rgb(0 0 18 / 16%);
+    animation: toast-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(-0.5rem);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast {
+        animation: none;
+    }
+}

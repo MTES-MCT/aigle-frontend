@@ -2,11 +2,11 @@ import React from 'react';
 
 import { dataDeploymentEndpoints } from '@/api/endpoints/admin';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { DataDeploymentBatchItem } from '@/models/data-deployment';
-import { Anchor, Group, Table } from '@mantine/core';
+import classes from './index.module.scss';
 import { DeployStatusBadge, ItemDeployButton, SearchInput } from './shared';
 import { GEOZONE_SEARCH_MATCHES } from './utils';
 
@@ -26,45 +26,69 @@ const Component: React.FC = () => {
             endpoint={dataDeploymentEndpoints.batches}
             filter={filter}
             layout="auto"
-            SoloAccordion={
-                <SoloAccordion indicatorShown={!!filter.q}>
+            caption="Batches"
+            filters={
+                <AdminFilters active={!!filter.q}>
                     <SearchInput
-                        placeholder="Rechercher un batch, une collectivité, un id…"
+                        label="Rechercher un batch, une collectivité, un id"
                         matches={['nom du batch', 'id de batch, de run ou de plan', ...GEOZONE_SEARCH_MATCHES]}
                         value={filter.q}
                         onChange={(q) => setFilter((filter) => ({ ...filter, q }))}
                     />
-                </SoloAccordion>
+                </AdminFilters>
             }
             tableHeader={[
-                <Table.Th key="id">Id</Table.Th>,
-                <Table.Th key="runId">Id run</Table.Th>,
-                <Table.Th key="createdAt">Date création</Table.Th>,
-                <Table.Th key="name">Batch</Table.Th>,
-                <Table.Th key="year">Année</Table.Th>,
-                <Table.Th key="geozone">Collectivité</Table.Th>,
-                <Table.Th key="tilesUrl">Fond de carte</Table.Th>,
-                <Table.Th key="status">Statut déploiement</Table.Th>,
-                <Table.Th key="actions" />,
+                <th scope="col" key="id">
+                    Id
+                </th>,
+                <th scope="col" key="runId">
+                    Id run
+                </th>,
+                <th scope="col" key="createdAt">
+                    Date création
+                </th>,
+                <th scope="col" key="name">
+                    Batch
+                </th>,
+                <th scope="col" key="year">
+                    Année
+                </th>,
+                <th scope="col" key="geozone">
+                    Collectivité
+                </th>,
+                <th scope="col" key="tilesUrl">
+                    Fond de carte
+                </th>,
+                <th scope="col" key="status">
+                    Statut déploiement
+                </th>,
+                <th scope="col" key="actions">
+                    <span className="fr-sr-only">Actions</span>
+                </th>,
             ]}
             tableBodyRenderFns={[
                 (item: DataDeploymentBatchItem) => item.id,
                 (item: DataDeploymentBatchItem) => item.runId ?? '—',
-                (item: DataDeploymentBatchItem) => (item.createdAt ? <DateInfo date={item.createdAt} /> : '—'),
+                (item: DataDeploymentBatchItem) => (item.createdAt ? <DateCell date={item.createdAt} /> : '—'),
                 (item: DataDeploymentBatchItem) => item.name ?? '—',
                 (item: DataDeploymentBatchItem) => item.year ?? '—',
                 (item: DataDeploymentBatchItem) => item.geozoneName ?? '—',
                 (item: DataDeploymentBatchItem) =>
                     item.tilesUrl ? (
-                        <Anchor href={item.tilesUrl} target="_blank" size="sm" style={{ wordBreak: 'break-all' }}>
+                        <a
+                            className={`fr-link fr-link--sm ${classes.url}`}
+                            href={item.tilesUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
                             {item.tilesUrl}
-                        </Anchor>
+                        </a>
                     ) : (
                         '—'
                     ),
                 (item: DataDeploymentBatchItem) => <DeployStatusBadge status={item.deployStatus} />,
                 (item: DataDeploymentBatchItem) => (
-                    <Group justify="flex-end">
+                    <div className={classes['row-actions']}>
                         <ItemDeployButton
                             endpoint={
                                 item.geozoneId
@@ -78,7 +102,7 @@ const Component: React.FC = () => {
                             year={item.year}
                             deployable={item.deployStatus === 'NOT_DEPLOYED'}
                         />
-                    </Group>
+                    </div>
                 ),
             ]}
         />

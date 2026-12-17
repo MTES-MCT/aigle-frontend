@@ -1,0 +1,16 @@
+// a route reads as code, but wraps inside its cell
+.route {
+    font-size: 0.875rem;
+    word-break: break-all;
+}
+
+.data {
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--border-default-grey);
+    background-color: var(--background-default-grey);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

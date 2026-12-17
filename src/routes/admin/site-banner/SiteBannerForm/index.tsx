@@ -1,13 +1,18 @@
 import React from 'react';
 
 import { siteBannerEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdmin from '@/components/admin/LayoutAdmin';
 import RichTextField from '@/components/admin/RichTextField';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
+import Alert from '@/components/dsfr/Alert';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import RadioGroup from '@/components/dsfr/RadioGroup';
+import SegmentedControl from '@/components/dsfr/SegmentedControl';
+import ToggleSwitch from '@/components/dsfr/ToggleSwitch';
 import { SiteBannerNotice } from '@/components/SiteBanner';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
 import { useSiteBanner } from '@/hooks/useSiteBanner';
 import {
     SITE_BANNER_PLACEMENT_LABELS,
@@ -21,20 +26,7 @@ import {
 } from '@/models/site-banner';
 import api, { ApiError } from '@/utils/api';
 import { flattenApiErrors } from '@/utils/form-errors';
-import {
-    ActionIcon,
-    Button,
-    Group,
-    Input,
-    Radio,
-    SegmentedControl,
-    Stack,
-    Switch,
-    Text,
-    TextInput,
-} from '@mantine/core';
 import { isNotEmpty, useForm, UseFormReturnType } from '@mantine/form';
-import { IconDeviceFloppy, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import classes from './index.module.scss';
@@ -118,58 +110,55 @@ const Form: React.FC<FormProps> = ({ banner }) => {
     const { links } = form.values;
 
     return (
-        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
+        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))} noValidate>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>Bandeau d’information</h1>
-            <Text size="sm" c="dimmed">
+            <h1 className="fr-h3 fr-mb-1w">Bandeau d’information</h1>
+            <p className="fr-text--sm fr-hint-text fr-mb-4w">
                 Un message affiché en haut de la page de connexion, de toutes les pages de l’application (pour tous les
                 utilisateurs connectés), ou des deux, tant qu’il est affiché.
                 {banner
                     ? ` Dernière modification le ${format(new Date(banner.updatedAt), "dd/MM/yyyy 'à' HH:mm")}.`
                     : null}
-            </Text>
+            </p>
 
             {mutation.isError ? <AdminFormError error={mutation.error} fieldNames={FIELD_NAMES} /> : null}
 
-            <Switch
-                mt="lg"
-                size="md"
+            <ToggleSwitch
+                className="fr-mb-3w"
                 label="Afficher le bandeau"
-                description="Masqué, il reste enregistré ici et peut être réaffiché à tout moment"
-                key={form.key('visible')}
-                {...form.getInputProps('visible', { type: 'checkbox' })}
+                hint="Masqué, il reste enregistré ici et peut être réaffiché à tout moment"
+                checked={form.values.visible}
+                onChange={(checked) => form.setFieldValue('visible', checked)}
             />
 
-            <Radio.Group
-                mt="md"
-                label="Où l’afficher"
+            <RadioGroup<SiteBannerPlacement>
+                legend="Où l’afficher"
                 value={form.values.placement}
-                onChange={(value) => form.setFieldValue('placement', value as SiteBannerPlacement)}
-                error={form.errors.placement}
-            >
-                <Stack mt="xs" gap="xs">
-                    {SITE_BANNER_PLACEMENTS.map((value) => (
-                        <Radio key={value} value={value} label={SITE_BANNER_PLACEMENT_LABELS[value]} />
-                    ))}
-                </Stack>
-            </Radio.Group>
+                options={SITE_BANNER_PLACEMENTS.map((value) => ({
+                    value,
+                    label: SITE_BANNER_PLACEMENT_LABELS[value],
+                }))}
+                onChange={(value) => form.setFieldValue('placement', value)}
+            />
 
-            <Input.Wrapper mt="md" label="Type" description="Il fixe la couleur et l’icône du bandeau">
-                <SegmentedControl
-                    className={classes['type-control']}
-                    data={SITE_BANNER_TYPES.map((value) => ({ value, label: SITE_BANNER_TYPE_LABELS[value] }))}
-                    value={form.values.bannerType}
-                    onChange={(value) => form.setFieldValue('bannerType', value as SiteBannerType)}
-                />
-            </Input.Wrapper>
+            <SegmentedControl<SiteBannerType>
+                className={classes['type-control']}
+                legend={
+                    <>
+                        Type
+                        <span className="fr-hint-text">Il fixe la couleur et l’icône du bandeau</span>
+                    </>
+                }
+                value={form.values.bannerType}
+                options={SITE_BANNER_TYPES.map((value) => ({ value, label: SITE_BANNER_TYPE_LABELS[value] }))}
+                onChange={(value) => form.setFieldValue('bannerType', value)}
+            />
 
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label="Titre"
                 placeholder="Passez à ProConnect avant le 3 décembre"
                 maxLength={255}
-                key={form.key('title')}
                 {...form.getInputProps('title')}
             />
 
@@ -180,64 +169,57 @@ const Form: React.FC<FormProps> = ({ banner }) => {
                 error={form.errors.body}
             />
 
-            <h2 className="form-sub-title">Boutons</h2>
-            <Text size="sm" c="dimmed">
+            <h2 className="fr-h5 fr-mt-5w fr-mb-1w">Boutons</h2>
+            <p className="fr-text--sm fr-hint-text fr-mb-3w">
                 Des liens affichés en boutons sous le texte, ouverts dans un nouvel onglet ({MAX_LINKS} au plus). Le
                 premier est mis en avant.
-            </Text>
+            </p>
             {links.map((_, index) => (
-                <Group key={form.key(`links.${index}`)} mt="md" align="flex-start" wrap="nowrap">
-                    <TextInput
+                <fieldset key={index} className={classes.link}>
+                    <legend className="fr-sr-only">Bouton {index + 1}</legend>
+                    <Input
                         className={classes['link-label']}
                         withAsterisk
                         label="Libellé"
                         placeholder="Passer à ProConnect"
                         maxLength={100}
-                        key={form.key(`links.${index}.label`)}
                         {...form.getInputProps(`links.${index}.label`)}
                     />
-                    <TextInput
+                    <Input
                         className={classes['link-url']}
                         withAsterisk
                         label="Lien"
                         placeholder="https://…"
-                        key={form.key(`links.${index}.url`)}
                         {...form.getInputProps(`links.${index}.url`)}
                     />
-                    <ActionIcon
-                        className={classes['link-remove']}
-                        variant="subtle"
-                        color="red"
-                        size="lg"
-                        aria-label={`Retirer le bouton ${index + 1}`}
-                        title="Retirer le bouton"
+                    <button
+                        type="button"
+                        className={`fr-btn fr-btn--tertiary-no-outline fr-icon-delete-line ${classes['link-remove']}`}
+                        title={`Retirer le bouton ${index + 1}`}
                         onClick={() => form.removeListItem('links', index)}
                     >
-                        <IconTrash size={18} />
-                    </ActionIcon>
-                </Group>
+                        Retirer le bouton {index + 1}
+                    </button>
+                </fieldset>
             ))}
             {typeof form.errors.links === 'string' ? (
-                <Text size="sm" c="red" mt="xs">
-                    {form.errors.links}
-                </Text>
+                <p className="fr-message fr-message--error">{form.errors.links}</p>
             ) : null}
-            <Button
-                mt="md"
-                variant="outline"
-                leftSection={<IconPlus size={18} />}
+            <button
+                type="button"
+                className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-add-line"
                 disabled={links.length >= MAX_LINKS}
                 onClick={() => form.insertListItem('links', { label: '', url: '' })}
             >
                 Ajouter un bouton
-            </Button>
+            </button>
 
-            <h2 className="form-sub-title">Aperçu</h2>
-            <Text size="sm" c="dimmed">
+            <h2 className="fr-h5 fr-mt-5w fr-mb-1w">Aperçu</h2>
+            <p className="fr-text--sm fr-hint-text fr-mb-2w">
                 {form.values.visible
                     ? `Le bandeau tel qu’il sera affiché ${PLACEMENT_PREVIEW[form.values.placement]} une fois enregistré.`
                     : 'Le bandeau est masqué : il ne sera affiché à personne.'}
-            </Text>
+            </p>
             <div className={classes.preview}>
                 <SiteBannerNotice
                     banner={{ ...form.values, title: form.values.title || 'Titre du bandeau' }}
@@ -245,16 +227,16 @@ const Form: React.FC<FormProps> = ({ banner }) => {
                 />
             </div>
 
-            <div className="form-actions">
-                <Button
+            <AdminFormActions>
+                <button
                     type="submit"
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
                     disabled={mutation.isPending}
-                    loading={mutation.isPending}
-                    leftSection={<IconDeviceFloppy />}
+                    aria-busy={mutation.isPending || undefined}
                 >
-                    Enregistrer
-                </Button>
-            </div>
+                    {mutation.isPending ? 'Enregistrement…' : 'Enregistrer'}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -263,11 +245,15 @@ const ComponentInner: React.FC = () => {
     const { data: banner, isLoading, error } = useSiteBanner();
 
     if (isLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="Le bandeau n’a pas pu être chargé" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form banner={banner ?? null} />;
@@ -275,7 +261,9 @@ const ComponentInner: React.FC = () => {
 
 const Component: React.FC = () => (
     <LayoutAdmin title="Bandeau d’information">
-        <ComponentInner />
+        <div className={classes.page}>
+            <ComponentInner />
+        </div>
     </LayoutAdmin>
 );
 

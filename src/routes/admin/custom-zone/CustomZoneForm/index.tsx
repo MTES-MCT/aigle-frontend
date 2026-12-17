@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 import { customZoneEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
@@ -9,17 +10,18 @@ import {
     trackAdminFormRejectedByServer,
     trackAdminZoneCreated,
 } from '@/components/admin/tracking';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import ColorInput from '@/components/dsfr/ColorInput';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import Select from '@/components/dsfr/Select';
+import Textarea from '@/components/dsfr/Textarea';
 import api, { ApiError } from '@/utils/api';
-import { Box, Button, ColorInput, Select, Textarea, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm, UseFormReturnType } from '@mantine/form';
-import { IconHexagonPlus2 } from '@tabler/icons-react';
 import { useMutation, UseMutationResult, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 
 import GeoCollectivitiesMultiSelects from '@/components/FormFields/GeoCollectivitiesMultiSelects';
-import InfoCard from '@/components/ui/InfoCard';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { CollectivityType, collectivityTypes } from '@/models/geo/_common';
 import {
@@ -140,30 +142,34 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
     return (
         <form onSubmit={form.onSubmit(handleSubmit, (errors) => trackAdminFormRejectedByClient('Zone', errors))}>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
             {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
             {cannotEdit ? (
-                <InfoCard withCloseButton={false}>
-                    <p>Vous ne pouvez pas modifier cette zone car elle est gérée niveau global</p>
-                </InfoCard>
+                <Alert type="info" small className="fr-mb-3w">
+                    Vous ne pouvez pas modifier cette zone car elle est gérée niveau global
+                </Alert>
             ) : null}
 
             <Select
-                mt="md"
                 label="Catégorie"
-                placeholder="Aucune catégorie"
-                description="Ne sélectionner aucune catégorie pour donner une couleur spécifique à cette zone"
-                clearable
-                data={geoCustomZoneCategories.map((category) => ({
-                    value: category.uuid,
-                    label: category.name,
-                }))}
+                hint="Ne sélectionner aucune catégorie pour donner une couleur spécifique à cette zone"
+                options={[
+                    { value: '', label: 'Aucune catégorie' },
+                    ...geoCustomZoneCategories.map((category) => ({
+                        value: category.uuid,
+                        label: category.name,
+                    })),
+                ]}
                 key={form.key('geoCustomZoneCategoryUuid')}
                 {...form.getInputProps('geoCustomZoneCategoryUuid')}
+                value={form.values.geoCustomZoneCategoryUuid ?? ''}
+                // « Aucune catégorie » sends null, as clearing the former select did
+                onChange={(value) =>
+                    form.setFieldValue('geoCustomZoneCategoryUuid', (value || null) as string | undefined)
+                }
             />
 
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label="Nom de la zone"
                 disabled={cannotEdit}
@@ -171,29 +177,26 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
                 key={form.key('name')}
                 {...form.getInputProps('name')}
             />
-            <TextInput
-                mt="md"
+            <Input
                 label="Nom court de la zone"
                 disabled={cannotEdit}
                 placeholder="Zone"
                 key={form.key('nameShort')}
                 {...form.getInputProps('nameShort')}
+                // the API sends null for a zone without one
+                value={form.values.nameShort ?? ''}
             />
             <Textarea
-                mt="md"
                 label="Description"
-                description="Texte indicatif affiché sous la couche dans le panneau « Couches » de la carte"
+                hint="Texte indicatif affiché sous la couche dans le panneau « Couches » de la carte"
                 disabled={cannotEdit}
                 placeholder="Texte indicatif sur la couche si nécessaire."
-                autosize
-                minRows={2}
-                maxRows={6}
+                rows={3}
                 key={form.key('description')}
                 {...form.getInputProps('description')}
             />
             {!form.getValues().geoCustomZoneCategoryUuid ? (
                 <ColorInput
-                    mt="md"
                     withAsterisk
                     label="Couleur de la zone"
                     placeholder="#000000"
@@ -204,11 +207,9 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
             ) : null}
             {userMe?.userRole === 'SUPER_ADMIN' ? (
                 <Select
-                    allowDeselect={false}
                     label="Statut"
                     withAsterisk
-                    mt="md"
-                    data={geoCustomZoneStatuses.map((role) => ({
+                    options={geoCustomZoneStatuses.map((role) => ({
                         value: role,
                         label: GEO_CUSTOM_ZONE_STATUSES_NAMES_MAP[role],
                     }))}
@@ -219,13 +220,11 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
 
             {userMe?.userRole === 'SUPER_ADMIN' ? (
                 <Select
-                    allowDeselect={false}
                     label="Type"
                     withAsterisk
                     disabled={cannotEdit}
-                    mt="md"
-                    description={`Le type '${GEO_CUSTOM_ZONE_TYPES_NAMES_MAP.COLLECTIVITY_MANAGED}' signifie que la zone peut être géré par la ou les collectivités qui ont accès`}
-                    data={geoCustomZoneTypes.map((role) => ({
+                    hint={`Le type « ${GEO_CUSTOM_ZONE_TYPES_NAMES_MAP.COLLECTIVITY_MANAGED} » signifie que la zone peut être gérée par la ou les collectivités qui y ont accès`}
+                    options={geoCustomZoneTypes.map((role) => ({
                         value: role,
                         label: GEO_CUSTOM_ZONE_TYPES_NAMES_MAP[role],
                     }))}
@@ -234,6 +233,7 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
                 />
             ) : null}
 
+            <h2 className="fr-h5 fr-mt-5w fr-mb-2w">Périmètre</h2>
             {isSuperAdmin || uuid ? (
                 <GeoCollectivitiesMultiSelects
                     form={form}
@@ -242,36 +242,24 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, initialGeoSelectedValu
                     disabledCollectivityTypes={isSuperAdmin ? undefined : PERIMETER_READ_ONLY}
                 />
             ) : (
-                <Box mt="md">
-                    <InfoCard withCloseButton={false}>
-                        <p>
-                            Le périmètre de la zone sera défini par l&apos;équipe Aigle : la zone restera inactive
-                            jusque-là.
-                        </p>
-                    </InfoCard>
-                </Box>
+                <Alert type="info" small>
+                    Le périmètre de la zone sera défini par l&apos;équipe Aigle : la zone restera inactive jusque-là.
+                </Alert>
             )}
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
-                    to={buildPath(BACK_URL)}
-                >
+            <AdminFormActions>
+                <Link className="fr-btn fr-btn--secondary" to={buildPath(BACK_URL)}>
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending' || cannotEdit}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
                     type="submit"
-                    leftSection={<IconHexagonPlus2 />}
+                    disabled={mutation.status === 'pending' || cannotEdit}
+                    aria-busy={mutation.status === 'pending' || undefined}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {mutation.status === 'pending' ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -352,11 +340,15 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ uuid }) => {
     });
 
     if (isLoading || !geoCustomZoneCategories) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="La zone n’a pas pu être chargée" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return (

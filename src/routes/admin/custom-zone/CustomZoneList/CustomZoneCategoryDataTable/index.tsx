@@ -1,12 +1,12 @@
 import { customZoneEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import Input from '@/components/dsfr/Input';
 import OptionalText from '@/components/ui/OptionalText';
 import { GeoCustomZoneCategory } from '@/models/geo/geo-custom-zone-category';
+import ColorValue from '@/routes/admin/custom-zone/ColorValue';
 import { useAuth } from '@/store/slices/auth';
-import { ColorSwatch, Input, Table } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
 import { isEqual } from 'lodash';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -27,13 +27,15 @@ const Component: React.FC = () => {
     return (
         <DataTable<GeoCustomZoneCategory, DataFilter>
             endpoint={customZoneEndpoints.category.list}
+            caption="Catégories de zones à enjeux"
             showCopyUuidCol
             filter={filter}
-            SoloAccordion={
-                <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+            filters={
+                <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                     <Input
-                        placeholder="Rechercher une catégorie"
-                        leftSection={<IconSearch size={16} />}
+                        label="Rechercher une catégorie"
+                        type="search"
+                        placeholder="Nom de la catégorie"
                         value={filter.q}
                         onChange={(event) => {
                             const value = event.currentTarget.value;
@@ -43,27 +45,33 @@ const Component: React.FC = () => {
                             }));
                         }}
                     />
-                </SoloAccordion>
+                </AdminFilters>
             }
             tableHeader={[
-                <Table.Th key="createdAt">Date création</Table.Th>,
-                <Table.Th key="name">Nom</Table.Th>,
-                <Table.Th key="nameShort">Nom court</Table.Th>,
-                <Table.Th key="description">Description</Table.Th>,
-                <Table.Th key="color">Couleur</Table.Th>,
+                <th scope="col" key="createdAt">
+                    Date création
+                </th>,
+                <th scope="col" key="name">
+                    Nom
+                </th>,
+                <th scope="col" key="nameShort">
+                    Nom court
+                </th>,
+                <th scope="col" key="description">
+                    Description
+                </th>,
+                <th scope="col" key="color">
+                    Couleur
+                </th>,
             ]}
             tableBodyRenderFns={[
-                (item: GeoCustomZoneCategory) => <DateInfo date={item.createdAt} />,
+                (item: GeoCustomZoneCategory) => <DateCell date={item.createdAt} />,
                 (item: GeoCustomZoneCategory) => item.name,
                 (item: GeoCustomZoneCategory) => item.nameShort,
                 (item: GeoCustomZoneCategory) => (
                     <OptionalText text={item.description} emptyText="aucune description" />
                 ),
-                (item: GeoCustomZoneCategory) => (
-                    <div className="color-cell">
-                        <ColorSwatch color={item.color} size={24} /> {item.color}
-                    </div>
-                ),
+                (item: GeoCustomZoneCategory) => <ColorValue color={item.color} />,
             ]}
             onItemClick={
                 userMe?.userRole === 'SUPER_ADMIN'

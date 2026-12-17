@@ -1,12 +1,13 @@
 import React from 'react';
 
 import { objectTypeCategoryEndpoints, objectTypeEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
 import PillsDataCell from '@/components/DataCells/PillsDataCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
-import SelectItem from '@/components/ui/SelectItem';
+import Input from '@/components/dsfr/Input';
+import MultiSelect from '@/components/dsfr/MultiSelect';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { Uuided } from '@/models/data';
@@ -17,8 +18,6 @@ import {
     ObjectTypeCategoryObjectTypeStatus,
 } from '@/models/object-type-category';
 import api from '@/utils/api';
-import { Button, Input, MultiSelect, Table } from '@mantine/core';
-import { IconCategoryPlus, IconEye, IconEyeDotted, IconEyeOff, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 import { Link } from 'react-router-dom';
@@ -37,22 +36,11 @@ interface ObjectTypeCategoryObjectTypePill extends Uuided {
     objectTypeCategoryObjectType: ObjectTypeCategoryObjectType;
 }
 
-const OBJECT_TYPE_CATEGORY_ICON_SIZE = 14;
-
-interface ObjectTypeCategoryIconProps {
-    objectTypeCategoryObjectTypeStatus: ObjectTypeCategoryObjectTypeStatus;
-}
-
-const ObjectTypeCategoryIcon: React.FC<ObjectTypeCategoryIconProps> = ({ objectTypeCategoryObjectTypeStatus }) => {
-    if (objectTypeCategoryObjectTypeStatus === 'VISIBLE') {
-        return <IconEye size={OBJECT_TYPE_CATEGORY_ICON_SIZE} />;
-    }
-
-    if (objectTypeCategoryObjectTypeStatus === 'OTHER_CATEGORY') {
-        return <IconEyeDotted size={OBJECT_TYPE_CATEGORY_ICON_SIZE} />;
-    }
-
-    return <IconEyeOff size={14} />;
+// the tag's icon says how the type shows in the category
+const STATUS_ICONS: Record<ObjectTypeCategoryObjectTypeStatus, string> = {
+    VISIBLE: 'fr-icon-eye-line',
+    OTHER_CATEGORY: 'fr-icon-folder-2-line',
+    HIDDEN: 'fr-icon-eye-off-line',
 };
 
 const Component: React.FC = () => {
@@ -65,39 +53,29 @@ const Component: React.FC = () => {
         queryKey: [objectTypeEndpoints.list],
         queryFn: () => fetchObjectTypes(),
     });
-    const objectTypesUuidsColorsMap: Record<string, string> =
-        objectTypes?.reduce(
-            (prev, curr) => ({
-                ...prev,
-                [curr.uuid]: curr.color,
-            }),
-            {},
-        ) || {};
-
     return (
         <LayoutAdminBase
             title="Liste des thématiques"
             actions={
-                <>
-                    <Button
-                        leftSection={<IconCategoryPlus />}
-                        component={Link}
-                        to={buildPath('/admin/object-type-categories/form')}
-                    >
-                        Ajouter une thématique
-                    </Button>
-                </>
+                <Link
+                    className="fr-btn fr-btn--icon-left fr-icon-add-line"
+                    to={buildPath('/admin/object-type-categories/form')}
+                >
+                    Ajouter une thématique
+                </Link>
             }
         >
             <DataTable<ObjectTypeCategoryDetail, DataFilter>
                 endpoint={objectTypeCategoryEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                caption="Thématiques"
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher une thématique"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher une thématique"
+                            type="search"
+                            placeholder="Nom de la thématique"
                             value={filter.q}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -108,17 +86,12 @@ const Component: React.FC = () => {
                             }}
                         />
                         <MultiSelect
-                            mt="md"
                             label="Types d'objets"
                             placeholder="Caravane, piscine,..."
-                            searchable
-                            data={(objectTypes || []).map(({ name, uuid }) => ({
+                            options={(objectTypes || []).map(({ name, uuid }) => ({
                                 value: uuid,
                                 label: name,
                             }))}
-                            renderOption={(item) => (
-                                <SelectItem item={item} color={objectTypesUuidsColorsMap[item.option.value]} />
-                            )}
                             value={filter.objectTypesUuids}
                             onChange={(objectTypesUuids: string[]) =>
                                 setFilter((prev) => ({
@@ -127,15 +100,21 @@ const Component: React.FC = () => {
                                 }))
                             }
                         />
-                    </SoloAccordion>
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="createdAt">Date création</Table.Th>,
-                    <Table.Th key="name">Nom</Table.Th>,
-                    <Table.Th key="objectTypes">Types d&apos;objets</Table.Th>,
+                    <th scope="col" key="createdAt">
+                        Date création
+                    </th>,
+                    <th scope="col" key="name">
+                        Nom
+                    </th>,
+                    <th scope="col" key="objectTypes">
+                        Types d&apos;objets
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
-                    (item: ObjectTypeCategoryDetail) => <DateInfo date={item.createdAt} />,
+                    (item: ObjectTypeCategoryDetail) => <DateCell date={item.createdAt} />,
                     (item: ObjectTypeCategoryDetail) => item.name,
                     (item: ObjectTypeCategoryDetail) => (
                         <PillsDataCell<ObjectTypeCategoryObjectTypePill>
@@ -147,13 +126,9 @@ const Component: React.FC = () => {
                             toLink={(item) =>
                                 `/admin/object-types/form/${item.objectTypeCategoryObjectType.objectType.uuid}`
                             }
-                            getLeftSection={(item) => (
-                                <ObjectTypeCategoryIcon
-                                    objectTypeCategoryObjectTypeStatus={
-                                        item.objectTypeCategoryObjectType.objectTypeCategoryObjectTypeStatus
-                                    }
-                                />
-                            )}
+                            getIcon={(item) =>
+                                STATUS_ICONS[item.objectTypeCategoryObjectType.objectTypeCategoryObjectTypeStatus]
+                            }
                         />
                     ),
                 ]}

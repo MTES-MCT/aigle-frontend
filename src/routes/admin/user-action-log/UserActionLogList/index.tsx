@@ -2,14 +2,15 @@ import React from 'react';
 
 import { userActionLogEndpoints } from '@/api/endpoints';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
-import DateInfo from '@/components/ui/DateInfo';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Input from '@/components/dsfr/Input';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { UserActionLog, UserActionLogAction, userActionLogActions } from '@/models/user-action-log';
-import { Badge, Checkbox, Code, Input, Stack, Table } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
 import isEqual from 'lodash/isEqual';
+import classes from './index.module.scss';
 
 interface DataFilter {
     route: string;
@@ -29,12 +30,13 @@ const ACTION_LABELS: Record<UserActionLogAction, string> = {
     CUSTOM: 'Personnalisée',
 };
 
-const ACTION_COLORS: Record<UserActionLogAction, string> = {
-    CREATE: 'green',
-    UPDATE: 'blue',
-    PARTIAL_UPDATE: 'cyan',
-    DESTROY: 'red',
-    CUSTOM: 'gray',
+// DSFR system badges: the icon says the kind as much as the colour
+const ACTION_BADGE_CLASSES: Record<UserActionLogAction, string> = {
+    CREATE: 'fr-badge--success',
+    UPDATE: 'fr-badge--info',
+    PARTIAL_UPDATE: 'fr-badge--info fr-badge--no-icon',
+    DESTROY: 'fr-badge--error',
+    CUSTOM: 'fr-badge--no-icon',
 };
 
 const formatData = (data: unknown): string => {
@@ -57,11 +59,12 @@ const Component: React.FC = () => {
                 endpoint={userActionLogEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher une route"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher une route"
+                            type="search"
+                            placeholder="/api/user-group/"
                             value={filter.route}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -72,44 +75,52 @@ const Component: React.FC = () => {
                             }}
                         />
 
-                        <Checkbox.Group
-                            label="Actions"
+                        <CheckboxGroup<UserActionLogAction>
+                            legend="Actions"
+                            size="sm"
                             value={filter.actions}
+                            options={userActionLogActions.map((action) => ({
+                                value: action,
+                                label: ACTION_LABELS[action],
+                            }))}
                             onChange={(actions) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    actions: (actions as UserActionLogAction[]).sort(),
+                                    actions: [...actions].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {userActionLogActions.map((action) => (
-                                    <Checkbox mt="xs" key={action} value={action} label={ACTION_LABELS[action]} />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
-                    </SoloAccordion>
+                        />
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="createdAt">Date</Table.Th>,
-                    <Table.Th key="user">Utilisateur</Table.Th>,
-                    <Table.Th key="action">Action</Table.Th>,
-                    <Table.Th key="route">Route</Table.Th>,
+                    <th scope="col" key="createdAt">
+                        Date
+                    </th>,
+                    <th scope="col" key="user">
+                        Utilisateur
+                    </th>,
+                    <th scope="col" key="action">
+                        Action
+                    </th>,
+                    <th scope="col" key="route">
+                        Route
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
-                    (item: UserActionLog) => <DateInfo date={item.createdAt} />,
+                    (item: UserActionLog) => <DateCell date={item.createdAt} />,
                     (item: UserActionLog) => item.user?.email ?? '—',
                     (item: UserActionLog) => (
-                        <Badge color={ACTION_COLORS[item.action]} variant="light">
+                        <p className={`fr-badge fr-badge--sm ${ACTION_BADGE_CLASSES[item.action]}`}>
                             {ACTION_LABELS[item.action]}
-                        </Badge>
+                        </p>
                     ),
-                    (item: UserActionLog) => <Code>{item.route}</Code>,
+                    (item: UserActionLog) => <code className={classes.route}>{item.route}</code>,
                 ]}
+                caption="Journal des actions"
                 getExpandedContent={(item: UserActionLog) => (
-                    <Code block style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                        {formatData(item.data)}
-                    </Code>
+                    <pre className={classes.data}>
+                        <code>{formatData(item.data)}</code>
+                    </pre>
                 )}
             />
         </LayoutAdminBase>

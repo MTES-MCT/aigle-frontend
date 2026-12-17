@@ -1,21 +1,9 @@
-.pills-cell {
-    padding: 4px;
-    flex-wrap: nowrap;
-
-    &.column {
-        flex-direction: column;
-        align-items: flex-start;
-    }
+// the DSFR group pulls its tags out by their bottom margin: inside a cell it would overflow the row
+.tags.tags {
+    margin-bottom: -0.5rem;
 }
 
-.badge {
-    text-transform: none !important;
-    font-size: var(--mantine-font-size-xs) !important;
-    font-weight: 600 !important;
-}
-
-.pill {
-    .mantine-Button-section {
-        margin-inline-end: 4px;
-    }
+.column {
+    flex-direction: column;
+    align-items: flex-start;
 }

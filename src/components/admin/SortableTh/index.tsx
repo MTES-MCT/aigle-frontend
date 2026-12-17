@@ -1,9 +1,6 @@
 import React from 'react';
 
-import { Table, UnstyledButton } from '@mantine/core';
-import { IconArrowDown, IconArrowUp, IconArrowsSort } from '@tabler/icons-react';
-
-import classes from './index.module.scss';
+import clsx from 'clsx';
 
 type SortOrder = 'asc' | 'desc';
 
@@ -17,29 +14,41 @@ interface ComponentProps {
     firstOrder?: SortOrder;
 }
 
-// Clicks cycle through the first order, the other one, then back to the list default ('').
+const ARIA_SORT: Record<SortOrder, 'ascending' | 'descending'> = { asc: 'ascending', desc: 'descending' };
+
+// Clicks cycle through the first order, the other one, then back to the list default (''). DSFR sort button.
 const Component: React.FC<ComponentProps> = ({ children, field, ordering, onChange, firstOrder = 'desc' }) => {
     const order: SortOrder | null = ordering === field ? 'asc' : ordering === `-${field}` ? 'desc' : null;
     const toOrdering = (sortOrder: SortOrder) => (sortOrder === 'asc' ? field : `-${field}`);
+    const otherOrder: SortOrder = firstOrder === 'asc' ? 'desc' : 'asc';
 
     let next: string;
+    let actionLabel: string;
     if (order === null) {
         next = toOrdering(firstOrder);
+        actionLabel = firstOrder === 'asc' ? 'Trier par ordre croissant' : 'Trier par ordre décroissant';
     } else if (order === firstOrder) {
-        next = toOrdering(firstOrder === 'asc' ? 'desc' : 'asc');
+        next = toOrdering(otherOrder);
+        actionLabel = otherOrder === 'asc' ? 'Trier par ordre croissant' : 'Trier par ordre décroissant';
     } else {
         next = '';
+        actionLabel = 'Retirer le tri';
     }
 
-    const Icon = order === 'asc' ? IconArrowUp : order === 'desc' ? IconArrowDown : IconArrowsSort;
-
     return (
-        <Table.Th aria-sort={order === 'asc' ? 'ascending' : order === 'desc' ? 'descending' : 'none'}>
-            <UnstyledButton className={classes.button} onClick={() => onChange(next)}>
+        <th scope="col" aria-sort={order ? ARIA_SORT[order] : 'none'}>
+            <div className="fr-cell--sort">
                 <span>{children}</span>
-                <Icon size={14} className={order ? classes['icon-active'] : classes.icon} aria-hidden />
-            </UnstyledButton>
-        </Table.Th>
+                <button
+                    type="button"
+                    className={clsx('fr-btn fr-btn--sm', order ? `fr-btn--sort-${order}` : 'fr-btn--sort')}
+                    title={actionLabel}
+                    onClick={() => onChange(next)}
+                >
+                    {actionLabel}
+                </button>
+            </div>
+        </th>
     );
 };
 

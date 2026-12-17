@@ -1,15 +1,16 @@
 import React from 'react';
 
 import { formatOverlapRate, formatRate } from '@/components/admin/DetectionTypeOverlapReport/utils';
+import Loader from '@/components/dsfr/Loader';
+import Tooltip from '@/components/dsfr/Tooltip';
 import { CollectivityTypeChange, CommuneTypeChange } from '@/models/detection-type-overlap-report';
 import {
     TypeChangeCollectivityType,
     TypeChangeRates,
 } from '@/routes/admin/collectivite/CollectiviteList/useTypeChangeRates';
 import { DEFAULT_DATE_FORMAT } from '@/utils/constants';
-import { Group, Loader, Table, Text, Tooltip } from '@mantine/core';
-import { IconInfoCircle } from '@tabler/icons-react';
 import { format } from 'date-fns';
+import classes from './TypeChangeRate.module.scss';
 
 const DEFINITION =
     'Dans le dernier millésime de la commune, parmi les détections situées dans au moins une zone à enjeux, part ' +
@@ -30,17 +31,20 @@ const PLURAL_NAMES: Record<TypeChangeCollectivityType, string> = {
 export const TypeChangeRateHeader: React.FC<{ collectivityType: TypeChangeCollectivityType }> = ({
     collectivityType,
 }) => (
-    <Group gap={4} wrap="nowrap">
+    <span className={classes.header}>
         Fausses superpositions des objets prescrits
         <Tooltip
-            label={collectivityType === 'commune' ? DEFINITION : `${DEFINITION}${STORED_DEFINITION}`}
-            multiline
-            w={360}
-            withArrow
+            label={
+                <span className={classes.definition}>
+                    {collectivityType === 'commune' ? DEFINITION : `${DEFINITION}${STORED_DEFINITION}`}
+                </span>
+            }
         >
-            <IconInfoCircle size={16} style={{ flexShrink: 0 }} />
+            <button type="button" className="fr-btn--tooltip fr-btn">
+                Définition : fausses superpositions des objets prescrits
+            </button>
         </Tooltip>
-    </Group>
+    </span>
 );
 
 const isStored = (row: CommuneTypeChange | CollectivityTypeChange): row is CollectivityTypeChange =>
@@ -49,18 +53,14 @@ const isStored = (row: CommuneTypeChange | CollectivityTypeChange): row is Colle
 const formatYears = ({ firstYear, lastYear }: CollectivityTypeChange) =>
     firstYear === lastYear ? `millésime ${lastYear}` : `millésimes ${firstYear}–${lastYear}`;
 
-const Dimmed: React.FC<{ text: string }> = ({ text }) => (
-    <Text size="sm" c="dimmed">
-        {text}
-    </Text>
-);
+const Dimmed: React.FC<{ text: string }> = ({ text }) => <p className={classes.dimmed}>{text}</p>;
 
 export const TypeChangeRateCell: React.FC<{ uuid: string; typeChangeRates: TypeChangeRates }> = ({
     uuid,
     typeChangeRates: { ratesByUuid, loading },
 }) => {
     if (loading) {
-        return <Loader size="xs" />;
+        return <Loader size="sm" label="Calcul en cours…" />;
     }
 
     const row = ratesByUuid[uuid];
@@ -73,22 +73,20 @@ export const TypeChangeRateCell: React.FC<{ uuid: string; typeChangeRates: TypeC
 
     return (
         <>
-            <Text size="sm" fw={600}>
-                {formatOverlapRate(row.typeChangingCount, row.detectionsCount)}
-            </Text>
-            <Text size="xs" c="dimmed">
+            <p className={classes.rate}>{formatOverlapRate(row.typeChangingCount, row.detectionsCount)}</p>
+            <p className={classes.detail}>
                 {row.typeChangingCount} / {row.detectionsCount} détections,{' '}
                 {isStored(row) ? formatYears(row) : `millésime ${row.year}`}
-            </Text>
+            </p>
             {isStored(row) ? (
-                <Text size="xs" c="dimmed">
+                <p className={classes.detail}>
                     {row.computedCommunesCount < row.communesCount
                         ? `${row.computedCommunesCount} communes calculées sur ${row.communesCount}, `
                         : ''}
                     {row.computedAt // a timestamp: the local day, not the UTC one
                         ? `calculé le ${format(new Date(row.computedAt), DEFAULT_DATE_FORMAT)}`
                         : ''}
-                </Text>
+                </p>
             ) : null}
         </>
     );
@@ -100,29 +98,29 @@ export const TypeChangeRateFooter: React.FC<{ typeChangeRates: TypeChangeRates; 
     labelColSpan,
 }) => {
     if (error) {
-        return <Table.Td colSpan={labelColSpan + 1}>Taux non calculé : {error.message}</Table.Td>;
+        return <td colSpan={labelColSpan + 1}>Taux non calculé : {error.message}</td>;
     }
 
     const rows = communeRates?.communes ?? collectivities;
     if (loading || (!rows && !communeRates)) {
         return (
             <>
-                <Table.Td colSpan={labelColSpan}>Moyenne</Table.Td>
-                <Table.Td>
-                    <Loader size="xs" />
-                </Table.Td>
+                <td colSpan={labelColSpan}>Moyenne</td>
+                <td>
+                    <Loader size="sm" label="Calcul en cours…" />
+                </td>
             </>
         );
     }
 
     if (!rows && communeRates) {
         return (
-            <Table.Td colSpan={labelColSpan + 1}>
-                <Text size="sm" c="dimmed">
+            <td colSpan={labelColSpan + 1}>
+                <p className={classes.dimmed}>
                     Les fausses superpositions sont calculées pour {communeRates.maxCommunes} communes au plus : affinez
                     la recherche ({communeRates.communesCount} communes).
-                </Text>
-            </Table.Td>
+                </p>
+            </td>
         );
     }
 
@@ -135,14 +133,12 @@ export const TypeChangeRateFooter: React.FC<{ typeChangeRates: TypeChangeRates; 
 
     return (
         <>
-            <Table.Td colSpan={labelColSpan}>
+            <td colSpan={labelColSpan}>
                 Moyenne des {rated.length} {name} ayant des détections (sur {rows?.length ?? 0})
-            </Table.Td>
-            <Table.Td>
-                <Text size="sm" fw={600}>
-                    {average === null ? '—' : formatRate(average)}
-                </Text>
-            </Table.Td>
+            </td>
+            <td>
+                <p className={classes.rate}>{average === null ? '—' : formatRate(average)}</p>
+            </td>
         </>
     );
 };

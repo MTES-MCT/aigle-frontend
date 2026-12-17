@@ -1,5 +1,6 @@
 import { getGeoListEndpoint } from '@/api/endpoints';
 import MultiAutocomplete from '@/components/dsfr/MultiAutocomplete';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { Paginated } from '@/models/data';
 import { CollectivityType, GeoCollectivity, collectivityTypes } from '@/models/geo/_common';
 import { GeoCommune } from '@/models/geo/geo-commune';
@@ -11,7 +12,6 @@ import api from '@/utils/api';
 import { GeoValues, geoZoneToGeoOption } from '@/utils/geojson';
 import { UseFormReturnType } from '@mantine/form';
 import { useDebouncedValue } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import classes from './index.module.scss';
@@ -28,7 +28,7 @@ interface GeoCollectivitiesFormValues {
 const FIELD_CONFIG: {
     [key in CollectivityType]: { label: string; placeholder: string; formKey: keyof GeoCollectivitiesFormValues };
 } = {
-    region: { label: 'Regions', placeholder: 'Rechercher une région', formKey: 'regionsUuids' },
+    region: { label: 'Régions', placeholder: 'Rechercher une région', formKey: 'regionsUuids' },
     department: { label: 'Départements', placeholder: 'Rechercher un département', formKey: 'departmentsUuids' },
     epci: { label: 'EPCI', placeholder: 'Rechercher un EPCI', formKey: 'epcisUuids' },
     commune: { label: 'Communes', placeholder: 'Rechercher une commune', formKey: 'communesUuids' },
@@ -238,8 +238,8 @@ const Component = <T extends GeoCollectivitiesFormValues>({
             setRawModes((prev) => ({ ...prev, [collectivityType]: true }));
         } catch {
             // Stay in normal mode so no selection is lost.
-            notifications.show({
-                color: 'red',
+            notify({
+                type: 'error',
                 title: 'Erreur',
                 message: 'Impossible de charger les codes, veuillez réessayer.',
             });
@@ -279,22 +279,22 @@ const Component = <T extends GeoCollectivitiesFormValues>({
 
             const label = FIELD_CONFIG[collectivityType].label.toLowerCase();
             if (rejected.length) {
-                notifications.show({
-                    color: 'orange',
+                notify({
+                    type: 'warning',
                     title: 'Certains codes ont été ignorés',
                     message: `${matched.length} ${label} importé(es), codes non reconnus : ${rejected.join(', ')}`,
                 });
             } else {
-                notifications.show({
-                    color: 'green',
+                notify({
+                    type: 'success',
                     title: 'Codes importés',
                     message: `${matched.length} ${label} importé(es)`,
                 });
             }
         } catch {
             // Stay in raw mode so the input is preserved and the user can retry.
-            notifications.show({
-                color: 'red',
+            notify({
+                type: 'error',
                 title: 'Erreur',
                 message: 'Impossible de résoudre les codes, veuillez réessayer.',
             });
@@ -327,12 +327,11 @@ const Component = <T extends GeoCollectivitiesFormValues>({
                             placeholder={RAW_PLACEHOLDER[collectivityType]}
                             disabled={!!disabledReason}
                             value={rawInputs[collectivityType]}
-                            onChange={(event) =>
-                                setRawInputs((prev) => ({
-                                    ...prev,
-                                    [collectivityType]: event.currentTarget.value,
-                                }))
-                            }
+                            onChange={(event) => {
+                                // read now: the updater runs later, when React has reset currentTarget
+                                const value = event.currentTarget.value;
+                                setRawInputs((prev) => ({ ...prev, [collectivityType]: value }));
+                            }}
                         />
                     </div>
                 ) : (

@@ -1,0 +1,31 @@
+// the title wraps, the « ? » stays on its last line
+.header {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: flex-end;
+}
+
+.definition {
+    display: block;
+    max-width: 22rem;
+    font-weight: 400;
+}
+
+.rate.rate {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.detail.detail,
+.dimmed.dimmed {
+    margin: 0;
+    color: var(--text-mention-grey);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+}
+
+.dimmed.dimmed {
+    font-size: 0.875rem;
+}

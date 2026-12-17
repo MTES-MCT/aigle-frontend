@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 
 import { detectionTypeOverlapReportEndpoints, getGeoDetailEndpoint } from '@/api/endpoints';
 import Map from '@/components/Map';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import DetectionTypeOverlapReportTable from '@/components/admin/DetectionTypeOverlapReport';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { Paginated } from '@/models/data';
 import { DetectionTypeOverlapReport } from '@/models/detection-type-overlap-report';
@@ -14,9 +16,7 @@ import { CollectivityType, GeoCollectivity, GeoCollectivityDetail, collectivityT
 import { MapTileSetLayer } from '@/models/map-layer';
 import api, { ApiError } from '@/utils/api';
 import { COLLECTIVITY_TYPES_NAMES_MAP, TILES_URL_FALLBACK } from '@/utils/constants';
-import { Button, Card, Text, TextInput } from '@mantine/core';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
-import { IconWorldPlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
 import { formatISO } from 'date-fns';
 import { Geometry } from 'geojson';
@@ -64,8 +64,8 @@ const MapPreview: React.FC<MapPreviewProps> = ({ name, geometry }) => {
     ];
 
     return (
-        <Card withBorder className={classes['map-preview-container']}>
-            <h2>Aperçu des limites</h2>
+        <section className={classes.section}>
+            <h2 className="fr-h5">Aperçu des limites</h2>
             <div className={classes['map-preview-content']}>
                 <Map
                     displayDetections={false}
@@ -75,7 +75,7 @@ const MapPreview: React.FC<MapPreviewProps> = ({ name, geometry }) => {
                     fitBoundsFirstLayer={true}
                 />
             </div>
-        </Card>
+        </section>
     );
 };
 
@@ -91,25 +91,29 @@ const OverlapReport: React.FC<{ geoZoneUuid: string }> = ({ geoZoneUuid }) => {
 
     let body: React.ReactNode;
     if (isLoading) {
-        body = <Loader />;
+        body = <Loader block />;
     } else if (error) {
-        body = <ErrorCard>{error.message}</ErrorCard>;
+        body = (
+            <Alert type="error" title="Le rapport n’a pas pu être chargé" role="alert">
+                {error.message}
+            </Alert>
+        );
     } else if (!data?.results.length) {
         body = (
-            <Text size="sm" c="dimmed">
+            <p className={classes.empty}>
                 Aucun rapport : il est calculé à la fin de chaque import de détections ou de zones à enjeux de la
                 collectivité.
-            </Text>
+            </p>
         );
     } else {
         body = <DetectionTypeOverlapReportTable report={data.results[0]} />;
     }
 
     return (
-        <Card withBorder className={classes['overlap-report-container']}>
-            <h2>Superpositions de types</h2>
+        <section className={classes.section}>
+            <h2 className="fr-h5">Superpositions de types</h2>
             {body}
-        </Card>
+        </section>
     );
 };
 
@@ -167,22 +171,20 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, collectivityType, geom
     return (
         <form onSubmit={form.onSubmit(handleSubmit)}>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>Modifier {COLLECTIVITY_TYPES_NAMES_MAP[collectivityType]}</h1>
+            <h1 className="fr-h3 fr-mb-4w">Modifier {COLLECTIVITY_TYPES_NAMES_MAP[collectivityType]}</h1>
             {error ? (
-                <ErrorCard>
-                    <p>Voir les indications ci-dessous pour plus d&apos;info</p>
-                </ErrorCard>
+                <Alert type="error" title="L’enregistrement a échoué" role="alert" className="fr-mb-3w">
+                    <p>Corrigez les champs signalés ci-dessous.</p>
+                </Alert>
             ) : null}
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label="Nom de la collectivité"
                 placeholder="Ma collectivité"
                 key={form.key('name')}
                 {...form.getInputProps('name')}
             />
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label={COLLECTIVITY_TYPE_CODE_NAME_MAP[collectivityType]}
                 placeholder="12345"
@@ -194,31 +196,30 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, collectivityType, geom
             {mapPreviewShowed ? (
                 <MapPreview name={form.getValues().name} geometry={geometry} />
             ) : (
-                <Button variant="light" fullWidth mt="md" onClick={() => setMapPreviewShowed(true)}>
-                    Voir l&apos;apperçu (carte)
-                </Button>
+                <button
+                    type="button"
+                    className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-map-pin-2-line"
+                    onClick={() => setMapPreviewShowed(true)}
+                >
+                    Voir l&apos;aperçu (carte)
+                </button>
             )}
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
-                    to={buildPath(backUrl)}
-                >
+            <AdminFormActions>
+                <Link className="fr-btn fr-btn--secondary" to={buildPath(backUrl)}>
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
                     type="submit"
-                    leftSection={<IconWorldPlus />}
+                    disabled={mutation.status === 'pending'}
+                    aria-busy={mutation.status === 'pending' || undefined}
                 >
-                    Modifier {COLLECTIVITY_TYPES_NAMES_MAP[collectivityType]}
-                </Button>
-            </div>
+                    {mutation.status === 'pending'
+                        ? 'Enregistrement…'
+                        : `Modifier ${COLLECTIVITY_TYPES_NAMES_MAP[collectivityType]}`}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -242,11 +243,15 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ collectivityType, uuid,
     });
 
     if (isLoading || !initialValues) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="La collectivité n’a pas pu être chargée" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return (

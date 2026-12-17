@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
 
 import { customZoneEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import { trackAdminFormRejectedByServer } from '@/components/admin/tracking';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import InfoCard from '@/components/ui/InfoCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import ColorInput from '@/components/dsfr/ColorInput';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import Textarea from '@/components/dsfr/Textarea';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useAuth } from '@/store/slices/auth';
 import api, { ApiError } from '@/utils/api';
-import { Button, ColorInput, TextInput, Textarea } from '@mantine/core';
 import { UseFormReturnType, useForm } from '@mantine/form';
-import { IconHexagonalPrismPlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 
@@ -86,15 +87,14 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
     return (
         <form onSubmit={form.onSubmit(handleSubmit)}>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
             {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
             {readOnly ? (
-                <InfoCard withCloseButton={false}>
-                    <p>Seule l&apos;équipe Aigle peut créer ou modifier une catégorie de zones.</p>
-                </InfoCard>
+                <Alert type="info" small className="fr-mb-3w">
+                    Seule l&apos;équipe Aigle peut créer ou modifier une catégorie de zones.
+                </Alert>
             ) : null}
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 disabled={readOnly}
                 label="Nom de la catégorie"
@@ -102,27 +102,24 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
                 key={form.key('name')}
                 {...form.getInputProps('name')}
             />
-            <TextInput
-                mt="md"
+            <Input
                 disabled={readOnly}
                 label="Nom court de la catégorie"
                 placeholder="Cat"
                 key={form.key('nameShort')}
                 {...form.getInputProps('nameShort')}
+                // the API sends null for a category without one
+                value={form.values.nameShort ?? ''}
             />
             <Textarea
-                mt="md"
                 label="Description"
-                description="Texte indicatif affiché sous la couche dans le panneau « Couches » de la carte"
+                hint="Texte indicatif affiché sous la couche dans le panneau « Couches » de la carte"
                 placeholder="Texte indicatif sur la couche si nécessaire."
-                autosize
-                minRows={2}
-                maxRows={6}
+                rows={3}
                 key={form.key('description')}
                 {...form.getInputProps('description')}
             />
             <ColorInput
-                mt="md"
                 withAsterisk
                 disabled={readOnly}
                 label="Couleur de la catégorie"
@@ -131,26 +128,19 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }: FormProps) => {
                 {...form.getInputProps('color')}
             />
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
-                    to={buildPath(BACK_URL)}
-                >
+            <AdminFormActions>
+                <Link className="fr-btn fr-btn--secondary" to={buildPath(BACK_URL)}>
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending' || readOnly}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
                     type="submit"
-                    leftSection={<IconHexagonalPrismPlus />}
+                    disabled={mutation.status === 'pending' || readOnly}
+                    aria-busy={mutation.status === 'pending' || undefined}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {mutation.status === 'pending' ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -190,11 +180,15 @@ const ComponentInner: React.FC<ComponentInnerProps> = ({ uuid }) => {
     });
 
     if (isLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="La catégorie n’a pas pu être chargée" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form uuid={uuid} initialValues={data || EMPTY_FORM_VALUES} />;

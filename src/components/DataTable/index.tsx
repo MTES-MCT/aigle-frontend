@@ -1,26 +1,16 @@
-import React, { ReactElement, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
 
-import SoloAccordion from '@/components/SoloAccordion';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import CopyButton from '@/components/dsfr/CopyButton';
+import Loader from '@/components/dsfr/Loader';
+import Pagination from '@/components/dsfr/Pagination';
+import Select from '@/components/dsfr/Select';
+import Table from '@/components/dsfr/Table';
 import { Paginated, Uuided } from '@/models/data';
 import { PAGINATION_OFFSET_LIMIT_INITIAL_VALUE, PaginationOffsetLimit } from '@/models/table';
 import api from '@/utils/api';
 import { scrollBelowHeader } from '@/utils/html';
 import { getPaginationPage } from '@/utils/pagination';
-import {
-    ActionIcon,
-    CopyButton,
-    Flex,
-    LoadingOverlay,
-    Loader as MantineLoader,
-    Pagination,
-    Select,
-    Table,
-    TableProps,
-    Tooltip,
-} from '@mantine/core';
-import { IconCheck, IconCopy, IconRefresh } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import classes from './index.module.scss';
@@ -55,56 +45,33 @@ const selectValueToInterval = (value: string | null): number | false => {
 
 const LIMITS: (typeof PAGINATION_OFFSET_LIMIT_INITIAL_VALUE.limit)[] = [5, 10, 20, 50];
 
-const CopyUuidButton: React.FC<{ uuid: string }> = ({ uuid }) => (
-    <CopyButton value={uuid}>
-        {({ copied, copy }) => (
-            <Tooltip label={copied ? 'Copié !' : uuid} withArrow>
-                <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    size="sm"
-                    aria-label="Copier l'identifiant"
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        copy();
-                    }}
-                >
-                    {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-                </ActionIcon>
-            </Tooltip>
-        )}
-    </CopyButton>
-);
-
 interface ComponentProps<T_DATA extends Uuided, T_FILTER extends object | undefined> {
     endpoint: string;
     filter?: T_FILTER;
-    SoloAccordion?: ReactElement<typeof SoloAccordion>;
-    tableHeader: ReactElement<typeof Table.Th>[];
+    // the list's filters (`AdminFilters`), above the table
+    filters?: ReactNode;
+    // `<th scope="col">` cells (or `SortableTh`)
+    tableHeader: ReactNode[];
     tableBodyRenderFns: ((item: T_DATA) => React.ReactNode)[];
     // The cells of a footer row under the results (the copy-uuid column excluded).
     tableFooter?: React.ReactNode;
     onItemClick?: (item: T_DATA) => void;
     queryEnabled?: boolean;
     paginated?: boolean;
-    layout?: TableProps['layout'];
+    layout?: 'fixed' | 'auto';
     // Admin-only: prepends a column with a copy-to-clipboard button for each item's uuid.
     showCopyUuidCol?: boolean;
     getExpandedContent?: (item: T_DATA) => React.ReactNode;
-    striped?: boolean;
-    highlightOnHover?: boolean;
     // When defined, renders the auto-refresh picker; value is the initial cadence (snapped to nearest preset).
     refetchInterval?: number | false;
-    // Opt-in: a row the user expands (collapses are not reported), with its 1-based rank in the whole list.
-    onRowExpand?: (item: T_DATA, rank: number) => void;
-    // Opt-in: each result set the table settles on, never the previous page shown while loading.
-    onDataSettled?: (data: T_DATA[]) => void;
+    // read by screen readers: what the table lists
+    caption?: string;
 }
 
 const Component = <T_DATA extends Uuided, T_FILTER extends object | undefined>({
     endpoint,
     filter,
-    SoloAccordion,
+    filters,
     tableHeader,
     tableBodyRenderFns,
     tableFooter,
@@ -114,9 +81,8 @@ const Component = <T_DATA extends Uuided, T_FILTER extends object | undefined>({
     paginated = true,
     layout = 'fixed',
     showCopyUuidCol = false,
-    striped = true,
-    highlightOnHover = true,
     refetchInterval,
+    caption = 'Résultats',
 }: ComponentProps<T_DATA, T_FILTER>) => {
     const [pagination, setPagination] = useState<PaginationOffsetLimit>(PAGINATION_OFFSET_LIMIT_INITIAL_VALUE);
     const tableRef = useRef<HTMLTableElement>(null);
@@ -169,175 +135,195 @@ const Component = <T_DATA extends Uuided, T_FILTER extends object | undefined>({
 
     const paginationPage = getPaginationPage(pagination);
     const colsCount = tableHeader.length + (showCopyUuidCol ? 1 : 0);
+    const rowsInteractive = !!onItemClick || !!getExpandedContent;
+
+    const activateRow = (item: T_DATA) => {
+        onItemClick?.(item);
+
+        if (getExpandedContent) {
+            setRowsExpanded((prev) => {
+                const next = new Set(prev);
+                if (next.has(item.uuid)) {
+                    next.delete(item.uuid);
+                } else {
+                    next.add(item.uuid);
+                }
+                return next;
+            });
+        }
+    };
+
+    let resultsCount: string | null = null;
+    if (paginated && pagination.total != null) {
+        resultsCount = `${pagination.total} résultat${pagination.total > 1 ? 's' : ''}`;
+    } else if (!paginated && data) {
+        resultsCount = `${data.length} résultat${data.length > 1 ? 's' : ''}`;
+    }
+
+    const header = (
+        <>
+            <p className="fr-table__detail" aria-live="polite">
+                {resultsCount}
+            </p>
+            <div className={classes.tools}>
+                {refetchControlShown ? (
+                    <Select
+                        className={classes['refetch-select']}
+                        label="Rafraîchissement auto"
+                        options={REFETCH_INTERVAL_OPTIONS}
+                        value={intervalToSelectValue(userRefetchInterval)}
+                        onChange={(value) => setUserRefetchInterval(selectValueToInterval(value))}
+                    />
+                ) : null}
+                <button
+                    type="button"
+                    className={clsx(
+                        'fr-btn fr-btn--tertiary fr-btn--sm fr-btn--icon-left fr-icon-refresh-line',
+                        isFetching && classes.spinning,
+                    )}
+                    onClick={() => refetch({ cancelRefetch: true })}
+                >
+                    Actualiser
+                </button>
+            </div>
+        </>
+    );
 
     return (
         <>
-            {SoloAccordion ? <div className={classes['filters-section']}>{SoloAccordion}</div> : null}
+            {filters}
 
-            {error ? <ErrorCard className={classes['error-card']}>{error.message}</ErrorCard> : null}
-
-            <div className={classes['table-header']}>
-                <div>
-                    {paginated && pagination.total != null ? (
-                        <p className={classes['table-infos']}>
-                            Nombre de résultats: {Math.min(pagination.limit + pagination.offset, pagination.total)}/
-                            {pagination.total} ({pagination.limit} par page)
-                        </p>
-                    ) : null}
-                </div>
-                <Flex gap="xs" align="flex-end" justify="flex-end">
-                    {refetchControlShown ? (
-                        <Flex gap="xs" align="center" className={classes['refetch-control']} aria-live="polite">
-                            <div className={classes['refetch-loader']}>
-                                {isFetching ? <MantineLoader size="xs" /> : null}
-                            </div>
-                            <Select
-                                label="Rafraîchissement auto"
-                                data={REFETCH_INTERVAL_OPTIONS}
-                                value={intervalToSelectValue(userRefetchInterval)}
-                                onChange={(value) => setUserRefetchInterval(selectValueToInterval(value))}
-                                allowDeselect={false}
-                            />
-                        </Flex>
-                    ) : null}
-                    <ActionIcon
-                        variant="subtle"
-                        onClick={() => refetch({ cancelRefetch: true })}
-                        title="Rafraichir la liste"
-                        size="lg"
-                    >
-                        <IconRefresh />
-                    </ActionIcon>
-                    {paginated ? (
-                        <Select
-                            label="Nombre de lignes"
-                            className={classes['select-limit']}
-                            data={LIMITS.map(String)}
-                            value={String(pagination.limit)}
-                            allowDeselect={false}
-                            onChange={(limit) =>
-                                setPagination((prev) => ({
-                                    ...prev,
-                                    limit: Number(limit),
-                                }))
-                            }
-                        />
-                    ) : null}
-                </Flex>
-            </div>
+            {error ? (
+                <Alert type="error" title="La liste n’a pas pu être chargée" className="fr-mb-3w" role="alert">
+                    {error.message}
+                </Alert>
+            ) : null}
 
             {queryEnabled ? (
-                <div className={classes['table-container']}>
-                    {isLoading ? (
-                        <Loader className={classes.loader} />
-                    ) : (
-                        <>
-                            <Table
-                                highlightOnHover={highlightOnHover}
-                                striped={striped}
-                                className={clsx(classes.table, {
-                                    [classes['items-clickable']]: !!onItemClick,
-                                })}
-                                layout={layout}
-                                ref={tableRef}
-                            >
-                                <Table.Thead>
-                                    <Table.Tr>
-                                        {showCopyUuidCol ? <Table.Th key="copy-uuid" w={48} /> : null}
-                                        {tableHeader}
-                                    </Table.Tr>
-                                </Table.Thead>
+                <Table
+                    caption={caption}
+                    header={header}
+                    busy={isFetching && !isLoading && !refetchControlShown}
+                    tableRef={tableRef}
+                    className={clsx(classes.table, layout === 'fixed' && classes.fixed)}
+                    footerStart={
+                        paginated ? (
+                            <Select
+                                className={classes['limit-select']}
+                                label="Lignes par page"
+                                options={LIMITS.map((limit) => ({ value: String(limit), label: String(limit) }))}
+                                value={String(pagination.limit)}
+                                onChange={(limit) =>
+                                    setPagination((prev) => ({
+                                        ...prev,
+                                        limit: Number(limit) as PaginationOffsetLimit['limit'],
+                                    }))
+                                }
+                            />
+                        ) : null
+                    }
+                    footerMiddle={
+                        paginated && paginationPage && paginationPage.totalPages > 1 ? (
+                            <Pagination
+                                page={paginationPage.currentPage}
+                                totalPages={paginationPage.totalPages}
+                                onChange={(page: number) => {
+                                    setPagination((prev) => ({
+                                        ...prev,
+                                        offset: (page - 1) * prev.limit,
+                                    }));
+                                    scrollBelowHeader(tableRef.current);
+                                }}
+                            />
+                        ) : null
+                    }
+                >
+                    {showCopyUuidCol ? (
+                        // fixed layout sizes columns from here: a width on the th alone is ignored
+                        <colgroup>
+                            <col className={classes['copy-col']} />
+                            {tableHeader.map((_, index) => (
+                                <col key={index} />
+                            ))}
+                        </colgroup>
+                    ) : null}
+                    <thead>
+                        <tr>
+                            {showCopyUuidCol ? (
+                                <th scope="col">
+                                    <span className="fr-sr-only">Identifiant</span>
+                                </th>
+                            ) : null}
+                            {tableHeader}
+                        </tr>
+                    </thead>
 
-                                <Table.Tbody>
-                                    <LoadingOverlay visible={isFetching && !refetchControlShown}>
-                                        <Loader />
-                                    </LoadingOverlay>
-                                    {data?.length === 0 ? (
-                                        <Table.Tr>
-                                            <Table.Td className="empty-results-cell" colSpan={colsCount}>
-                                                Aucun résultat
-                                            </Table.Td>
-                                        </Table.Tr>
+                    <tbody>
+                        {isLoading ? (
+                            <tr>
+                                <td colSpan={colsCount}>
+                                    <Loader block />
+                                </td>
+                            </tr>
+                        ) : null}
+                        {data?.length === 0 ? (
+                            <tr>
+                                <td className={clsx('empty-results-cell', classes.empty)} colSpan={colsCount}>
+                                    Aucun résultat
+                                </td>
+                            </tr>
+                        ) : null}
+                        {data?.map((item) => (
+                            <React.Fragment key={item.uuid}>
+                                <tr
+                                    className={clsx(rowsInteractive && classes['row-clickable'])}
+                                    aria-expanded={getExpandedContent ? rowsExpanded.has(item.uuid) : undefined}
+                                    // keyboard: Enter on the row itself, not on a button or link inside it
+                                    tabIndex={rowsInteractive ? 0 : undefined}
+                                    onKeyDown={
+                                        rowsInteractive
+                                            ? (event) => {
+                                                  if (event.key === 'Enter' && event.target === event.currentTarget) {
+                                                      activateRow(item);
+                                                  }
+                                              }
+                                            : undefined
+                                    }
+                                >
+                                    {showCopyUuidCol ? (
+                                        <td>
+                                            <CopyButton value={item.uuid} />
+                                        </td>
                                     ) : null}
-                                    {data?.map((item) => (
-                                        <React.Fragment key={item.uuid}>
-                                            <Table.Tr
-                                                className={clsx(classes['table-row'], {
-                                                    [classes['row-clickable']]: !!onItemClick || !!getExpandedContent,
-                                                })}
-                                            >
-                                                {showCopyUuidCol ? (
-                                                    <Table.Td>
-                                                        <CopyUuidButton uuid={item.uuid} />
-                                                    </Table.Td>
-                                                ) : null}
-                                                {tableBodyRenderFns.map((renderFn, cellIndex) => (
-                                                    <Table.Td
-                                                        key={cellIndex}
-                                                        onClick={
-                                                            onItemClick || getExpandedContent
-                                                                ? () => {
-                                                                      onItemClick && onItemClick(item);
-
-                                                                      if (getExpandedContent) {
-                                                                          setRowsExpanded((prev) => {
-                                                                              const newSet = new Set(prev);
-                                                                              if (newSet.has(item.uuid)) {
-                                                                                  newSet.delete(item.uuid);
-                                                                              } else {
-                                                                                  newSet.add(item.uuid);
-                                                                              }
-                                                                              return newSet;
-                                                                          });
-                                                                      }
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        {renderFn(item)}
-                                                    </Table.Td>
-                                                ))}
-                                            </Table.Tr>
-                                            {rowsExpanded.has(item.uuid) ? (
-                                                <Table.Tr>
-                                                    <Table.Td colSpan={colsCount}>
-                                                        {getExpandedContent && getExpandedContent(item)}
-                                                    </Table.Td>
-                                                </Table.Tr>
-                                            ) : null}
-                                        </React.Fragment>
+                                    {tableBodyRenderFns.map((renderFn, cellIndex) => (
+                                        <td
+                                            key={cellIndex}
+                                            onClick={rowsInteractive ? () => activateRow(item) : undefined}
+                                        >
+                                            {renderFn(item)}
+                                        </td>
                                     ))}
-                                </Table.Tbody>
-                                {tableFooter && data?.length ? (
-                                    <Table.Tfoot className={classes.footer}>
-                                        <Table.Tr>
-                                            {showCopyUuidCol ? <Table.Td /> : null}
-                                            {tableFooter}
-                                        </Table.Tr>
-                                    </Table.Tfoot>
+                                </tr>
+                                {rowsExpanded.has(item.uuid) ? (
+                                    <tr className={classes.expanded}>
+                                        <td colSpan={colsCount}>{getExpandedContent && getExpandedContent(item)}</td>
+                                    </tr>
                                 ) : null}
-                            </Table>
-                        </>
-                    )}
-                </div>
+                            </React.Fragment>
+                        ))}
+                    </tbody>
+                    {tableFooter && data?.length ? (
+                        <tfoot className={classes.footer}>
+                            <tr>
+                                {showCopyUuidCol ? <td /> : null}
+                                {tableFooter}
+                            </tr>
+                        </tfoot>
+                    ) : null}
+                </Table>
             ) : (
-                <div>Vos données vont s&apos;afficher ici.</div>
+                <p className={classes.placeholder}>Vos données vont s&apos;afficher ici.</p>
             )}
-
-            {paginated && paginationPage ? (
-                <Pagination
-                    className={classes.pagination}
-                    value={paginationPage.currentPage}
-                    onChange={(page: number) => {
-                        setPagination((prev) => ({
-                            ...prev,
-                            offset: (page - 1) * prev.limit,
-                        }));
-                        scrollBelowHeader(tableRef.current);
-                    }}
-                    total={paginationPage.totalPages}
-                />
-            ) : null}
         </>
     );
 };

@@ -1,3 +1,12 @@
 .command-help {
     font-style: italic;
 }
+
+.muted {
+    color: var(--text-mention-grey);
+}
+
+.json textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+}

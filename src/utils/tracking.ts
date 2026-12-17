@@ -19,6 +19,7 @@ export const TRACKING_CATEGORIES = {
     support: 'Support',
     admin: 'Administration',
     controlPlan: 'Plan de contrôle',
+    siteModal: 'Modale d’information',
 } as const;
 
 export type SignalementSource =

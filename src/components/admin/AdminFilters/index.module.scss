@@ -1,0 +1,22 @@
+.filters {
+    margin-bottom: 1.5rem;
+}
+
+.title {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+/* fields side by side, as many columns as fit; a field group (checkboxes) takes one column */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: 0 2rem;
+    align-items: start;
+
+    /* DSFR fields carry their own bottom margin; the grid gap replaces it */
+    > * {
+        margin-top: 0;
+    }
+}

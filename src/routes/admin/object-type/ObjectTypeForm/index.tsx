@@ -1,20 +1,24 @@
 import React, { useState } from 'react';
 
 import { objectTypeEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
+import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import ColorInput from '@/components/dsfr/ColorInput';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import NumberInput from '@/components/dsfr/NumberInput';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { ObjectType, ObjectTypeDetail } from '@/models/object-type';
 import api, { ApiError } from '@/utils/api';
-import { Button, ColorInput, NumberInput, TextInput } from '@mantine/core';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
-import { IconCubePlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 
 const BACK_URL = '/admin/object-types';
+const FORM_FIELD_NAMES = ['name', 'color', 'prescriptionDurationYears'] as const;
 
 interface FormValues {
     name: string;
@@ -44,11 +48,13 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }) => {
     const { navigate, buildPath } = useFilterNavigation();
 
     const form: UseFormReturnType<FormValues> = useForm({
-        mode: 'uncontrolled',
         initialValues,
         validate: {
             name: isNotEmpty('Le nom du type est requis'),
             color: isNotEmpty('La couleur du type est requise'),
+            // the former field refused a minus sign; a native number field takes it
+            prescriptionDurationYears: (value) =>
+                typeof value === 'number' && value < 0 ? 'La durée de prescription doit être positive' : null,
         },
     });
 
@@ -72,62 +78,47 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }) => {
 
     const label = uuid ? "Modifier un type d'objet" : "Ajouter un type d'objet";
 
+    const pending = mutation.status === 'pending';
+
     return (
-        <form onSubmit={form.onSubmit(handleSubmit)}>
+        <form onSubmit={form.onSubmit(handleSubmit)} noValidate>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
-            {error ? (
-                <ErrorCard>
-                    <p>Voir les indications ci-dessous pour plus d&apos;info</p>
-                </ErrorCard>
-            ) : null}
-            <TextInput
-                mt="md"
-                withAsterisk
-                label="Nom du type d'objet"
-                placeholder="Mon type"
-                key={form.key('name')}
-                {...form.getInputProps('name')}
-            />
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
+            {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
+            <Input withAsterisk label="Nom du type d'objet" placeholder="Mon type" {...form.getInputProps('name')} />
             <ColorInput
-                mt="md"
                 withAsterisk
                 label="Couleur du type d'objet"
+                hint="Code hexadécimal, ou choisissez dans la palette"
                 placeholder="#000000"
-                key={form.key('color')}
                 {...form.getInputProps('color')}
             />
             <NumberInput
-                mt="md"
                 label="Prescription (en années)"
-                description="Laisser vide si la prescription ne s'applique pas à ce type d'objet"
+                hint="Laisser vide si la prescription ne s'applique pas à ce type d'objet"
                 placeholder="5"
                 min={0}
-                allowNegative={false}
-                key={form.key('prescriptionDurationYears')}
+                allowDecimal={false}
                 {...form.getInputProps('prescriptionDurationYears')}
             />
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
+            <AdminFormActions>
+                <Link
+                    className="fr-btn fr-btn--secondary"
                     to={buildPath(BACK_URL)}
+                    aria-disabled={pending || undefined}
                 >
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
                     type="submit"
-                    leftSection={<IconCubePlus />}
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
+                    disabled={pending}
+                    aria-busy={pending || undefined}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {pending ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -159,11 +150,15 @@ const ComponentInner: React.FC = () => {
     });
 
     if (isLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="Le type d'objet n'a pas pu être chargé">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form uuid={uuid} initialValues={initialValues || EMPTY_FORM_VALUES} />;

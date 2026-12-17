@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
 
-import { Button, Group, Modal, Text } from '@mantine/core';
+import Modal from '@/components/dsfr/Modal';
 import { BlockerFunction, useBlocker } from 'react-router-dom';
 
 interface ComponentProps {
@@ -35,20 +35,25 @@ const Component: React.FC<ComponentProps> = ({ isDirty }) => {
             opened={blocker.state === 'blocked'}
             onClose={() => blocker.reset?.()}
             title="Modifications non enregistrées"
-            centered
+            footer={
+                <ul className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
+                    <li>
+                        <button type="button" className="fr-btn" onClick={() => blocker.proceed?.()}>
+                            Quitter sans enregistrer
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" className="fr-btn fr-btn--secondary" onClick={() => blocker.reset?.()}>
+                            Rester sur la page
+                        </button>
+                    </li>
+                </ul>
+            }
         >
-            <Text size="sm">
+            <p>
                 Les modifications de ce formulaire n’ont pas été enregistrées : elles seront perdues si vous quittez la
                 page.
-            </Text>
-            <Group mt="lg" justify="flex-end">
-                <Button variant="outline" onClick={() => blocker.reset?.()}>
-                    Rester sur la page
-                </Button>
-                <Button color="red" onClick={() => blocker.proceed?.()}>
-                    Quitter sans enregistrer
-                </Button>
-            </Group>
+            </p>
         </Modal>
     );
 };

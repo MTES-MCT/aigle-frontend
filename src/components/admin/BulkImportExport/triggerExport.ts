@@ -1,6 +1,6 @@
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { ApiError, apiFetchRaw } from '@/utils/api';
 import { triggerDownload } from '@/utils/download';
-import { notifications } from '@mantine/notifications';
 
 export const triggerExport = async (endpoint: string, fallbackName: string, params?: Record<string, unknown>) => {
     try {
@@ -12,10 +12,10 @@ export const triggerExport = async (endpoint: string, fallbackName: string, para
         triggerDownload(blob, filename);
     } catch (err) {
         const apiErr = err as ApiError;
-        notifications.show({
-            title: 'Erreur',
+        notify({
+            type: 'error',
+            title: 'Le téléchargement a échoué',
             message: apiErr?.message || "Erreur lors de l'export",
-            color: 'red',
         });
     }
 };

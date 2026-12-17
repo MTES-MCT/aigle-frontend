@@ -1,7 +1,7 @@
 @use '@/constants.scss' as constants;
 
-// wider than the DSFR container: the admin tables need the room
-$content-max-width: var(--mantine-breakpoint-xl);
+/* wider than the DSFR container: the admin tables need the room */
+$content-max-width: 88em;
 
 .main {
     padding: constants.$content-padding;
@@ -14,10 +14,10 @@ $content-max-width: var(--mantine-breakpoint-xl);
     margin: 0 auto;
 }
 
-// the nav row lines up with the page content (DSFR pulls its first link back by its padding); below 992px
-// it is the menu modal, left as DSFR draws it
+/* the nav row lines up with the page content (DSFR pulls its first link back by its padding); below 992px */
+/* it is the menu modal, left as DSFR draws it */
 @media (min-width: 62em) {
-    .nav-container:global(.fr-container) {
+    .nav-container[class~='fr-container'] {
         max-width: calc(#{$content-max-width} + 2 * #{constants.$content-padding});
         padding-right: constants.$content-padding;
         padding-left: constants.$content-padding;

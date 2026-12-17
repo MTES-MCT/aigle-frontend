@@ -2,16 +2,16 @@ import React from 'react';
 
 import { dataDeploymentEndpoints } from '@/api/endpoints/admin';
 import DataTable from '@/components/DataTable';
-import borderedClasses from '@/components/DataTable/borderedContainer.module.scss';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { DataDeploymentPlan } from '@/models/data-deployment';
-import { ActionIcon, Badge, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconChevronDown } from '@tabler/icons-react';
+import clsx from 'clsx';
 import DeployDataButton from './DeployDataButton';
-import { BatchesTable, ZaeLayersTable } from './DeploymentTables';
-import { DeployStatusBadge, ID_COLUMN_WIDTH, SearchInput } from './shared';
+import { BatchesTable, NestedTable, Section, ZaeLayersTable } from './DeploymentTables';
+import classes from './index.module.scss';
+import { DeployStatusBadge, RowToggle, SearchInput } from './shared';
+import { GEOZONE_SEARCH_MATCHES } from './utils';
 
 interface DataFilter {
     q: string;
@@ -22,12 +22,12 @@ const DATA_FILTER_INITIAL_VALUE: DataFilter = {
 };
 
 // ML pipeline statuses (plan and run); an unknown one is shown as is
-const PIPELINE_STATUS: Record<string, { label: string; color: string }> = {
-    pending: { label: 'En attente', color: 'orange' },
-    running: { label: 'En cours', color: 'blue' },
-    done: { label: 'Terminé', color: 'green' },
-    error: { label: 'Erreur', color: 'red' },
-    failed: { label: 'Erreur', color: 'red' },
+const PIPELINE_STATUS: Record<string, { label: string; className: string }> = {
+    pending: { label: 'En attente', className: 'fr-badge--no-icon' },
+    running: { label: 'En cours', className: 'fr-badge--info' },
+    done: { label: 'Terminé', className: 'fr-badge--success' },
+    error: { label: 'Erreur', className: 'fr-badge--error' },
+    failed: { label: 'Erreur', className: 'fr-badge--error' },
 };
 
 const PipelineStatusBadge: React.FC<{ status: string | null }> = ({ status }) => {
@@ -36,9 +36,9 @@ const PipelineStatusBadge: React.FC<{ status: string | null }> = ({ status }) =>
     }
     const known = PIPELINE_STATUS[status.toLowerCase()];
     return (
-        <Badge variant="light" color={known?.color ?? 'gray'}>
+        <p className={clsx('fr-badge fr-badge--sm', known?.className ?? 'fr-badge--no-icon')}>
             {known?.label ?? status}
-        </Badge>
+        </p>
     );
 };
 
@@ -55,72 +55,63 @@ const GEOZONE_TYPES: Record<string, string> = {
 
 const GeozoneCell: React.FC<{ plan: DataDeploymentPlan }> = ({ plan }) =>
     plan.geozoneName ? (
-        <div>
-            <Text size="sm">
+        <>
+            <p className="fr-text--sm fr-mb-0">
                 {plan.geozoneName} {plan.geozoneCode ? `(${plan.geozoneCode})` : null}
-            </Text>
+            </p>
             {plan.geozoneType ? (
-                <Text size="xs" c="dimmed">
+                <p className={clsx('fr-text--xs fr-mb-0', classes.muted)}>
                     {GEOZONE_TYPES[plan.geozoneType] ?? plan.geozoneType}
-                </Text>
+                </p>
             ) : null}
-        </div>
+        </>
     ) : (
-        <div>
-            <Text size="sm">{plan.geozoneCode ?? '—'}</Text>
-            <Text size="xs" c="dimmed">
-                Absente de l’application
-            </Text>
-        </div>
+        <>
+            <p className="fr-text--sm fr-mb-0">{plan.geozoneCode ?? '—'}</p>
+            <p className={clsx('fr-text--xs fr-mb-0', classes.muted)}>Absente de l’application</p>
+        </>
     );
 
 const RunsTable: React.FC<{ plan: DataDeploymentPlan }> = ({ plan }) => (
-    <div>
-        <Title order={5} mb="xs">
-            Runs
-        </Title>
-        {plan.runs.length === 0 ? (
-            <Text c="dimmed" size="sm">
-                Aucun run : le plan n’a pas encore été traité par le pipeline.
-            </Text>
-        ) : (
-            <div className={borderedClasses.container}>
-                <Table layout="fixed">
-                    <Table.Thead>
-                        <Table.Tr>
-                            <Table.Th w={ID_COLUMN_WIDTH}>Id</Table.Th>
-                            <Table.Th>Date création</Table.Th>
-                            <Table.Th>Run</Table.Th>
-                            <Table.Th>Type</Table.Th>
-                            <Table.Th>Année image</Table.Th>
-                            <Table.Th>Statut</Table.Th>
-                        </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                        {plan.runs.map((run) => (
-                            <Table.Tr key={run.id}>
-                                <Table.Td>{run.id}</Table.Td>
-                                <Table.Td>{run.createdAt ? <DateInfo date={run.createdAt} /> : '—'}</Table.Td>
-                                <Table.Td style={{ wordBreak: 'break-all' }}>{run.name ?? '—'}</Table.Td>
-                                <Table.Td>{run.type ?? '—'}</Table.Td>
-                                <Table.Td>{run.year ?? '—'}</Table.Td>
-                                <Table.Td>
-                                    <PipelineStatusBadge status={run.status} />
-                                </Table.Td>
-                            </Table.Tr>
-                        ))}
-                    </Table.Tbody>
-                </Table>
-            </div>
-        )}
-    </div>
+    <Section
+        title="Runs"
+        empty="Aucun run : le plan n’a pas encore été traité par le pipeline."
+        isEmpty={plan.runs.length === 0}
+    >
+        <NestedTable caption="Runs" widths={[classes['id-col'], undefined, undefined, undefined, undefined, undefined]}>
+            <thead>
+                <tr>
+                    <th scope="col">Id</th>
+                    <th scope="col">Date création</th>
+                    <th scope="col">Run</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Année image</th>
+                    <th scope="col">Statut</th>
+                </tr>
+            </thead>
+            <tbody>
+                {plan.runs.map((run) => (
+                    <tr key={run.id}>
+                        <td>{run.id}</td>
+                        <td>{run.createdAt ? <DateCell date={run.createdAt} /> : '—'}</td>
+                        <td className={classes.url}>{run.name ?? '—'}</td>
+                        <td>{run.type ?? '—'}</td>
+                        <td>{run.year ?? '—'}</td>
+                        <td>
+                            <PipelineStatusBadge status={run.status} />
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+        </NestedTable>
+    </Section>
 );
 
 const ExpandedContent: React.FC<{ plan: DataDeploymentPlan }> = ({ plan }) => {
     const geozoneId = plan.geozoneId === null ? null : String(plan.geozoneId);
 
     return (
-        <Stack gap="lg" py="md">
+        <div className={classes.expanded}>
             <DeployDataButton
                 label="Déployer le plan"
                 endpoint={geozoneId ? dataDeploymentEndpoints.runPlan(plan.id) : null}
@@ -141,7 +132,7 @@ const ExpandedContent: React.FC<{ plan: DataDeploymentPlan }> = ({ plan }) => {
                 zaeLayers={plan.zaeLayers}
                 zaeEndpoint={(zaeId) => (geozoneId ? dataDeploymentEndpoints.runZae(geozoneId, zaeId) : null)}
             />
-        </Stack>
+        </div>
     );
 };
 
@@ -152,37 +143,55 @@ const Component: React.FC = () => {
         <DataTable<DataDeploymentPlan, DataFilter>
             endpoint={dataDeploymentEndpoints.plans}
             filter={filter}
-            striped={false}
-            highlightOnHover={false}
             layout="auto"
-            SoloAccordion={
-                <SoloAccordion indicatorShown={!!filter.q}>
+            caption="Plans"
+            filters={
+                <AdminFilters active={!!filter.q}>
                     <SearchInput
-                        placeholder="Rechercher un plan, une collectivité, un id…"
+                        label="Rechercher un plan, une collectivité, un id"
                         matches={[
+                            ...GEOZONE_SEARCH_MATCHES,
                             'id du plan, de ses runs ou de ses batches',
-                            ...'nom de run ou de batch',
+                            'nom de run ou de batch',
                             'type (detection, segmentation) ou statut du plan',
                         ]}
                         value={filter.q}
                         onChange={(q) => setFilter((filter) => ({ ...filter, q }))}
                     />
-                </SoloAccordion>
+                </AdminFilters>
             }
             tableHeader={[
-                <Table.Th key="id">Id</Table.Th>,
-                <Table.Th key="createdAt">Date création</Table.Th>,
-                <Table.Th key="geozone">Collectivité</Table.Th>,
-                <Table.Th key="department">Département</Table.Th>,
-                <Table.Th key="type">Type</Table.Th>,
-                <Table.Th key="status">Statut plan</Table.Th>,
-                <Table.Th key="runs">Runs</Table.Th>,
-                <Table.Th key="deployStatus">Statut déploiement</Table.Th>,
-                <Table.Th key="actions" />,
+                <th scope="col" key="id">
+                    Id
+                </th>,
+                <th scope="col" key="createdAt">
+                    Date création
+                </th>,
+                <th scope="col" key="geozone">
+                    Collectivité
+                </th>,
+                <th scope="col" key="department">
+                    Département
+                </th>,
+                <th scope="col" key="type">
+                    Type
+                </th>,
+                <th scope="col" key="status">
+                    Statut plan
+                </th>,
+                <th scope="col" key="runs">
+                    Runs
+                </th>,
+                <th scope="col" key="deployStatus">
+                    Statut déploiement
+                </th>,
+                <th scope="col" key="actions">
+                    <span className="fr-sr-only">Détail</span>
+                </th>,
             ]}
             tableBodyRenderFns={[
                 (item: DataDeploymentPlan) => item.id,
-                (item: DataDeploymentPlan) => <DateInfo date={item.createdAt} />,
+                (item: DataDeploymentPlan) => <DateCell date={item.createdAt} />,
                 (item: DataDeploymentPlan) => <GeozoneCell plan={item} />,
                 (item: DataDeploymentPlan) =>
                     item.departmentCode ? `${item.departmentName ?? ''} (${item.departmentCode})`.trim() : '—',
@@ -190,13 +199,7 @@ const Component: React.FC = () => {
                 (item: DataDeploymentPlan) => <PipelineStatusBadge status={item.status} />,
                 (item: DataDeploymentPlan) => item.runs.length,
                 (item: DataDeploymentPlan) => <DeployStatusBadge status={item.deployStatus} />,
-                () => (
-                    <Tooltip label="Afficher les runs, batches et zones à enjeux">
-                        <ActionIcon variant="subtle">
-                            <IconChevronDown size={16} />
-                        </ActionIcon>
-                    </Tooltip>
-                ),
+                () => <RowToggle label="Afficher les runs, batches et zones à enjeux" />,
             ]}
             getExpandedContent={(item: DataDeploymentPlan) => <ExpandedContent plan={item} />}
         />

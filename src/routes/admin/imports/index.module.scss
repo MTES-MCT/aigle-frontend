@@ -1,0 +1,81 @@
+// the nested tables of an expanded row: full width, ids in narrow columns (`<colgroup>`)
+.nested.nested {
+    margin-bottom: 0;
+
+    [class~='fr-table__content'] table {
+        width: 100%;
+        table-layout: fixed;
+    }
+}
+
+.id-col {
+    width: 5.5rem;
+}
+
+.actions-col {
+    width: 15rem;
+}
+
+.section-title {
+    margin-bottom: 0.5rem;
+}
+
+.empty {
+    margin: 0;
+    color: var(--text-mention-grey);
+}
+
+.url {
+    word-break: break-all;
+}
+
+// the expanded content of a row: its blocks one under the other
+.expanded {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    padding: 1rem 0;
+}
+
+// the buttons of a row, on its right edge
+.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+}
+
+// the toggle of an expandable row: the chevron turns when the row is open
+.toggle::before {
+    transition: transform 0.2s ease;
+
+    tr[aria-expanded='true'] & {
+        transform: rotate(180deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toggle::before {
+        transition: none;
+    }
+}
+
+.muted {
+    color: var(--text-mention-grey);
+}
+
+.modal-body {
+    > * + * {
+        margin-top: 1rem;
+    }
+
+    ul {
+        margin-top: 0.5rem;
+    }
+}
+
+.select-all.select-all {
+    /* under the checkboxes, its text on their labels’ edge (the DSFR fieldset ends with a bottom margin) */
+    margin-top: -1.25rem;
+    margin-left: -0.75rem;
+}

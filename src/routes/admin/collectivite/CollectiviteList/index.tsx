@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react';
 
+import AdminFilters from '@/components/admin/AdminFilters';
 import AdminTabs, { AdminTab } from '@/components/admin/AdminTabs';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
+import Input from '@/components/dsfr/Input';
+import Tooltip from '@/components/dsfr/Tooltip';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { CollectivityType, GeoCollectivity, collectivityTypes } from '@/models/geo/_common';
@@ -18,9 +20,8 @@ import {
     TypeChangeCollectivityType,
     useTypeChangeRates,
 } from '@/routes/admin/collectivite/CollectiviteList/useTypeChangeRates';
-import { COLLECTIVITY_TYPES_ENDPOINTS_MAP, COLLECTIVITY_TYPES_NAMES_MAP } from '@/utils/constants';
-import { ActionIcon, Group, Input, Table, Tooltip } from '@mantine/core';
-import { IconBuildingCommunity, IconBuildingEstate, IconMap2, IconSearch } from '@tabler/icons-react';
+import { COLLECTIVITY_TYPES_ENDPOINTS_MAP } from '@/utils/constants';
+import classes from './index.module.scss';
 
 // A collectivity type usable as a parent filter — every level but the deepest one.
 type ParentType = Exclude<CollectivityType, 'commune'>;
@@ -42,13 +43,13 @@ const PARENT_TYPES: Record<CollectivityType, ParentType[]> = {
 // Row shortcut: jump to the child tab, pre-filtered on the clicked row.
 const DRILL_DOWNS: Record<
     CollectivityType,
-    { target: CollectivityType; parent: ParentType; Icon: typeof IconMap2; tooltip: string }[]
+    { target: CollectivityType; parent: ParentType; icon: string; tooltip: string }[]
 > = {
     region: [
         {
             target: 'department',
             parent: 'region',
-            Icon: IconMap2,
+            icon: 'fr-icon-road-map-line',
             tooltip: 'Voir les départements de cette région',
         },
     ],
@@ -56,13 +57,13 @@ const DRILL_DOWNS: Record<
         {
             target: 'epci',
             parent: 'department',
-            Icon: IconBuildingCommunity,
+            icon: 'fr-icon-community-line',
             tooltip: 'Voir les EPCI de ce département',
         },
         {
             target: 'commune',
             parent: 'department',
-            Icon: IconBuildingEstate,
+            icon: 'fr-icon-home-4-line',
             tooltip: 'Voir les communes de ce département',
         },
     ],
@@ -70,11 +71,18 @@ const DRILL_DOWNS: Record<
         {
             target: 'commune',
             parent: 'epci',
-            Icon: IconBuildingEstate,
+            icon: 'fr-icon-home-4-line',
             tooltip: 'Voir les communes de cet EPCI',
         },
     ],
     commune: [],
+};
+
+const TYPE_LABELS: Record<CollectivityType, { tab: string; search: string; caption: string }> = {
+    region: { tab: 'Régions', search: 'Rechercher une région', caption: 'Régions' },
+    department: { tab: 'Départements', search: 'Rechercher un département', caption: 'Départements' },
+    epci: { tab: 'EPCI', search: 'Rechercher un EPCI', caption: 'EPCI' },
+    commune: { tab: 'Communes', search: 'Rechercher une commune', caption: 'Communes' },
 };
 
 interface DataFilter {
@@ -136,17 +144,20 @@ const Component: React.FC = () => {
 
         return {
             value: type,
-            label: COLLECTIVITY_TYPES_NAMES_MAP[type],
+            label: TYPE_LABELS[type].tab,
             content: (
                 <DataTable<GeoCollectivity, typeof apiFilter>
                     endpoint={COLLECTIVITY_TYPES_ENDPOINTS_MAP[type]}
                     showCopyUuidCol
                     filter={apiFilter}
-                    SoloAccordion={
-                        <SoloAccordion indicatorShown={filterActive}>
+                    caption={TYPE_LABELS[type].caption}
+                    filters={
+                        <AdminFilters active={filterActive}>
                             <Input
-                                placeholder={`Rechercher ${COLLECTIVITY_TYPES_NAMES_MAP[type]} (plusieurs : séparer par des virgules)`}
-                                leftSection={<IconSearch size={16} />}
+                                label={TYPE_LABELS[type].search}
+                                hint="Plusieurs : séparer par des virgules"
+                                type="search"
+                                placeholder="Nom ou code"
                                 value={filter.q}
                                 onChange={(event) => {
                                     const value = event.currentTarget.value;
@@ -171,23 +182,31 @@ const Component: React.FC = () => {
                                     />
                                 );
                             })}
-                        </SoloAccordion>
+                        </AdminFilters>
                     }
                     tableHeader={[
-                        <Table.Th key="code">Code</Table.Th>,
-                        <Table.Th key="name">Nom</Table.Th>,
+                        <th scope="col" key="code">
+                            Code
+                        </th>,
+                        <th scope="col" key="name">
+                            Nom
+                        </th>,
                         ...(drillDowns.length
                             ? [
-                                  <Table.Th key="drill-downs" w={44 * drillDowns.length + 16}>
+                                  <th
+                                      scope="col"
+                                      key="drill-downs"
+                                      style={{ width: `${3 * drillDowns.length + 2}rem` }}
+                                  >
                                       Voir
-                                  </Table.Th>,
+                                  </th>,
                               ]
                             : []),
                         ...(typeChangeShown
                             ? [
-                                  <Table.Th key="type-change" w={260}>
+                                  <th scope="col" key="type-change" style={{ width: '18rem' }}>
                                       <TypeChangeRateHeader collectivityType={type as TypeChangeCollectivityType} />
-                                  </Table.Th>,
+                                  </th>,
                               ]
                             : []),
                     ]}
@@ -197,24 +216,23 @@ const Component: React.FC = () => {
                         ...(drillDowns.length
                             ? [
                                   (item: GeoCollectivity) => (
-                                      <Group gap="xs" wrap="nowrap">
-                                          {drillDowns.map(({ target, parent, Icon, tooltip }) => (
-                                              <Tooltip key={target} label={tooltip} withArrow>
-                                                  <ActionIcon
-                                                      variant="subtle"
-                                                      color="gray"
-                                                      aria-label={tooltip}
+                                      <span className={classes['drill-downs']}>
+                                          {drillDowns.map(({ target, parent, icon, tooltip }) => (
+                                              <Tooltip key={target} label={tooltip}>
+                                                  <button
+                                                      type="button"
+                                                      className={`fr-btn fr-btn--tertiary-no-outline fr-btn--sm ${icon}`}
                                                       onClick={(event) => {
                                                           // the cell itself opens the edit form
                                                           event.stopPropagation();
                                                           drillDown(target, parent, item.uuid);
                                                       }}
                                                   >
-                                                      <Icon size={16} />
-                                                  </ActionIcon>
+                                                      {tooltip}
+                                                  </button>
                                               </Tooltip>
                                           ))}
-                                      </Group>
+                                      </span>
                                   ),
                               ]
                             : []),
@@ -243,6 +261,7 @@ const Component: React.FC = () => {
     return (
         <LayoutAdminBase title="Liste des collectivités">
             <AdminTabs
+                label="Niveaux de collectivité"
                 tabs={tabs}
                 value={collectivityTypeSelected}
                 onChange={(tab) => setFilter((filter) => ({ ...filter, tab }))}

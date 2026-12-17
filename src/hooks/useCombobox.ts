@@ -13,6 +13,10 @@ interface Options {
     emptyText?: string;
     onQueryChange: (query: string) => void;
     onPick: (option: SuggestionOption) => void;
+    // a list known in advance (no API search): shown as soon as the field is focused or clicked
+    openOnFocus?: boolean;
+    // false: the list stays open after a pick, to pick several in a row (multi-value fields)
+    closeOnPick?: boolean;
 }
 
 /**
@@ -20,20 +24,32 @@ interface Options {
  * field is focused and holds text, closes on Escape, on a pick and when focus or a press lands
  * outside the field and its portalled list.
  */
-export const useCombobox = ({ id, query, options, loading, emptyText, onQueryChange, onPick }: Options) => {
+export const useCombobox = ({
+    id,
+    query,
+    options,
+    loading,
+    emptyText,
+    onQueryChange,
+    onPick,
+    openOnFocus = false,
+    closeOnPick = true,
+}: Options) => {
     const listboxId = `${id}-listbox`;
     const fieldRef = useRef<HTMLDivElement>(null);
     const popupRef = useRef<HTMLDivElement>(null);
     const [focused, setFocused] = useState(false);
 
-    const opened = focused && !!query;
+    const opened = focused && (!!query || openOnFocus);
     const expanded = opened && options.length > 0;
     const message = loading ? 'Recherche en cours…' : emptyText;
     const position = useAnchoredPosition(fieldRef, opened);
 
     const pick = (option: SuggestionOption) => {
         onPick(option);
-        setFocused(false);
+        if (closeOnPick) {
+            setFocused(false);
+        }
     };
     const { activeIndex, onKeyDown: onSuggestionsKeyDown } = useSuggestionsKeyboard(options, expanded, pick);
 
@@ -78,6 +94,8 @@ export const useCombobox = ({ id, query, options, loading, emptyText, onQueryCha
         'aria-controls': listboxId,
         'aria-activedescendant': activeIndex !== -1 ? getSuggestionId(listboxId, activeIndex) : undefined,
         onFocus: () => setFocused(true),
+        // a pick closes the list but leaves the focus in the field: a click opens it again
+        onClick: openOnFocus ? () => setFocused(true) : undefined,
         onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
             if (event.key === 'Escape') {
                 setFocused(false);

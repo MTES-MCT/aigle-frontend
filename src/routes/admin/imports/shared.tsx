@@ -1,76 +1,62 @@
 import React, { useState } from 'react';
 
+import Alert from '@/components/dsfr/Alert';
+import Checkbox from '@/components/dsfr/Checkbox';
+import Input from '@/components/dsfr/Input';
+import Modal from '@/components/dsfr/Modal';
+import NumberInput from '@/components/dsfr/NumberInput';
+import { notify } from '@/components/dsfr/Toaster/notify';
 import { DataDeploymentItemRunResult, DataDeploymentPlanStatus } from '@/models/data-deployment';
 import api, { ApiError } from '@/utils/api';
-import {
-    Alert,
-    Badge,
-    Button,
-    Checkbox,
-    Group,
-    Input,
-    List,
-    Modal,
-    NumberInput,
-    Stack,
-    Text,
-    Tooltip,
-} from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
-import { IconInfoCircle, IconRocket, IconSearch } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import GeozoneSelect from './GeozoneSelect';
+import classes from './index.module.scss';
 import { invalidateDeploymentLists } from './utils';
 
-const DEPLOYMENT_STATUS: Record<DataDeploymentPlanStatus, { label: string; color: string }> = {
-    NOT_DEPLOYED: { label: 'Non déployé', color: 'red' },
-    DEPLOYMENT_RUNNING: { label: 'Déploiement en cours', color: 'orange' },
-    DEPLOYED: { label: 'Déployé', color: 'green' },
-    PARTIALLY_DEPLOYED: { label: 'Partiellement déployé', color: 'yellow' },
-    NO_BATCH: { label: 'Aucun batch', color: 'gray' },
+const DEPLOYMENT_STATUS: Record<DataDeploymentPlanStatus, { label: string; className: string }> = {
+    NOT_DEPLOYED: { label: 'Non déployé', className: 'fr-badge--error' },
+    DEPLOYMENT_RUNNING: { label: 'Déploiement en cours', className: 'fr-badge--info' },
+    DEPLOYED: { label: 'Déployé', className: 'fr-badge--success' },
+    PARTIALLY_DEPLOYED: { label: 'Partiellement déployé', className: 'fr-badge--warning' },
+    NO_BATCH: { label: 'Aucun batch', className: 'fr-badge--no-icon' },
 };
 
-// the nested tables have a fixed layout, which would give an id column an even share of the width
-export const ID_COLUMN_WIDTH = 80;
-
 export const DeployStatusBadge: React.FC<{ status: DataDeploymentPlanStatus }> = ({ status }) => (
-    <Badge color={DEPLOYMENT_STATUS[status].color}>{DEPLOYMENT_STATUS[status].label}</Badge>
+    <p className={clsx('fr-badge fr-badge--sm', DEPLOYMENT_STATUS[status].className)}>
+        {DEPLOYMENT_STATUS[status].label}
+    </p>
 );
 
-// The `q` of the listings. `matches` lists what the API searches, shown in the tooltip.
+// The `q` of the listings. `matches` lists what the API searches, shown under the label.
 export const SearchInput: React.FC<{
     value: string;
     onChange: (value: string) => void;
-    placeholder: string;
+    label: string;
     matches: string[];
-}> = ({ value, onChange, placeholder, matches }) => (
+}> = ({ value, onChange, label, matches }) => (
     <Input
-        placeholder={placeholder}
-        leftSection={<IconSearch size={16} />}
-        rightSectionPointerEvents="all"
-        rightSection={
-            <Tooltip
-                multiline
-                w={280}
-                withArrow
-                label={
-                    <>
-                        Recherche sur :
-                        <List size="xs" c="inherit">
-                            {matches.map((match) => (
-                                <List.Item key={match}>{match}</List.Item>
-                            ))}
-                        </List>
-                    </>
-                }
-            >
-                <IconInfoCircle size={16} aria-label="Champs recherchés" />
-            </Tooltip>
-        }
+        label={label}
+        hint={`Recherche sur : ${matches.join(', ')}.`}
+        type="search"
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
     />
+);
+
+// The chevron of an expandable row: the row itself takes the click (DataTable), the button carries the
+// keyboard focus and the label.
+export const RowToggle: React.FC<{ label: string }> = ({ label }) => (
+    <div className={classes['row-actions']}>
+        <button
+            type="button"
+            className={clsx('fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-arrow-down-s-line', classes.toggle)}
+            title={label}
+        >
+            {label}
+        </button>
+    </div>
 );
 
 // the API's bounds for the imagery year of a batch
@@ -159,18 +145,18 @@ export const ItemDeployButton: React.FC<{
         },
         onSuccess: (result) => {
             close();
-            notifications.show({
+            notify({
+                type: 'success',
                 title: 'Déploiement lancé',
                 message: `${result.queuedCommands.length} commande(s) en file d'attente.`,
-                color: 'green',
             });
             invalidateDeploymentLists(queryClient);
         },
         onError: (error) => {
-            notifications.show({
+            notify({
+                type: 'error',
                 title: 'Erreur lors du déploiement',
                 message: error.body?.detail ?? error.message,
-                color: 'red',
             });
         },
     });
@@ -182,60 +168,89 @@ export const ItemDeployButton: React.FC<{
     // redeploying an already-deployed item without overriding is a guaranteed no-op
     const confirmDisabled =
         (alreadyDeployed && !!overrideLabel && !override) || (pickingGeozone && !geozoneUuid) || yearMissing;
+    const confirmDisabledReason =
+        pickingGeozone && !geozoneUuid
+            ? 'Choisissez une collectivité'
+            : yearMissing
+              ? `Renseignez une année entre ${IMAGERY_YEAR_MIN} et ${IMAGERY_YEAR_MAX}`
+              : confirmDisabled
+                ? 'Activez l’écrasement pour redéployer cet élément'
+                : undefined;
 
     return (
         <>
-            <Button
-                size="compact-sm"
-                variant="light"
-                leftSection={<IconRocket size={14} />}
+            <button
+                type="button"
+                className="fr-btn fr-btn--sm fr-btn--secondary fr-btn--icon-left fr-icon-send-plane-line"
                 onClick={() => openModal(!endpoint)}
                 disabled={disabled}
                 title={!endpoint && !pickGeozoneEndpoint ? 'Aucune collectivité rattachée' : undefined}
             >
                 {alreadyDeployed && overrideLabel ? 'Redéployer' : 'Déployer'}
-            </Button>
+            </button>
             {endpoint && pickGeozoneEndpoint ? (
-                <Button
-                    size="compact-sm"
-                    variant="subtle"
-                    color="gray"
+                <button
+                    type="button"
+                    className="fr-btn fr-btn--sm fr-btn--tertiary-no-outline"
                     onClick={() => openModal(true)}
                     disabled={disabled}
                     title="Déployer sur une autre collectivité"
                 >
                     Autre collectivité
-                </Button>
+                </button>
             ) : null}
 
-            <Modal opened={confirmOpened} onClose={close} title="Déployer" centered>
-                <Stack>
-                    <Text size="sm">Cette action va, pour {ITEM_KIND[kind].label(name ?? '—')} :</Text>
-                    <List size="sm">
-                        {ITEM_KIND[kind].steps.map((step) => (
-                            <List.Item key={step}>{step}</List.Item>
-                        ))}
-                    </List>
+            <Modal
+                opened={confirmOpened}
+                onClose={close}
+                title="Déployer"
+                footer={
+                    <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
+                        <button
+                            type="button"
+                            className="fr-btn"
+                            onClick={() => mutation.mutate()}
+                            disabled={confirmDisabled || deploying}
+                            aria-busy={deploying || undefined}
+                            title={confirmDisabledReason}
+                        >
+                            {deploying ? 'Déploiement…' : 'Confirmer'}
+                        </button>
+                        <button type="button" className="fr-btn fr-btn--secondary" onClick={close} disabled={deploying}>
+                            Annuler
+                        </button>
+                    </div>
+                }
+            >
+                <div className={classes['modal-body']}>
+                    <div>
+                        <p className="fr-mb-0">Cette action va, pour {ITEM_KIND[kind].label(name ?? '—')} :</p>
+                        <ul>
+                            {ITEM_KIND[kind].steps.map((step) => (
+                                <li key={step}>{step}</li>
+                            ))}
+                        </ul>
+                    </div>
 
                     {pickingGeozone ? (
-                        <>
+                        <div>
                             <GeozoneSelect
                                 label="Collectivité"
                                 description={geozoneName ? `Au lieu de « ${geozoneName} »` : undefined}
                                 value={geozoneUuid}
                                 onChange={setGeozoneUuid}
                             />
-                            <Text size="xs" c="dimmed">
+                            <p className={clsx('fr-text--xs fr-mb-0', classes.muted)}>
                                 Seul cet élément est importé : la collectivité doit déjà être déployée (groupe
                                 utilisateur, parcelles, zones à enjeux).
-                            </Text>
-                        </>
+                            </p>
+                        </div>
                     ) : null}
 
                     {withYear ? (
                         <NumberInput
                             label="Année de prise de vue"
-                            description={`${
+                            hint={`${
                                 year === null
                                     ? 'Aucune n’est connue pour ce batch : à renseigner.'
                                     : `Celle du run du batch : ${year}.`
@@ -246,51 +261,32 @@ export const ItemDeployButton: React.FC<{
                             min={IMAGERY_YEAR_MIN}
                             max={IMAGERY_YEAR_MAX}
                             allowDecimal={false}
-                            allowNegative={false}
-                            hideControls
-                            required
+                            withAsterisk
+                            error={
+                                imageryYear !== '' && yearMissing
+                                    ? `Une année entre ${IMAGERY_YEAR_MIN} et ${IMAGERY_YEAR_MAX}`
+                                    : undefined
+                            }
                         />
                     ) : null}
 
                     {overrideLabel ? (
                         <>
                             {alreadyDeployed ? (
-                                <Alert color="orange" variant="light">
+                                <Alert type="warning" small>
                                     Cet élément est déjà déployé : sans écrasement, l’import ne le redéploiera pas (la
                                     ligne source est ignorée, ou l’import échoue sur la zone existante).
                                 </Alert>
                             ) : null}
                             <Checkbox
                                 label={overrideLabel}
-                                description={OVERRIDE_DESCRIPTION}
+                                hint={OVERRIDE_DESCRIPTION}
                                 checked={override}
-                                onChange={(event) => setOverride(event.currentTarget.checked)}
+                                onChange={setOverride}
                             />
                         </>
                     ) : null}
-
-                    <Group justify="flex-end">
-                        <Button variant="outline" onClick={close} disabled={deploying}>
-                            Annuler
-                        </Button>
-                        <Button
-                            onClick={() => mutation.mutate()}
-                            loading={deploying}
-                            disabled={confirmDisabled}
-                            title={
-                                pickingGeozone && !geozoneUuid
-                                    ? 'Choisissez une collectivité'
-                                    : yearMissing
-                                      ? `Renseignez une année entre ${IMAGERY_YEAR_MIN} et ${IMAGERY_YEAR_MAX}`
-                                      : confirmDisabled
-                                        ? 'Activez l’écrasement pour redéployer cet élément'
-                                        : undefined
-                            }
-                        >
-                            Confirmer
-                        </Button>
-                    </Group>
-                </Stack>
+                </div>
             </Modal>
         </>
     );
