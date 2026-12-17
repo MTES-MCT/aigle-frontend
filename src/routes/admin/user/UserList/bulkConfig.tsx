@@ -1,7 +1,7 @@
 import { usersEndpoints } from '@/api/endpoints';
 import { BulkConfig } from '@/components/admin/BulkImportExport';
-import { CopyButton, Stack, Table, Text } from '@mantine/core';
-import { IconCopy } from '@tabler/icons-react';
+import CopyButton from '@/components/dsfr/CopyButton';
+import Table from '@/components/dsfr/Table';
 
 export const userBulkConfig: BulkConfig = {
     entityLabel: 'utilisateurs',
@@ -41,41 +41,39 @@ export const userBulkConfig: BulkConfig = {
             return null;
         }
         return (
-            <Stack w="100%">
-                <Text size="sm" fw={500}>
+            <div>
+                <p className="fr-text--sm fr-text--bold fr-mb-1w">
                     Mots de passe générés (à transmettre aux utilisateurs) :
-                </Text>
-                <Table withTableBorder withColumnBorders striped>
-                    <Table.Thead>
-                        <Table.Tr>
-                            <Table.Th>Email</Table.Th>
-                            <Table.Th>Mot de passe</Table.Th>
-                            <Table.Th></Table.Th>
-                        </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
+                </p>
+                <Table caption="Mots de passe générés" size="sm" bordered>
+                    <thead>
+                        <tr>
+                            <th scope="col">Adresse électronique</th>
+                            <th scope="col">Mot de passe</th>
+                            <th scope="col">
+                                <span className="fr-sr-only">Copier</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
                         {response.created.map((c) => (
-                            <Table.Tr key={c.email}>
-                                <Table.Td>{c.email}</Table.Td>
-                                <Table.Td>
+                            <tr key={c.email}>
+                                <td>{c.email}</td>
+                                <td>
                                     <code>{c.password}</code>
-                                </Table.Td>
-                                <Table.Td>
-                                    <CopyButton value={c.password}>
-                                        {({ copied, copy }) => (
-                                            <IconCopy
-                                                size={16}
-                                                style={{ cursor: 'pointer', color: copied ? 'green' : undefined }}
-                                                onClick={copy}
-                                            />
-                                        )}
-                                    </CopyButton>
-                                </Table.Td>
-                            </Table.Tr>
+                                </td>
+                                <td>
+                                    <CopyButton
+                                        value={c.password}
+                                        label="le mot de passe"
+                                        tooltip="Copier le mot de passe"
+                                    />
+                                </td>
+                            </tr>
                         ))}
-                    </Table.Tbody>
+                    </tbody>
                 </Table>
-            </Stack>
+            </div>
         );
     },
 };

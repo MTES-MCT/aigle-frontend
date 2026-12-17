@@ -1,13 +1,19 @@
 import React, { useState } from 'react';
 
 import { siteModalEndpoints, userGroupEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdmin from '@/components/admin/LayoutAdmin';
 import RichTextField from '@/components/admin/RichTextField';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
+import Alert from '@/components/dsfr/Alert';
+import Checkbox from '@/components/dsfr/Checkbox';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import MultiSelect from '@/components/dsfr/MultiSelect';
+import RadioGroup from '@/components/dsfr/RadioGroup';
+import ToggleSwitch from '@/components/dsfr/ToggleSwitch';
 import { SiteModalDialog } from '@/components/SiteModal';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
 import {
     isAppPath,
     SITE_MODAL_AUDIENCE_LABELS,
@@ -21,22 +27,7 @@ import { UserGroup } from '@/models/user-group';
 import api, { ApiError } from '@/utils/api';
 import { flattenApiErrors } from '@/utils/form-errors';
 import { formatDateOnly } from '@/utils/format';
-import {
-    ActionIcon,
-    Alert,
-    Button,
-    Checkbox,
-    Group,
-    MultiSelect,
-    Radio,
-    Stack,
-    Switch,
-    Text,
-    TextInput,
-} from '@mantine/core';
-import { DateInput } from '@mantine/dates';
 import { isNotEmpty, useForm, UseFormReturnType } from '@mantine/form';
-import { IconAlertTriangle, IconDeviceFloppy, IconEye, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parse } from 'date-fns';
 import classes from './index.module.scss';
@@ -184,92 +175,98 @@ const Form: React.FC<FormProps> = ({ modal, userGroups }) => {
     const { links } = values;
     const expiresOn = values.expiresOn ? format(values.expiresOn, 'yyyy-MM-dd') : null;
     const expired = !!expiresOn && expiresOn <= getParisToday();
+    // a new expiry is today at the earliest; an expiry already saved may stay in the past
+    const minExpiresOn = modal?.expiresOn ? undefined : format(new Date(), 'yyyy-MM-dd');
     const userGroupsNames = new Map([
         ...(modal?.userGroups ?? []).map(({ uuid, name }): [string, string] => [uuid, name]),
         ...userGroups.map(({ uuid, name }): [string, string] => [uuid, name]),
     ]);
 
     return (
-        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
+        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))} noValidate>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>Modale d’information</h1>
-            <Text size="sm" c="dimmed">
+            <h1 className="fr-h3 fr-mb-1w">Modale d’information</h1>
+            <p className="fr-text--sm fr-hint-text fr-mb-4w">
                 Une fenêtre affichée par-dessus AIGLE juste après la connexion, ou à l’ouverture de l’application pour
                 un utilisateur déjà connecté. Chaque utilisateur ne la voit qu’une fois : une fois fermée, elle ne lui
                 est plus affichée dans ce navigateur.
                 {modal
                     ? ` Dernière modification le ${format(new Date(modal.updatedAt), "dd/MM/yyyy 'à' HH:mm")}.`
                     : null}
-            </Text>
+            </p>
 
             {mutation.isError ? <AdminFormError error={mutation.error} fieldNames={FIELD_NAMES} /> : null}
 
-            <Switch
-                mt="lg"
-                size="md"
+            <ToggleSwitch
+                className="fr-mb-3w"
                 label="Activer la modale"
-                description="Désactivée, elle reste enregistrée ici et peut être réactivée à tout moment"
-                key={form.key('visible')}
-                {...form.getInputProps('visible', { type: 'checkbox' })}
+                hint="Désactivée, elle reste enregistrée ici et peut être réactivée à tout moment"
+                checked={values.visible}
+                onChange={(checked) => form.setFieldValue('visible', checked)}
             />
 
-            <Radio.Group
-                mt="md"
-                label="À qui l’afficher"
+            <RadioGroup<SiteModalAudience>
+                legend="À qui l’afficher"
                 value={values.audience}
-                onChange={(value) => form.setFieldValue('audience', value as SiteModalAudience)}
-                error={form.errors.audience}
-            >
-                <Stack mt="xs" gap="xs">
-                    {SITE_MODAL_AUDIENCES.map((value) => (
-                        <Radio key={value} value={value} label={SITE_MODAL_AUDIENCE_LABELS[value]} />
-                    ))}
-                </Stack>
-            </Radio.Group>
+                options={SITE_MODAL_AUDIENCES.map((value) => ({ value, label: SITE_MODAL_AUDIENCE_LABELS[value] }))}
+                onChange={(value) => form.setFieldValue('audience', value)}
+            />
 
             {values.audience === 'USER_GROUPS' ? (
                 <MultiSelect
-                    mt="sm"
                     withAsterisk
                     label="Groupes"
                     placeholder="Rechercher un groupe"
-                    searchable
-                    clearable
-                    nothingFoundMessage="Aucun groupe trouvé"
-                    data={userGroups.map(({ uuid, name }) => ({ value: uuid, label: name }))}
-                    key={form.key('userGroupUuids')}
-                    {...form.getInputProps('userGroupUuids')}
+                    emptyText="Aucun groupe trouvé"
+                    options={userGroups.map(({ uuid, name }) => ({ value: uuid, label: name }))}
+                    value={values.userGroupUuids}
+                    onChange={(value) => form.setFieldValue('userGroupUuids', value)}
+                    error={form.errors.userGroupUuids}
                 />
             ) : null}
 
-            <DateInput
-                mt="md"
-                classNames={{ wrapper: classes['expiry-input'] }}
-                label="Date d’expiration"
-                description="À partir de ce jour (minuit, heure de Paris), la modale n’est plus affichée. Sans date, elle l’est tant qu’elle est activée."
-                clearable
-                minDate={modal?.expiresOn ? undefined : new Date()}
-                dateParser={(value: string) => parse(value, 'dd/MM/yyyy', new Date())}
-                valueFormat="DD/MM/YYYY"
-                placeholder="31/01/2027"
-                key={form.key('expiresOn')}
-                {...form.getInputProps('expiresOn')}
-            />
+            <div className={classes.expiry}>
+                <Input
+                    className={classes['expiry-input']}
+                    label="Date d’expiration"
+                    hint="À partir de ce jour (minuit, heure de Paris), la modale n’est plus affichée. Sans date, elle l’est tant qu’elle est activée."
+                    type="date"
+                    min={minExpiresOn}
+                    value={expiresOn ?? ''}
+                    // local midnight: `new Date("YYYY-MM-DD")` would be UTC midnight, the day before in UTC- zones
+                    onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        // a day before the minimum is refused, as the former date picker did
+                        if (value && minExpiresOn && value < minExpiresOn) {
+                            return;
+                        }
+                        form.setFieldValue('expiresOn', value ? parse(value, 'yyyy-MM-dd', new Date()) : null);
+                    }}
+                    error={form.errors.expiresOn}
+                />
+                {values.expiresOn ? (
+                    <button
+                        type="button"
+                        className={`fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-btn--icon-left fr-icon-close-line ${classes['expiry-clear']}`}
+                        onClick={() => form.setFieldValue('expiresOn', null)}
+                    >
+                        Retirer la date
+                    </button>
+                ) : null}
+            </div>
             {expired && values.visible ? (
-                <Alert mt="xs" color="orange" icon={<IconAlertTriangle size={18} />}>
+                <Alert type="warning" small className="fr-mb-3w">
                     {expiresOn === modal?.expiresOn
                         ? `La modale a expiré le ${formatDateOnly(expiresOn, 'dd/MM/yyyy')} : elle n’est plus affichée. Choisissez une date à venir ou retirez-la pour l’afficher à nouveau.`
                         : 'Cette date est passée : la modale ne sera affichée à personne.'}
                 </Alert>
             ) : null}
 
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label="Titre"
                 placeholder="Découvrez le plan de contrôle"
                 maxLength={255}
-                key={form.key('title')}
                 {...form.getInputProps('title')}
             />
 
@@ -280,84 +277,80 @@ const Form: React.FC<FormProps> = ({ modal, userGroups }) => {
                 error={form.errors.body}
             />
 
-            <h2 className="form-sub-title">Boutons</h2>
-            <Text size="sm" c="dimmed">
+            <h2 className="fr-h5 fr-mt-5w fr-mb-1w">Boutons</h2>
+            <p className="fr-text--sm fr-hint-text fr-mb-3w">
                 Des boutons en bas de la modale ({MAX_LINKS} au plus), qui la ferment. Le premier est mis en avant. Un
                 lien vers une page d’AIGLE commence par / (ex : /control-plan) et s’ouvre dans l’onglet ; un lien
                 externe (https://…) s’ouvre dans un nouvel onglet.
-            </Text>
+            </p>
             {links.map((_, index) => (
-                <Group key={form.key(`links.${index}`)} mt="md" align="flex-start" wrap="nowrap">
-                    <TextInput
+                <fieldset key={index} className={classes.link}>
+                    <legend className="fr-sr-only">Bouton {index + 1}</legend>
+                    <Input
                         className={classes['link-label']}
                         withAsterisk
                         label="Libellé"
                         placeholder="Créer mon plan de contrôle"
                         maxLength={100}
-                        key={form.key(`links.${index}.label`)}
                         {...form.getInputProps(`links.${index}.label`)}
                     />
-                    <TextInput
+                    <Input
                         className={classes['link-url']}
                         withAsterisk
                         label="Lien"
                         placeholder="/control-plan ou https://…"
-                        key={form.key(`links.${index}.url`)}
                         {...form.getInputProps(`links.${index}.url`)}
                     />
-                    <ActionIcon
-                        className={classes['link-remove']}
-                        variant="subtle"
-                        color="red"
-                        size="lg"
-                        aria-label={`Retirer le bouton ${index + 1}`}
-                        title="Retirer le bouton"
+                    <button
+                        type="button"
+                        className={`fr-btn fr-btn--tertiary-no-outline fr-icon-delete-line ${classes['link-remove']}`}
+                        title={`Retirer le bouton ${index + 1}`}
                         onClick={() => form.removeListItem('links', index)}
                     >
-                        <IconTrash size={18} />
-                    </ActionIcon>
-                </Group>
+                        Retirer le bouton {index + 1}
+                    </button>
+                </fieldset>
             ))}
             {typeof form.errors.links === 'string' ? (
-                <Text size="sm" c="red" mt="xs">
-                    {form.errors.links}
-                </Text>
+                <p className="fr-message fr-message--error">{form.errors.links}</p>
             ) : null}
-            <Button
-                mt="md"
-                variant="outline"
-                leftSection={<IconPlus size={18} />}
+            <button
+                type="button"
+                className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-add-line"
                 disabled={links.length >= MAX_LINKS}
                 onClick={() => form.insertListItem('links', { label: '', url: '' })}
             >
                 Ajouter un bouton
-            </Button>
+            </button>
 
-            <h2 className="form-sub-title">Publication</h2>
-            <Text size="sm">{describeStatus(values, expired, userGroupsNames)}</Text>
+            <h2 className="fr-h5 fr-mt-5w fr-mb-1w">Publication</h2>
+            <p className="fr-text--sm">{describeStatus(values, expired, userGroupsNames)}</p>
             {modal ? (
                 <Checkbox
-                    mt="md"
                     label="Afficher à nouveau à ceux qui l’ont déjà vue"
-                    description="À cocher pour un nouveau message : sans cela, une modification (une coquille corrigée…) n’est montrée qu’à ceux qui n’ont pas encore vu la modale."
-                    key={form.key('showAgain')}
-                    {...form.getInputProps('showAgain', { type: 'checkbox' })}
+                    hint="À cocher pour un nouveau message : sans cela, une modification (une coquille corrigée…) n’est montrée qu’à ceux qui n’ont pas encore vu la modale."
+                    checked={values.showAgain}
+                    onChange={(checked) => form.setFieldValue('showAgain', checked)}
                 />
             ) : null}
 
-            <div className="form-actions">
-                <Button variant="outline" leftSection={<IconEye />} onClick={() => setPreviewOpened(true)}>
-                    Prévisualiser
-                </Button>
-                <Button
-                    type="submit"
-                    disabled={mutation.isPending}
-                    loading={mutation.isPending}
-                    leftSection={<IconDeviceFloppy />}
+            <AdminFormActions>
+                <button
+                    type="button"
+                    className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-eye-line"
+                    onClick={() => setPreviewOpened(true)}
                 >
-                    Enregistrer
-                </Button>
-            </div>
+                    Prévisualiser
+                </button>
+                <button
+                    type="submit"
+                    className="fr-btn fr-btn--icon-left fr-icon-save-line"
+                    disabled={mutation.isPending}
+                    aria-busy={mutation.isPending || undefined}
+                >
+                    {mutation.isPending ? 'Enregistrement…' : 'Enregistrer'}
+                </button>
+            </AdminFormActions>
 
             <SiteModalDialog
                 preview
@@ -390,11 +383,15 @@ const ComponentInner: React.FC = () => {
     });
 
     if (isLoading || userGroupsIsLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="La modale n’a pas pu être chargée" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form modal={modal ?? null} userGroups={userGroups ?? []} />;
@@ -402,7 +399,9 @@ const ComponentInner: React.FC = () => {
 
 const Component: React.FC = () => (
     <LayoutAdmin title="Modale d’information">
-        <ComponentInner />
+        <div className={classes.page}>
+            <ComponentInner />
+        </div>
     </LayoutAdmin>
 );
 

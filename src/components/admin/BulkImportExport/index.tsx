@@ -1,11 +1,8 @@
 import { useState } from 'react';
 
 import { useAuth } from '@/store/slices/auth';
-import { Button } from '@mantine/core';
-import { IconDownload, IconUpload } from '@tabler/icons-react';
 
 import ImportDialog from './ImportDialog';
-import classes from './index.module.scss';
 import { triggerExport } from './triggerExport';
 import { BulkConfig } from './types';
 
@@ -23,30 +20,38 @@ const BulkImportExportButtons = ({ config, exportParams }: Props) => {
         return null;
     }
 
+    // buttons only: they sit in the page's DSFR button group
     return (
-        <div className={classes.container}>
-            <Button
-                variant="light"
-                mr="md"
-                leftSection={<IconDownload size={16} />}
+        <>
+            <button
+                type="button"
+                className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-download-line"
+                disabled={exportLoading}
+                aria-busy={exportLoading || undefined}
                 onClick={async () => {
                     setExportLoading(true);
-                    await triggerExport(
-                        config.exportEndpoint,
-                        `${config.fileBaseName}.csv`,
-                        exportParams as Record<string, unknown> | undefined,
-                    );
-                    setExportLoading(false);
+                    try {
+                        await triggerExport(
+                            config.exportEndpoint,
+                            `${config.fileBaseName}.csv`,
+                            exportParams as Record<string, unknown> | undefined,
+                        );
+                    } finally {
+                        setExportLoading(false);
+                    }
                 }}
-                loading={exportLoading}
             >
-                Télécharger
-            </Button>
-            <Button variant="light" mr="md" leftSection={<IconUpload size={16} />} onClick={() => setOpened(true)}>
+                {exportLoading ? 'Téléchargement…' : 'Télécharger'}
+            </button>
+            <button
+                type="button"
+                className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-upload-line"
+                onClick={() => setOpened(true)}
+            >
                 Importer
-            </Button>
+            </button>
             <ImportDialog config={config} opened={opened} onClose={() => setOpened(false)} />
-        </div>
+        </>
     );
 };
 

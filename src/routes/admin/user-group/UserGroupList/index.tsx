@@ -1,12 +1,14 @@
 import React from 'react';
 
 import { userGroupEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
 import BulkImportExportButtons from '@/components/admin/BulkImportExport';
+import DateCell from '@/components/admin/DateCell';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
 import PillsDataCell from '@/components/DataCells/PillsDataCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Input from '@/components/dsfr/Input';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { GeoCustomZone } from '@/models/geo/geo-custom-zone';
@@ -15,8 +17,6 @@ import { ObjectTypeCategory } from '@/models/object-type-category';
 import { UserGroupDetail, UserGroupType, userGroupTypes } from '@/models/user-group';
 import { userGroupBulkConfig } from '@/routes/admin/user-group/UserGroupList/bulkConfig';
 import { USER_GROUP_TYPES_NAMES_MAP } from '@/utils/constants';
-import { Button, Checkbox, Input, Stack, Table } from '@mantine/core';
-import { IconSearch, IconUserPlus } from '@tabler/icons-react';
 import isEqual from 'lodash/isEqual';
 import { Link } from 'react-router-dom';
 
@@ -40,9 +40,12 @@ const Component: React.FC = () => {
             actions={
                 <>
                     <BulkImportExportButtons config={userGroupBulkConfig} exportParams={filter} />
-                    <Button leftSection={<IconUserPlus />} component={Link} to={buildPath('/admin/user-groups/form')}>
+                    <Link
+                        className="fr-btn fr-btn--icon-left fr-icon-add-line"
+                        to={buildPath('/admin/user-groups/form')}
+                    >
                         Ajouter un groupe
-                    </Button>
+                    </Link>
                 </>
             }
         >
@@ -50,11 +53,12 @@ const Component: React.FC = () => {
                 endpoint={userGroupEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher un groupe"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher un groupe"
+                            type="search"
+                            placeholder="Nom du groupe"
                             value={filter.q}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -65,39 +69,45 @@ const Component: React.FC = () => {
                             }}
                         />
 
-                        <Checkbox.Group
-                            label="Type"
+                        <CheckboxGroup<UserGroupType>
+                            legend="Type"
+                            size="sm"
                             value={filter.userGroupTypes}
+                            options={userGroupTypes.map((type) => ({
+                                value: type,
+                                label: USER_GROUP_TYPES_NAMES_MAP[type],
+                            }))}
                             onChange={(userGroupTypes) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    userGroupTypes: (userGroupTypes as UserGroupType[]).sort(),
+                                    userGroupTypes: [...userGroupTypes].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {userGroupTypes.map((type) => (
-                                    <Checkbox
-                                        mt="xs"
-                                        key={type}
-                                        value={type}
-                                        label={USER_GROUP_TYPES_NAMES_MAP[type]}
-                                    />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
-                    </SoloAccordion>
+                        />
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="createdAt">Date création</Table.Th>,
-                    <Table.Th key="name">Nom</Table.Th>,
-                    <Table.Th key="userGroupType">Type</Table.Th>,
-                    <Table.Th key="categories">Thématiques</Table.Th>,
-                    <Table.Th key="collectivities">Collectivités</Table.Th>,
-                    <Table.Th key="geoCustomZones">Zones</Table.Th>,
+                    <th scope="col" key="createdAt">
+                        Date création
+                    </th>,
+                    <th scope="col" key="name">
+                        Nom
+                    </th>,
+                    <th scope="col" key="userGroupType">
+                        Type
+                    </th>,
+                    <th scope="col" key="categories">
+                        Thématiques
+                    </th>,
+                    <th scope="col" key="collectivities">
+                        Collectivités
+                    </th>,
+                    <th scope="col" key="geoCustomZones">
+                        Zones
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
-                    (item: UserGroupDetail) => <DateInfo date={item.createdAt} />,
+                    (item: UserGroupDetail) => <DateCell date={item.createdAt} />,
                     (item: UserGroupDetail) => item.name,
                     (item: UserGroupDetail) => USER_GROUP_TYPES_NAMES_MAP[item.userGroupType],
                     (item: UserGroupDetail) => (
@@ -117,6 +127,7 @@ const Component: React.FC = () => {
                         <PillsDataCell<GeoCustomZone> items={item.geoCustomZones} getLabel={(geo) => geo.name} />
                     ),
                 ]}
+                caption="Groupes d'utilisateurs"
                 onItemClick={({ uuid }) => navigate(`/admin/user-groups/form/${uuid}`)}
             />
         </LayoutAdminBase>

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { getGeoListEndpoint } from '@/api/endpoints';
+import MultiAutocomplete from '@/components/dsfr/MultiAutocomplete';
 import { Paginated } from '@/models/data';
 import { CollectivityType, GeoCollectivity } from '@/models/geo/_common';
 import api from '@/utils/api';
 import { geoZoneToGeoOption } from '@/utils/geojson';
-import { MultiSelect } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 
@@ -31,7 +31,7 @@ const Component: React.FC<ComponentProps> = ({ collectivityType, label, placehol
     // button) has no label until resolved, and must not lose it when the search changes.
     const [labels, setLabels] = useState<Record<string, string>>({});
 
-    const { data: searched } = useQuery({
+    const { data: searched, isFetching } = useQuery({
         queryKey: ['geo-filter', collectivityType, searchDebounced],
         queryFn: ({ signal }) =>
             fetchGeo(collectivityType, { q: searchDebounced, limit: OPTIONS_LIMIT, offset: 0 }, signal),
@@ -58,27 +58,30 @@ const Component: React.FC<ComponentProps> = ({ collectivityType, label, placehol
         }));
     }, [searched, resolved]);
 
+    const selected = useMemo(
+        () => value.map((uuid) => ({ value: uuid, label: labels[uuid] || uuid })),
+        [value, labels],
+    );
+    // the backend already did the filtering: offer all it returned, but what is picked
     const options = useMemo(
-        () => [
-            ...value.map((uuid) => ({ value: uuid, label: labels[uuid] || uuid })),
-            ...(searched || []).filter((geo) => !value.includes(geo.uuid)).map(geoZoneToGeoOption),
-        ],
-        [value, labels, searched],
+        () => (searched || []).filter((geo) => !value.includes(geo.uuid)).map(geoZoneToGeoOption),
+        [value, searched],
     );
 
     return (
-        <MultiSelect
+        <MultiAutocomplete
             label={label}
             placeholder={placeholder}
-            data={options}
-            value={value}
-            onChange={onChange}
+            search={search}
+            options={options}
+            selected={selected}
+            loading={isFetching}
+            emptyText="Aucun résultat"
+            openOnFocus
+            keepOpenOnSelect
             onSearchChange={setSearch}
-            searchable
-            clearable
-            hidePickedOptions
-            // the backend already did the filtering, keep all it returned
-            filter={({ options }) => options}
+            onSelect={(option) => onChange([...value, option.value])}
+            onRemove={(removed) => onChange(value.filter((uuid) => uuid !== removed))}
         />
     );
 };

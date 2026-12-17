@@ -3,23 +3,24 @@ import React, { useState } from 'react';
 import { userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import PillsDataCell from '@/components/DataCells/PillsDataCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
+import AdminFilters from '@/components/admin/AdminFilters';
 import BulkImportExportButtons from '@/components/admin/BulkImportExport';
+import DateCell from '@/components/admin/DateCell';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
-import UserGroupRightIcon from '@/components/icons/UserGroupRightIcon';
-import DateInfo from '@/components/ui/DateInfo';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Input from '@/components/dsfr/Input';
+import MultiSelect from '@/components/dsfr/MultiSelect';
+import Tooltip from '@/components/dsfr/Tooltip';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { Uuided } from '@/models/data';
-import { User, UserRole, UserUserGroup, userRoles } from '@/models/user';
+import { User, UserGroupRight, UserRole, UserUserGroup, userRoles } from '@/models/user';
 import { UserGroup } from '@/models/user-group';
 import ProConnectSettingsModal from '@/routes/admin/user/UserList/ProConnectSettingsModal';
 import { userBulkConfig } from '@/routes/admin/user/UserList/bulkConfig';
 import { useAuth } from '@/store/slices/auth';
 import api from '@/utils/api';
 import { DEFAULT_DATETIME_FORMAT, ROLES_NAMES_MAP, USER_GROUP_RIGHTS_ORDERED } from '@/utils/constants';
-import { Badge, Button, Checkbox, Input, MultiSelect, Stack, Table, Tooltip } from '@mantine/core';
-import { IconCheck, IconKey, IconSearch, IconUserPlus } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import isEqual from 'lodash/isEqual';
@@ -35,6 +36,12 @@ const DATA_FILTER_INITIAL_VALUE: DataFilter = {
     email: '',
     roles: [...userRoles].sort(),
     user_group_uuids: [],
+};
+
+const RIGHT_ICONS: Record<UserGroupRight, string> = {
+    WRITE: 'fr-icon-edit-line',
+    ANNOTATE: 'fr-icon-chat-3-line',
+    READ: 'fr-icon-eye-line',
 };
 
 interface UuidedUserUserGroup extends Uuided {
@@ -58,19 +65,21 @@ const Component: React.FC = () => {
             actions={
                 <>
                     {userMe?.userRole === 'SUPER_ADMIN' ? (
-                        <Button
-                            variant="light"
-                            mr="md"
-                            leftSection={<IconKey size={16} />}
+                        <button
+                            type="button"
+                            className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-lock-line"
                             onClick={() => setProConnectOpened(true)}
                         >
                             Connexion ProConnect
-                        </Button>
+                        </button>
                     ) : null}
                     <BulkImportExportButtons config={userBulkConfig} exportParams={filter} />
-                    <Button leftSection={<IconUserPlus />} component={Link} to={buildPath('/admin/users/form')}>
+                    <Link
+                        className="fr-btn fr-btn--icon-left fr-icon-user-add-line"
+                        to={buildPath('/admin/users/form')}
+                    >
                         Ajouter un utilisateur
-                    </Button>
+                    </Link>
                 </>
             }
         >
@@ -78,11 +87,12 @@ const Component: React.FC = () => {
                 endpoint={usersEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher un utilisateur"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher un utilisateur"
+                            type="search"
+                            placeholder="Adresse électronique"
                             value={filter.email}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -93,27 +103,23 @@ const Component: React.FC = () => {
                             }}
                         />
 
-                        <Checkbox.Group
-                            label="Rôles"
+                        <CheckboxGroup<UserRole>
+                            legend="Rôles"
+                            size="sm"
                             value={filter.roles}
+                            options={userRoles.map((role) => ({ value: role, label: ROLES_NAMES_MAP[role] }))}
                             onChange={(roles) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    roles: (roles as UserRole[]).sort(),
+                                    roles: [...roles].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {userRoles.map((role) => (
-                                    <Checkbox mt="xs" key={role} value={role} label={ROLES_NAMES_MAP[role]} />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
+                        />
 
                         <MultiSelect
                             label="Groupes"
                             placeholder="Filtrer par groupe"
-                            data={(userGroups ?? []).map((ug) => ({
+                            options={(userGroups ?? []).map((ug) => ({
                                 value: ug.uuid,
                                 label: ug.name,
                             }))}
@@ -124,25 +130,37 @@ const Component: React.FC = () => {
                                     user_group_uuids,
                                 }));
                             }}
-                            searchable
-                            clearable
-                            hidePickedOptions
                         />
-                    </SoloAccordion>
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="createdAt">Date création</Table.Th>,
-                    <Table.Th key="email">Email</Table.Th>,
-                    <Table.Th key="role">Rôle</Table.Th>,
-                    <Table.Th key="isStaff">Interne</Table.Th>,
-                    <Table.Th key="groups">Groupes</Table.Th>,
-                    <Table.Th key="pathValidation">Parcours</Table.Th>,
+                    <th scope="col" key="createdAt">
+                        Date création
+                    </th>,
+                    <th scope="col" key="email">
+                        Adresse électronique
+                    </th>,
+                    <th scope="col" key="role">
+                        Rôle
+                    </th>,
+                    <th scope="col" key="isStaff">
+                        Interne
+                    </th>,
+                    <th scope="col" key="groups">
+                        Groupes
+                    </th>,
+                    <th scope="col" key="pathValidation">
+                        Parcours
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
-                    (item: User) => <DateInfo date={item.createdAt} />,
+                    (item: User) => <DateCell date={item.createdAt} />,
                     (item: User) => item.email,
                     (item: User) => ROLES_NAMES_MAP[item.userRole],
-                    (item: User) => (item.isStaff ? <IconCheck size={16} /> : null),
+                    (item: User) =>
+                        item.isStaff ? (
+                            <span className="fr-icon-check-line fr-icon--sm" role="img" aria-label="Oui" />
+                        ) : null,
                     (item: User) => (
                         <PillsDataCell<UuidedUserUserGroup>
                             items={item.userUserGroups.map((userUserGroup) => ({
@@ -155,12 +173,11 @@ const Component: React.FC = () => {
                                     ? undefined
                                     : (item) => `/admin/user-groups/form/${item.uuid}`
                             }
-                            getLeftSection={(item) => {
-                                for (const right of USER_GROUP_RIGHTS_ORDERED) {
-                                    if (item.userUserGroup.userGroupRights.includes(right)) {
-                                        return <UserGroupRightIcon size={14} userGroupRight={right} />;
-                                    }
-                                }
+                            getIcon={(item) => {
+                                const right = USER_GROUP_RIGHTS_ORDERED.find((right) =>
+                                    item.userUserGroup.userGroupRights.includes(right),
+                                );
+                                return right ? RIGHT_ICONS[right] : undefined;
                             }}
                         />
                     ),
@@ -174,26 +191,31 @@ const Component: React.FC = () => {
                         const done = progress.completedAt !== null;
                         const date = progress.completedAt ?? progress.updatedAt;
 
-                        return (
-                            <Tooltip
-                                label={
-                                    date
-                                        ? `${done ? 'Parcours validé' : 'Dernière modification'} le ${format(date, DEFAULT_DATETIME_FORMAT)}`
-                                        : undefined
+                        const badge = (
+                            <p
+                                className={
+                                    done
+                                        ? 'fr-badge fr-badge--sm fr-badge--success'
+                                        : 'fr-badge fr-badge--sm fr-badge--no-icon'
                                 }
-                                disabled={!date}
+                                tabIndex={date ? 0 : undefined}
                             >
-                                <Badge
-                                    variant="light"
-                                    color={done ? 'green' : 'gray'}
-                                    leftSection={done ? <IconCheck size={12} /> : undefined}
-                                >
-                                    {progress.checkedCount} / {progress.itemCount}
-                                </Badge>
+                                {progress.checkedCount} / {progress.itemCount}
+                            </p>
+                        );
+
+                        return date ? (
+                            <Tooltip
+                                label={`${done ? 'Parcours validé' : 'Dernière modification'} le ${format(date, DEFAULT_DATETIME_FORMAT)}`}
+                            >
+                                {badge}
                             </Tooltip>
+                        ) : (
+                            badge
                         );
                     },
                 ]}
+                caption="Utilisateurs"
                 onItemClick={({ uuid }) => navigate(`/admin/users/form/${uuid}`)}
             />
             {userMe?.userRole === 'SUPER_ADMIN' ? (

@@ -1,6 +1,6 @@
 import React from 'react';
 
-import ErrorCard from '@/components/ui/ErrorCard';
+import Alert from '@/components/dsfr/Alert';
 import { ApiError } from '@/utils/api';
 import { isNetworkError } from '@/utils/tracking';
 
@@ -41,17 +41,17 @@ const Component: React.FC<ComponentProps> = ({ error, fieldNames }) => {
     if (!messages.length && !hasFieldErrors) {
         fallbackMessage = isNetworkError(error)
             ? 'Le serveur n’a pas pu être joint : vérifiez votre connexion, puis réessayez.'
-            : 'L’enregistrement a échoué, veuillez réessayer.';
+            : 'Veuillez réessayer.';
     }
 
     return (
-        <ErrorCard>
+        <Alert type="error" title="L’enregistrement a échoué" role="alert" className="fr-mb-3w">
             {messages.map((message) => (
                 <p key={message}>{message}</p>
             ))}
-            {hasFieldErrors ? <p>Voir les indications ci-dessous pour plus d&apos;info</p> : null}
+            {hasFieldErrors ? <p>Corrigez les champs signalés ci-dessous.</p> : null}
             {fallbackMessage ? <p>{fallbackMessage}</p> : null}
-        </ErrorCard>
+        </Alert>
     );
 };
 

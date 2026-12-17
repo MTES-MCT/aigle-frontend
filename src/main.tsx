@@ -1,4 +1,5 @@
 import App from '@/App';
+import Toaster from '@/components/dsfr/Toaster';
 import { ENVIRONMENT, RELEASE } from '@/utils/constants';
 import { initMatomo } from '@/utils/matomo';
 import { createTheme, MantineColorsTuple, MantineProvider } from '@mantine/core';
@@ -105,6 +106,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <MantineProvider theme={theme}>
                 <Notifications position="top-right" zIndex={2000} />
                 <App />
+                <Toaster />
             </MantineProvider>
         </QueryClientProvider>
     </React.StrictMode>,

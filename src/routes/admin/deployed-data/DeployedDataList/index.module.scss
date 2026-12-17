@@ -1,3 +1,23 @@
-.container {
-    padding-bottom: var(--mantine-spacing-xl);
+// counts read down a right-aligned column
+.number.number {
+    display: block;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.years.years {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+        padding-bottom: 0;
+    }
+}
+
+.muted {
+    color: var(--text-mention-grey);
 }

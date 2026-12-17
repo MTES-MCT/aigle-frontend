@@ -23,6 +23,14 @@ interface ComponentProps {
     onSelect: (option: SuggestionOption) => void;
 }
 
+// the topmost modal dialog: the field can only be in it, the page under it is inert
+const getModalDialog = (): HTMLDialogElement | null => {
+    const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((dialog) =>
+        dialog.matches(':modal'),
+    );
+    return dialogs[dialogs.length - 1] ?? null;
+};
+
 /**
  * The dropdown half of the DSFR-less combobox pattern. It is portalled to the body because
  * these fields live inside `fr-collapse`, which clips its overflow, and because anything
@@ -75,8 +83,9 @@ const Component = forwardRef<HTMLDivElement, ComponentProps>(
                     <p className={classes.message}>{message}</p>
                 )}
             </div>,
-            // inside the page landmark, out of any clipping ancestor of the field
-            document.getElementById(MAIN_CONTENT_ID) ?? document.body,
+            // inside the page landmark, out of any clipping ancestor of the field; inside the open modal
+            // when there is one: a showModal() dialog makes the rest of the page inert, list included
+            getModalDialog() ?? document.getElementById(MAIN_CONTENT_ID) ?? document.body,
         );
     },
 );

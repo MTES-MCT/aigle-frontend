@@ -1,0 +1,9 @@
+.mention {
+    color: var(--text-mention-grey);
+}
+
+// the choice and its buttons in the modal body: they depend on the confirmation step
+.actions {
+    margin-top: 2rem;
+    margin-bottom: -1rem;
+}

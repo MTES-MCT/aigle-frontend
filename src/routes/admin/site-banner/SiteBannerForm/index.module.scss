@@ -1,6 +1,22 @@
-.type-control {
+/* a form reads down one column, as the other admin forms (LayoutAdminForm) */
+.page {
+    max-width: 56rem;
+}
+
+/* doubled: DSFR (loaded after the modules) resets the fieldset margin */
+.type-control.type-control {
+    margin-bottom: 1.5rem;
+}
+
+/* label, link and the remove button on one row, the button level with the fields */
+.link {
     display: flex;
-    max-width: 30rem;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    align-items: flex-start;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    border: 0;
 }
 
 .link-label {
@@ -11,16 +27,13 @@
     flex: 2 1 20rem;
 }
 
-// level with the inputs, under their label
-.link-remove {
-    margin-top: 1.6rem;
+/* under the label, level with the input */
+.link-remove.link-remove {
+    margin-top: 2rem;
 }
 
 .preview {
-    margin-top: var(--mantine-spacing-sm);
-
     overflow: hidden;
-
     border: 1px solid var(--border-default-grey);
 }
 

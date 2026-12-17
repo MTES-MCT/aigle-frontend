@@ -1,22 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import { tileSetEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
 import BulkImportExportButtons from '@/components/admin/BulkImportExport';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import InfoCard from '@/components/ui/InfoCard';
+import Alert from '@/components/dsfr/Alert';
+import CheckboxGroup from '@/components/dsfr/CheckboxGroup';
+import Input from '@/components/dsfr/Input';
+import Tooltip from '@/components/dsfr/Tooltip';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { TileSetDetail, TileSetScheme, tileSetSchemes, TileSetStatus, tileSetStatuses } from '@/models/tile-set';
 import { tileSetBulkConfig } from '@/routes/admin/tile-set/TileSetList/bulkConfig';
 import { DEFAULT_DATETIME_FORMAT, TILE_SET_STATUSES_NAMES_MAP, TILE_SET_TYPES_NAMES_MAP } from '@/utils/constants';
 import { formatDateOnly } from '@/utils/format';
-import { Button, Checkbox, Input, Stack, Table, Tooltip } from '@mantine/core';
-import { IconLink, IconMapPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { format } from 'date-fns';
 import isEqual from 'lodash/isEqual';
 import { Link } from 'react-router-dom';
+import classes from './index.module.scss';
 
 interface DataFilter {
     q: string;
@@ -33,6 +35,7 @@ const DATA_FILTER_INITIAL_VALUE: DataFilter = {
 const Component: React.FC = () => {
     const { navigate, buildPath } = useFilterNavigation();
     const [filter, setFilter] = useUrlFilter(DATA_FILTER_INITIAL_VALUE);
+    const [orderInfoShown, setOrderInfoShown] = useState(true);
 
     return (
         <LayoutAdminBase
@@ -40,32 +43,41 @@ const Component: React.FC = () => {
             actions={
                 <>
                     <BulkImportExportButtons config={tileSetBulkConfig} exportParams={filter} />
-                    <Button leftSection={<IconMapPlus />} component={Link} to={buildPath('/admin/tile-sets/form')}>
+                    <Link className="fr-btn fr-btn--icon-left fr-icon-add-line" to={buildPath('/admin/tile-sets/form')}>
                         Ajouter un fond de carte
-                    </Button>
+                    </Link>
                 </>
             }
         >
-            <InfoCard title="Ordre d'affichage des couches">
-                <p>
-                    Les fonds de carte sont ordonnés selon leur types dans l&apos;ordre suivant (de plus au fond au
-                    premier plan): {TILE_SET_TYPES_NAMES_MAP.BACKGROUND}, {TILE_SET_TYPES_NAMES_MAP.PARTIAL},{' '}
-                    {TILE_SET_TYPES_NAMES_MAP.INDICATIVE}
-                </p>
-                <p>
-                    Les couches du même type sont ensuite ordonnées du plus ancien (au fond) au plus récent (au premier
-                    plan).
-                </p>
-            </InfoCard>
+            {orderInfoShown ? (
+                <Alert
+                    type="info"
+                    title="Ordre d'affichage des couches"
+                    className="fr-mb-3w"
+                    onClose={() => setOrderInfoShown(false)}
+                >
+                    <p>
+                        Les fonds de carte sont ordonnés selon leur types dans l&apos;ordre suivant (de plus au fond au
+                        premier plan): {TILE_SET_TYPES_NAMES_MAP.BACKGROUND}, {TILE_SET_TYPES_NAMES_MAP.PARTIAL},{' '}
+                        {TILE_SET_TYPES_NAMES_MAP.INDICATIVE}
+                    </p>
+                    <p>
+                        Les couches du même type sont ensuite ordonnées du plus ancien (au fond) au plus récent (au
+                        premier plan).
+                    </p>
+                </Alert>
+            ) : null}
             <DataTable<TileSetDetail, DataFilter>
                 endpoint={tileSetEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                caption="Fonds de carte"
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher un fond de carte"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher un fond de carte"
+                            type="search"
+                            placeholder="Nom ou URL"
                             value={filter.q}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -76,55 +88,61 @@ const Component: React.FC = () => {
                             }}
                         />
 
-                        <Checkbox.Group
-                            label="Statut"
+                        <CheckboxGroup<TileSetStatus>
+                            legend="Statut"
+                            size="sm"
                             value={filter.statuses}
+                            options={tileSetStatuses.map((status) => ({
+                                value: status,
+                                label: TILE_SET_STATUSES_NAMES_MAP[status],
+                            }))}
                             onChange={(statuses) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    statuses: (statuses as TileSetStatus[]).sort(),
+                                    statuses: [...statuses].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {tileSetStatuses.map((status) => (
-                                    <Checkbox
-                                        mt="xs"
-                                        key={status}
-                                        value={status}
-                                        label={TILE_SET_STATUSES_NAMES_MAP[status]}
-                                    />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
+                        />
 
-                        <Checkbox.Group
-                            label="Schemes"
+                        <CheckboxGroup<TileSetScheme>
+                            legend="Schemes"
+                            size="sm"
                             value={filter.schemes}
+                            options={tileSetSchemes.map((scheme) => ({ value: scheme, label: scheme }))}
                             onChange={(schemes) => {
                                 setFilter((filter) => ({
                                     ...filter,
-                                    schemes: (schemes as TileSetScheme[]).sort(),
+                                    schemes: [...schemes].sort(),
                                 }));
                             }}
-                        >
-                            <Stack gap={0}>
-                                {tileSetSchemes.map((scheme) => (
-                                    <Checkbox mt="xs" key={scheme} value={scheme} label={scheme} />
-                                ))}
-                            </Stack>
-                        </Checkbox.Group>
-                    </SoloAccordion>
+                        />
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="id">ID</Table.Th>,
-                    <Table.Th key="date">Date</Table.Th>,
-                    <Table.Th key="name">Nom</Table.Th>,
-                    <Table.Th key="type">Type</Table.Th>,
-                    <Table.Th key="status">Statut</Table.Th>,
-                    <Table.Th key="scheme">Scheme</Table.Th>,
-                    <Table.Th key="url">URL</Table.Th>,
-                    <Table.Th key="infosImport">Infos import</Table.Th>,
+                    <th scope="col" key="id">
+                        ID
+                    </th>,
+                    <th scope="col" key="date">
+                        Date
+                    </th>,
+                    <th scope="col" key="name">
+                        Nom
+                    </th>,
+                    <th scope="col" key="type">
+                        Type
+                    </th>,
+                    <th scope="col" key="status">
+                        Statut
+                    </th>,
+                    <th scope="col" key="scheme">
+                        Scheme
+                    </th>,
+                    <th scope="col" key="url">
+                        URL
+                    </th>,
+                    <th scope="col" key="infosImport">
+                        Infos import
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
                     (item: TileSetDetail) => item.id,
@@ -134,25 +152,21 @@ const Component: React.FC = () => {
                     (item: TileSetDetail) => TILE_SET_STATUSES_NAMES_MAP[item.tileSetStatus],
                     (item: TileSetDetail) => item.tileSetScheme,
                     (item: TileSetDetail) => (
-                        <Tooltip label={item.url}>
-                            <Button
+                        <Tooltip label={<span className={classes.url}>{item.url}</span>}>
+                            <Link
+                                className="fr-link fr-link--sm"
                                 onClick={(e) => e.stopPropagation()}
-                                leftSection={<IconLink size={16} />}
-                                color="grey"
-                                size="compact-xs"
-                                variant="outline"
-                                component={Link}
                                 to={item.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
                             >
                                 URL
-                            </Button>
+                            </Link>
                         </Tooltip>
                     ),
                     (item: TileSetDetail) => {
                         if (!item.lastImportEndedAt && !item.lastImportStartedAt) {
-                            return <IconX />;
+                            return <span className={classes.none}>Aucun</span>;
                         }
 
                         if (item.lastImportStartedAt && !item.lastImportEndedAt) {

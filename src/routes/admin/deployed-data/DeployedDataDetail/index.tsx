@@ -1,14 +1,14 @@
 import React from 'react';
 
 import { deployedDataEndpoints } from '@/api/endpoints';
-import SoloAccordion from '@/components/SoloAccordion';
+import AdminFilters from '@/components/admin/AdminFilters';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import Loader from '@/components/dsfr/Loader';
+import NumberInput from '@/components/dsfr/NumberInput';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { DeployedDataDepartment } from '@/models/deployed-data';
 import api from '@/utils/api';
-import { NumberInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import DepartmentDetailContent from '../DepartmentDetailContent';
@@ -36,15 +36,17 @@ const ComponentInner: React.FC = () => {
 
     let body: React.ReactNode;
     if (isLoading) {
-        body = <Loader />;
+        body = <Loader block />;
     } else if (error || !data) {
-        body = <ErrorCard>{error?.message ?? 'Département introuvable'}</ErrorCard>;
+        body = (
+            <Alert type="error" title="Le département n’a pas pu être chargé" role="alert">
+                {error?.message ?? 'Département introuvable'}
+            </Alert>
+        );
     } else {
         body = (
             <>
-                <Title order={1} mt="md" mb="md">
-                    {data.name}
-                </Title>
+                <h1 className="fr-h3 fr-mb-3w">{data.name}</h1>
                 <DepartmentDetailContent department={data} />
             </>
         );
@@ -52,10 +54,10 @@ const ComponentInner: React.FC = () => {
 
     return (
         <>
-            <SoloAccordion indicatorShown={minCommuneDetections !== DEFAULT_MIN_COMMUNE_DETECTIONS}>
+            <AdminFilters active={minCommuneDetections !== DEFAULT_MIN_COMMUNE_DETECTIONS}>
                 <NumberInput
                     label="Détections minimum par commune"
-                    description="Exclut les communes en-dessous de ce seuil (ex : 50)"
+                    hint="Exclut les communes en-dessous de ce seuil (ex : 50)"
                     placeholder="0"
                     min={0}
                     allowDecimal={false}
@@ -67,7 +69,7 @@ const ComponentInner: React.FC = () => {
                         }))
                     }
                 />
-            </SoloAccordion>
+            </AdminFilters>
             {body}
         </>
     );
@@ -75,7 +77,7 @@ const ComponentInner: React.FC = () => {
 
 const Component: React.FC = () => {
     return (
-        <LayoutAdminForm title="Données déployées" backText="Liste des départements" backUrl={BACK_URL}>
+        <LayoutAdminForm title="Données déployées" backText="Liste des départements" backUrl={BACK_URL} wide>
             <ComponentInner />
         </LayoutAdminForm>
     );

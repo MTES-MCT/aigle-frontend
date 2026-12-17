@@ -1,31 +1,37 @@
 import React from 'react';
 
-import borderedClasses from '@/components/DataTable/borderedContainer.module.scss';
-import DateInfo from '@/components/ui/DateInfo';
+import DateCell from '@/components/admin/DateCell';
+import Table from '@/components/dsfr/Table';
 import { DataDeploymentBatch, DataDeploymentZaeLayer } from '@/models/data-deployment';
-import { Anchor, Group, Table, Text, Title } from '@mantine/core';
-import { DeployStatusBadge, ID_COLUMN_WIDTH, ItemDeployButton } from './shared';
+import classes from './index.module.scss';
+import { DeployStatusBadge, ItemDeployButton } from './shared';
 
-const Section: React.FC<{ title: string; empty: string; isEmpty: boolean; children: React.ReactNode }> = ({
+export const Section: React.FC<{ title: string; empty: string; isEmpty: boolean; children: React.ReactNode }> = ({
     title,
     empty,
     isEmpty,
     children,
 }) => (
-    <div>
-        {title ? (
-            <Title order={5} mb="xs">
-                {title}
-            </Title>
-        ) : null}
-        {isEmpty ? (
-            <Text c="dimmed" size="sm">
-                {empty}
-            </Text>
-        ) : (
-            <div className={borderedClasses.container}>{children}</div>
-        )}
-    </div>
+    <section>
+        {title ? <h3 className={`fr-h6 ${classes['section-title']}`}>{title}</h3> : null}
+        {isEmpty ? <p className={`fr-text--sm ${classes.empty}`}>{empty}</p> : children}
+    </section>
+);
+
+// `widths`: one entry per column, a class (id, actions) or undefined for an even share
+export const NestedTable: React.FC<{
+    caption: string;
+    widths: (string | undefined)[];
+    children: React.ReactNode;
+}> = ({ caption, widths, children }) => (
+    <Table caption={caption} size="sm" bordered className={classes.nested}>
+        <colgroup>
+            {widths.map((width, index) => (
+                <col key={index} className={width} />
+            ))}
+        </colgroup>
+        {children}
+    </Table>
 );
 
 export const BatchesTable: React.FC<{
@@ -37,49 +43,63 @@ export const BatchesTable: React.FC<{
     geozoneName?: string | null;
 }> = ({ batches, batchEndpoint, pickGeozoneEndpoint, geozoneName }) => (
     <Section title="Batches" empty="Aucun batch" isEmpty={!batches.length}>
-        <Table layout="fixed">
-            <Table.Thead>
-                <Table.Tr>
-                    <Table.Th w={ID_COLUMN_WIDTH}>Id</Table.Th>
-                    <Table.Th w={ID_COLUMN_WIDTH}>Id run</Table.Th>
-                    <Table.Th>Date création</Table.Th>
-                    <Table.Th>Batch</Table.Th>
-                    <Table.Th w={ID_COLUMN_WIDTH}>Année</Table.Th>
-                    <Table.Th>Fond de carte</Table.Th>
-                    <Table.Th>Statut déploiement</Table.Th>
-                    <Table.Th />
-                </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
+        <NestedTable
+            caption="Batches"
+            widths={[
+                classes['id-col'],
+                classes['id-col'],
+                undefined,
+                undefined,
+                classes['id-col'],
+                undefined,
+                undefined,
+                classes['actions-col'],
+            ]}
+        >
+            <thead>
+                <tr>
+                    <th scope="col">Id</th>
+                    <th scope="col">Id run</th>
+                    <th scope="col">Date création</th>
+                    <th scope="col">Batch</th>
+                    <th scope="col">Année</th>
+                    <th scope="col">Fond de carte</th>
+                    <th scope="col">Statut déploiement</th>
+                    <th scope="col">
+                        <span className="fr-sr-only">Actions</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
                 {/* keyed by id, not index: the deploy button holds per-row state (override
                     choice, "already launched") that a refetch reordering the rows would
                     otherwise transplant */}
                 {batches.map((batch) => (
-                    <Table.Tr key={batch.id}>
-                        <Table.Td>{batch.id}</Table.Td>
-                        <Table.Td>{batch.runId ?? '—'}</Table.Td>
-                        <Table.Td>{batch.createdAt ? <DateInfo date={batch.createdAt} /> : '—'}</Table.Td>
-                        <Table.Td>{batch.name ?? '—'}</Table.Td>
-                        <Table.Td>{batch.year ?? '—'}</Table.Td>
-                        <Table.Td>
+                    <tr key={batch.id}>
+                        <td>{batch.id}</td>
+                        <td>{batch.runId ?? '—'}</td>
+                        <td>{batch.createdAt ? <DateCell date={batch.createdAt} /> : '—'}</td>
+                        <td className={classes.url}>{batch.name ?? '—'}</td>
+                        <td>{batch.year ?? '—'}</td>
+                        <td>
                             {batch.tilesUrl ? (
-                                <Anchor
+                                <a
+                                    className={`fr-link fr-link--sm ${classes.url}`}
                                     href={batch.tilesUrl}
                                     target="_blank"
-                                    size="sm"
-                                    style={{ wordBreak: 'break-all' }}
+                                    rel="noreferrer"
                                 >
                                     {batch.tilesUrl}
-                                </Anchor>
+                                </a>
                             ) : (
                                 '—'
                             )}
-                        </Table.Td>
-                        <Table.Td>
+                        </td>
+                        <td>
                             <DeployStatusBadge status={batch.deployStatus} />
-                        </Table.Td>
-                        <Table.Td>
-                            <Group justify="flex-end">
+                        </td>
+                        <td>
+                            <div className={classes['row-actions']}>
                                 <ItemDeployButton
                                     endpoint={batchEndpoint(batch.id)}
                                     pickGeozoneEndpoint={pickGeozoneEndpoint?.(batch.id)}
@@ -89,12 +109,12 @@ export const BatchesTable: React.FC<{
                                     year={batch.year}
                                     deployable={batch.deployStatus === 'NOT_DEPLOYED'}
                                 />
-                            </Group>
-                        </Table.Td>
-                    </Table.Tr>
+                            </div>
+                        </td>
+                    </tr>
                 ))}
-            </Table.Tbody>
-        </Table>
+            </tbody>
+        </NestedTable>
     </Section>
 );
 
@@ -105,31 +125,36 @@ export const ZaeLayersTable: React.FC<{
     title?: string;
 }> = ({ zaeLayers, zaeEndpoint, title = 'Zones à enjeux' }) => (
     <Section title={title} empty="Aucune zone à enjeux" isEmpty={!zaeLayers.length}>
-        <Table layout="fixed">
-            <Table.Thead>
-                <Table.Tr>
-                    <Table.Th w={ID_COLUMN_WIDTH}>Id</Table.Th>
-                    <Table.Th>Date création</Table.Th>
-                    <Table.Th>Zone à enjeux</Table.Th>
-                    <Table.Th>Type</Table.Th>
-                    <Table.Th>Année</Table.Th>
-                    <Table.Th>Statut déploiement</Table.Th>
-                    <Table.Th />
-                </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
+        <NestedTable
+            caption={title || 'Zones à enjeux'}
+            widths={[classes['id-col'], undefined, undefined, undefined, undefined, undefined, classes['actions-col']]}
+        >
+            <thead>
+                <tr>
+                    <th scope="col">Id</th>
+                    <th scope="col">Date création</th>
+                    <th scope="col">Zone à enjeux</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Année</th>
+                    <th scope="col">Statut déploiement</th>
+                    <th scope="col">
+                        <span className="fr-sr-only">Actions</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
                 {zaeLayers.map((zaeLayer) => (
-                    <Table.Tr key={zaeLayer.id}>
-                        <Table.Td>{zaeLayer.id}</Table.Td>
-                        <Table.Td>{zaeLayer.createdAt ? <DateInfo date={zaeLayer.createdAt} /> : '—'}</Table.Td>
-                        <Table.Td>{zaeLayer.name ?? '—'}</Table.Td>
-                        <Table.Td>{zaeLayer.typeName ?? zaeLayer.type ?? '—'}</Table.Td>
-                        <Table.Td>{zaeLayer.year ?? '—'}</Table.Td>
-                        <Table.Td>
+                    <tr key={zaeLayer.id}>
+                        <td>{zaeLayer.id}</td>
+                        <td>{zaeLayer.createdAt ? <DateCell date={zaeLayer.createdAt} /> : '—'}</td>
+                        <td>{zaeLayer.name ?? '—'}</td>
+                        <td>{zaeLayer.typeName ?? zaeLayer.type ?? '—'}</td>
+                        <td>{zaeLayer.year ?? '—'}</td>
+                        <td>
                             <DeployStatusBadge status={zaeLayer.deployStatus} />
-                        </Table.Td>
-                        <Table.Td>
-                            <Group justify="flex-end">
+                        </td>
+                        <td>
+                            <div className={classes['row-actions']}>
                                 <ItemDeployButton
                                     endpoint={zaeEndpoint(zaeLayer.id)}
                                     kind="zae"
@@ -141,11 +166,11 @@ export const ZaeLayersTable: React.FC<{
                                     deployable
                                     alreadyDeployed={zaeLayer.deployStatus === 'DEPLOYED'}
                                 />
-                            </Group>
-                        </Table.Td>
-                    </Table.Tr>
+                            </div>
+                        </td>
+                    </tr>
                 ))}
-            </Table.Tbody>
-        </Table>
+            </tbody>
+        </NestedTable>
     </Section>
 );

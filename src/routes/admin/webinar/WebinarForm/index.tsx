@@ -1,25 +1,36 @@
 import React, { useState } from 'react';
 
 import { webinarEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
+import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import RichTextField from '@/components/admin/RichTextField';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
+import Alert from '@/components/dsfr/Alert';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import Modal from '@/components/dsfr/Modal';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { Webinar } from '@/models/help-center';
 import api, { ApiError } from '@/utils/api';
-import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
-import { DateInput, TimeInput } from '@mantine/dates';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
-import { IconCalendarPlus, IconTrash } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parse } from 'date-fns';
 import { Link, useParams } from 'react-router-dom';
 import classes from './index.module.scss';
 
 const BACK_URL = '/admin/webinars';
+const FIELD_NAMES = [
+    'title',
+    'description',
+    'date',
+    'startTime',
+    'endTime',
+    'registrationUrl',
+    'visioUrl',
+    'replayUrl',
+] as const;
 
 interface FormValues {
     title: string;
@@ -155,21 +166,15 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }) => {
     const label = uuid ? 'Modifier un webinaire' : 'Ajouter un webinaire';
 
     return (
-        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
+        <form onSubmit={form.onSubmit((values) => mutation.mutate(values))} noValidate>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
-            {error ? (
-                <ErrorCard>
-                    <p>Voir les indications ci-dessous pour plus d&apos;info</p>
-                </ErrorCard>
-            ) : null}
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
+            {error ? <AdminFormError error={error} fieldNames={FIELD_NAMES} /> : null}
 
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
                 label="Titre"
                 placeholder="Webinaire produit : les nouveautés d’AIGLE"
-                key={form.key('title')}
                 {...form.getInputProps('title')}
             />
 
@@ -180,105 +185,110 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues }) => {
                 error={form.errors.description}
             />
 
-            <h2 className="form-sub-title">Date et horaire</h2>
-            <Text size="sm" c="dimmed">
+            <h2 className="fr-h5 fr-mt-5w fr-mb-1w">Date et horaire</h2>
+            <p className="fr-text--sm fr-hint-text fr-mb-3w">
                 En heure de Paris : c’est l’heure affichée aux utilisateurs, où qu’ils soient. Sans horaire, le
-                webinaire reste dans « Prochains webinaires » jusqu’à la fin de la journée et n’est jamais signalé « en
-                cours ».
-            </Text>
-            <DateInput
-                mt="md"
+                webinaire reste dans « Prochains webinaires » jusqu’à la fin de la journée et n’est jamais signalé « en
+                cours ».
+            </p>
+            <Input
+                className={classes.date}
                 withAsterisk
                 label="Date"
-                dateParser={(value: string) => parse(value, 'dd/MM/yyyy', new Date())}
-                valueFormat="DD/MM/YYYY"
-                placeholder="13/10/2026"
-                key={form.key('date')}
-                {...form.getInputProps('date')}
+                type="date"
+                value={form.values.date ? format(form.values.date, 'yyyy-MM-dd') : ''}
+                // local midnight: `new Date("YYYY-MM-DD")` would be UTC midnight, the day before in UTC- zones
+                onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    form.setFieldValue('date', value ? parse(value, 'yyyy-MM-dd', new Date()) : null);
+                }}
+                onBlur={() => form.validateField('date')}
+                error={form.errors.date}
             />
-            <Group grow align="flex-start">
-                <TimeInput
-                    mt="md"
-                    label="Heure de début"
-                    key={form.key('startTime')}
-                    {...form.getInputProps('startTime')}
-                />
-                <TimeInput mt="md" label="Heure de fin" key={form.key('endTime')} {...form.getInputProps('endTime')} />
-            </Group>
+            <div className={classes.times}>
+                <Input label="Heure de début" type="time" {...form.getInputProps('startTime')} />
+                <Input label="Heure de fin" type="time" {...form.getInputProps('endTime')} />
+            </div>
 
-            <h2 className="form-sub-title">Liens</h2>
-            <TextInput
-                mt="md"
+            <h2 className="fr-h5 fr-mt-5w fr-mb-3w">Liens</h2>
+            <Input
                 label="Lien d’inscription"
-                description="Bouton « S’inscrire » tant que le webinaire n’est pas passé"
+                hint="Bouton « S’inscrire » tant que le webinaire n’est pas passé"
                 placeholder="https://…"
-                key={form.key('registrationUrl')}
                 {...form.getInputProps('registrationUrl')}
             />
-            <TextInput
-                mt="md"
+            <Input
                 label="Lien de la visio"
-                description="Bouton « Lien de connexion », et « Rejoindre la visio » pendant le webinaire"
+                hint="Bouton « Lien de connexion », et « Rejoindre la visio » pendant le webinaire"
                 placeholder="https://visio.numerique.gouv.fr/…"
-                key={form.key('visioUrl')}
                 {...form.getInputProps('visioUrl')}
             />
-            <TextInput
-                mt="md"
+            <Input
                 label="Lien du replay"
-                description="Une vidéo tube.numerique.gouv.fr ou Loom se lit dans le centre d’aide, tout autre lien s’ouvre dans un nouvel onglet"
+                hint="Une vidéo tube.numerique.gouv.fr ou Loom se lit dans le centre d’aide, tout autre lien s’ouvre dans un nouvel onglet"
                 placeholder="https://tube.numerique.gouv.fr/w/…"
-                key={form.key('replayUrl')}
                 {...form.getInputProps('replayUrl')}
             />
 
-            <div className="form-actions">
+            <div className={classes.footer}>
                 {uuid ? (
-                    <Button
-                        className={classes['delete-button']}
+                    <button
+                        className="fr-btn fr-btn--tertiary fr-btn--icon-left fr-icon-delete-line"
                         disabled={isPending}
                         type="button"
-                        color="red"
-                        variant="outline"
-                        leftSection={<IconTrash />}
                         onClick={openDeleteModal}
                     >
                         Supprimer
-                    </Button>
+                    </button>
                 ) : null}
-
-                <Button disabled={isPending} type="button" variant="outline" component={Link} to={buildPath(BACK_URL)}>
-                    Annuler
-                </Button>
-
-                <Button
-                    disabled={isPending}
-                    loading={mutation.status === 'pending'}
-                    type="submit"
-                    leftSection={<IconCalendarPlus />}
-                >
-                    {label}
-                </Button>
+                <AdminFormActions>
+                    <Link
+                        className="fr-btn fr-btn--secondary"
+                        to={buildPath(BACK_URL)}
+                        aria-disabled={isPending || undefined}
+                    >
+                        Annuler
+                    </Link>
+                    <button
+                        className="fr-btn fr-btn--icon-left fr-icon-calendar-event-line"
+                        disabled={isPending}
+                        aria-busy={mutation.status === 'pending' || undefined}
+                        type="submit"
+                    >
+                        {mutation.status === 'pending' ? 'Enregistrement…' : label}
+                    </button>
+                </AdminFormActions>
             </div>
 
             {uuid ? (
-                <Modal opened={deleteModalOpened} onClose={closeDeleteModal} title="Supprimer le webinaire" centered>
-                    <Stack>
-                        <Text size="sm">« {initialValues.title} » ne sera plus affiché dans le centre d’aide.</Text>
-                        <Group justify="flex-end">
-                            <Button variant="outline" onClick={closeDeleteModal} disabled={isPending}>
-                                Annuler
-                            </Button>
-                            <Button
-                                color="red"
-                                leftSection={<IconTrash />}
-                                loading={deleteMutation.status === 'pending'}
+                <Modal
+                    opened={deleteModalOpened}
+                    onClose={closeDeleteModal}
+                    title="Supprimer le webinaire"
+                    footer={
+                        // the DSFR modal footer: primary action first, shown on the right
+                        <div className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg fr-btns-group--icon-left">
+                            <button
+                                type="button"
+                                className="fr-btn fr-btn--icon-left fr-icon-delete-line"
+                                disabled={isPending}
+                                aria-busy={deleteMutation.status === 'pending' || undefined}
                                 onClick={() => deleteMutation.mutate(uuid)}
                             >
-                                Supprimer
-                            </Button>
-                        </Group>
-                    </Stack>
+                                {deleteMutation.status === 'pending' ? 'Suppression…' : 'Supprimer'}
+                            </button>
+                            <button
+                                type="button"
+                                className="fr-btn fr-btn--secondary"
+                                onClick={closeDeleteModal}
+                                disabled={isPending}
+                            >
+                                Annuler
+                            </button>
+                        </div>
+                    }
+                >
+                    <p>« {initialValues.title} » ne sera plus affiché dans le centre d’aide.</p>
                 </Modal>
             ) : null}
         </form>
@@ -299,11 +309,15 @@ const ComponentInner: React.FC = () => {
     });
 
     if (isLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="Le webinaire n’a pas pu être chargé" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return <Form uuid={uuid} initialValues={initialValues || EMPTY_FORM_VALUES} />;

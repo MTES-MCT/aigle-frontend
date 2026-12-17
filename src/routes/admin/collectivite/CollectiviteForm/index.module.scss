@@ -1,19 +1,15 @@
-.map-preview-container {
-    margin-top: var(--mantine-spacing-md);
-
-    h2 {
-        margin-bottom: var(--mantine-spacing-md);
-    }
-
-    .map-preview-content {
-        height: 400px;
-    }
+.section {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border-default-grey);
 }
 
-.overlap-report-container {
-    margin-top: var(--mantine-spacing-xl);
+.map-preview-content {
+    height: 400px;
+    border: 1px solid var(--border-default-grey);
+}
 
-    h2 {
-        margin-bottom: var(--mantine-spacing-md);
-    }
+.empty {
+    color: var(--text-mention-grey);
+    font-size: 0.875rem;
 }

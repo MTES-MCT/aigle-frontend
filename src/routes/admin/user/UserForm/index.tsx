@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 
 import { userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import AdminFormError from '@/components/admin/AdminFormError';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
@@ -10,37 +11,31 @@ import {
     trackAdminUserCreated,
     trackAdminUserUpdated,
 } from '@/components/admin/tracking';
-import ErrorCard from '@/components/ui/ErrorCard';
-import Loader from '@/components/ui/Loader';
-import SelectItem from '@/components/ui/SelectItem';
+import Alert from '@/components/dsfr/Alert';
+import Autocomplete from '@/components/dsfr/Autocomplete';
+import Checkbox from '@/components/dsfr/Checkbox';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import Modal from '@/components/dsfr/Modal';
+import PasswordInput from '@/components/dsfr/PasswordInput';
+import Select from '@/components/dsfr/Select';
+import Table from '@/components/dsfr/Table';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { getLoginMode, useProConnectStatus } from '@/hooks/useProConnectStatus';
 import { ObjectType } from '@/models/object-type';
 import { SelectOption } from '@/models/ui/select-option';
-import { User, UserRole, UserUserGroupInput, userGroupRights, userRoles } from '@/models/user';
+import { User, UserGroupRight, UserRole, UserUserGroupInput, userGroupRights, userRoles } from '@/models/user';
 import { UserGroup, UserGroupDetail } from '@/models/user-group';
 import { useAuth } from '@/store/slices/auth';
 import api, { ApiError } from '@/utils/api';
 import { PASSWORD_MIN_LENGTH, ROLES_NAMES_MAP, USER_GROUP_RIGHTS_NAMES_MAP } from '@/utils/constants';
-import {
-    ActionIcon,
-    Autocomplete,
-    Button,
-    Checkbox,
-    Group,
-    Modal,
-    MultiSelect,
-    PasswordInput,
-    Select,
-    Table,
-    Text,
-    TextInput,
-} from '@mantine/core';
+import { normalizeText } from '@/utils/string';
 import { UseFormReturnType, isEmail, isNotEmpty, useForm } from '@mantine/form';
-import { IconTrash, IconUserPlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
+import clsx from 'clsx';
 import omit from 'lodash/omit';
 import { Link, useParams } from 'react-router-dom';
+import classes from './index.module.scss';
 
 const BACK_URL = '/admin/users';
 
@@ -82,6 +77,43 @@ const postForm = (values: FormValues, uuid?: string) => {
     return api<ObjectType>(usersEndpoints.create, { method: 'POST', body: values_ });
 };
 
+interface RightsFieldProps {
+    groupName: string;
+    value: UserGroupRight[];
+    // a right ticked goes last, as the Mantine multi-select added it: the payload keeps that order
+    onChange: (value: UserGroupRight[]) => void;
+    disabled: boolean;
+    error?: React.ReactNode;
+}
+
+// The rights of one group, inline checkboxes (a DSFR fieldset named after the group for screen readers).
+const RightsField: React.FC<RightsFieldProps> = ({ groupName, value, onChange, disabled, error }) => (
+    <fieldset className={clsx('fr-fieldset', classes.rights, !!error && 'fr-fieldset--error')}>
+        <legend className="fr-sr-only">Droits sur le groupe {groupName}</legend>
+        {userGroupRights.map((right) => (
+            <div key={right} className="fr-fieldset__element fr-fieldset__element--inline">
+                <Checkbox
+                    size="sm"
+                    label={USER_GROUP_RIGHTS_NAMES_MAP[right]}
+                    checked={value.includes(right)}
+                    disabled={disabled}
+                    onChange={(checked) =>
+                        onChange(checked ? [...value, right] : value.filter((current) => current !== right))
+                    }
+                />
+            </div>
+        ))}
+        {disabled ? (
+            <p className={clsx('fr-hint-text', classes['rights-hint'])}>Groupe que vous n’administrez pas</p>
+        ) : null}
+        {error ? (
+            <div className={clsx('fr-messages-group', classes['rights-hint'])} aria-live="polite">
+                <p className="fr-message fr-message--error">{error}</p>
+            </div>
+        ) : null}
+    </fieldset>
+);
+
 interface FormProps {
     uuid?: string;
     initialValues: FormValues;
@@ -106,8 +138,8 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
     // Values held while the "mark as internal?" confirmation modal is open.
     const [pendingValues, setPendingValues] = useState<FormValues>();
 
+    // controlled: the DSFR fields take `value` (the requests are the same as in uncontrolled mode)
     const form: UseFormReturnType<FormValues> = useForm({
-        mode: 'uncontrolled',
         initialValues,
         validate: {
             email: isEmail("Le format de l'adresse mail est invalide"),
@@ -197,96 +229,114 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
         }
 
         const userGoupUuids = form.getValues().userUserGroups.map((userUserGroup) => userUserGroup.userGroupUuid);
+        const search = normalizeText(searchGroupValue.trim());
 
         return userGroups
             .filter((userGroup) => !userGoupUuids.includes(userGroup.uuid))
+            .filter((userGroup) => !search || normalizeText(userGroup.name).includes(search))
             .map((userGroup) => ({
                 label: userGroup.name,
                 value: userGroup.uuid,
             }));
-    }, [userGroups, form.getValues().userUserGroups]);
+    }, [userGroups, form.getValues().userUserGroups, searchGroupValue]);
+    const pending = mutation.status === 'pending';
 
     return (
-        <form onSubmit={form.onSubmit(handleSubmit, (errors) => trackAdminFormRejectedByClient('Utilisateur', errors))}>
+        <form
+            noValidate
+            onSubmit={form.onSubmit(handleSubmit, (errors) => trackAdminFormRejectedByClient('Utilisateur', errors))}
+        >
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <Modal opened={!!pendingValues} onClose={() => setPendingValues(undefined)} title="Utilisateur interne ?">
-                <Text>L&apos;utilisateur est-il un utilisateur interne (équipe aigle) ?</Text>
-                <Group mt="lg" justify="flex-end">
-                    <Button variant="outline" onClick={submitAsIs}>
-                        Non
-                    </Button>
-                    <Button onClick={submitAsInternal}>Oui, marquer comme interne</Button>
-                </Group>
+            <Modal
+                opened={!!pendingValues}
+                onClose={() => setPendingValues(undefined)}
+                title="Utilisateur interne ?"
+                footer={
+                    <ul className="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg">
+                        <li>
+                            <button type="button" className="fr-btn" onClick={submitAsInternal}>
+                                Oui, marquer comme interne
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" className="fr-btn fr-btn--secondary" onClick={submitAsIs}>
+                                Non
+                            </button>
+                        </li>
+                    </ul>
+                }
+            >
+                <p>L&apos;utilisateur est-il un utilisateur interne (équipe aigle) ?</p>
             </Modal>
-            <h1>{label}</h1>
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
             {error ? <AdminFormError error={error} fieldNames={FORM_FIELD_NAMES} /> : null}
-            <TextInput
-                mt="md"
+            <Input
                 withAsterisk
-                label="Email"
+                label="Adresse électronique"
+                hint="Format attendu : nom@domaine.fr"
+                type="email"
                 autoComplete="off"
-                placeholder="john.doe@mail.com"
-                key={form.key('email')}
                 {...form.getInputProps('email')}
             />
             {passwordUnused ? (
-                <Text mt="md" size="sm" c="dimmed">
+                <p className={clsx('fr-text--sm', classes.mention)}>
                     La connexion à AIGLE se fait avec ProConnect, par cette adresse électronique : pas de mot de passe à
                     définir.
-                </Text>
+                </p>
             ) : (
-                <>
+                <div className={classes.password}>
                     <PasswordInput
-                        mt="md"
-                        withAsterisk={!uuid}
-                        label="Mot de passe"
-                        description={uuid ? 'Remplir ce champ pour modifier le mot de passe' : undefined}
-                        placeholder="••••••••"
+                        label={
+                            <>
+                                Mot de passe
+                                {uuid ? null : <span aria-hidden="true"> *</span>}
+                            </>
+                        }
+                        hint={uuid ? 'Remplir ce champ pour modifier le mot de passe' : undefined}
                         autoComplete="new-password"
-                        key={form.key('password')}
                         {...form.getInputProps('password')}
                     />
-                    <Button
-                        mt="xs"
-                        variant="light"
+                    <button
+                        type="button"
+                        className="fr-btn fr-btn--secondary fr-btn--sm fr-btn--icon-left fr-icon-refresh-line"
                         onClick={() => form.setFieldValue('password', generateRandomPassword())}
                     >
                         Générer un mot de passe aléatoire
-                    </Button>
-                </>
+                    </button>
+                </div>
             )}
             {isSuperAdmin ? (
                 <Checkbox
-                    mt="md"
+                    className="fr-mb-3w"
                     label="Utilisateur interne"
-                    key={form.key('isStaff')}
-                    {...form.getInputProps('isStaff', { type: 'checkbox' })}
+                    checked={form.getValues().isStaff}
+                    onChange={(checked) => form.setFieldValue('isStaff', checked)}
                 />
             ) : null}
             <Select
-                allowDeselect={false}
+                className={classes.role}
                 label="Rôle"
                 withAsterisk
                 disabled={userMe?.userRole === 'ADMIN'}
-                mt="md"
-                data={userRoles.map((role) => ({
+                options={userRoles.map((role) => ({
                     value: role,
                     label: ROLES_NAMES_MAP[role],
                 }))}
-                key={form.key('userRole')}
                 {...form.getInputProps('userRole')}
             />
 
-            <h2 className="form-sub-title">Groupes</h2>
+            <h2 className="fr-h5 fr-mt-5w fr-mb-2w">Groupes</h2>
             <Autocomplete
-                mt="md"
                 label="Ajouter un groupe"
+                hint="Le groupe est ajouté avec le droit de lecture"
                 placeholder="Rechercher un groupe"
-                data={userUserGroupsOptions}
-                onOptionSubmit={(value) => {
+                openOnFocus
+                emptyText="Aucun groupe à ajouter"
+                options={userUserGroupsOptions}
+                onSelect={(option) => {
                     form.setFieldValue('userUserGroups', [
                         ...form.getValues().userUserGroups,
-                        { userGroupUuid: value, userGroupRights: ['READ'] },
+                        { userGroupUuid: option.value, userGroupRights: ['READ'] },
                     ]);
                     setSearchGroupValue('');
                 }}
@@ -294,76 +344,76 @@ const Form: React.FC<FormProps> = ({ uuid, initialValues, userGroups, memberUser
                 onChange={setSearchGroupValue}
             />
 
-            <h3 className="form-sub-sub-title">Groupes de l&apos;utilisateur</h3>
-            <Table withRowBorders={false} layout="fixed">
-                <Table.Tbody>
+            <Table caption="Groupes de l'utilisateur" size="sm" className={classes.groups}>
+                <thead>
+                    <tr>
+                        <th scope="col">Groupe de l&apos;utilisateur</th>
+                        <th scope="col">Droits</th>
+                        <th scope="col" className={classes['action-col']}>
+                            <span className="fr-sr-only">Retirer</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
                     {form.getValues().userUserGroups.map((userUserGroup, index) => {
                         const administered = administeredUserGroupsUuids.has(userUserGroup.userGroupUuid);
+                        const groupName = userGroupsNames.get(userUserGroup.userGroupUuid) ?? '';
+                        const rightsPath = `userUserGroups.${index}.userGroupRights`;
 
                         return (
-                            <Table.Tr key={userUserGroup.userGroupUuid}>
-                                <Table.Td>{userGroupsNames.get(userUserGroup.userGroupUuid)}</Table.Td>
-                                <Table.Td colSpan={2}>
-                                    <Group align="flex-end">
-                                        <MultiSelect
-                                            flex={1}
-                                            mt="md"
-                                            label="Droits"
-                                            description={administered ? undefined : 'Groupe que vous n’administrez pas'}
-                                            disabled={!administered}
-                                            placeholder="Lecture, écriture,..."
-                                            renderOption={(item) => <SelectItem item={item} />}
-                                            data={userGroupRights.map((right) => ({
-                                                value: right,
-                                                label: USER_GROUP_RIGHTS_NAMES_MAP[right],
-                                            }))}
-                                            key={form.key(`userUserGroups.${index}.userGroupRights`)}
-                                            {...form.getInputProps(`userUserGroups.${index}.userGroupRights`)}
-                                        />
-
-                                        <ActionIcon
-                                            variant="transparent"
-                                            disabled={!administered}
-                                            onClick={() => form.removeListItem('userUserGroups', index)}
-                                        >
-                                            <IconTrash />
-                                        </ActionIcon>
-                                    </Group>
-                                </Table.Td>
-                            </Table.Tr>
+                            <tr key={userUserGroup.userGroupUuid}>
+                                <td>{groupName}</td>
+                                <td>
+                                    <RightsField
+                                        groupName={groupName}
+                                        value={userUserGroup.userGroupRights}
+                                        disabled={!administered}
+                                        error={form.errors[rightsPath]}
+                                        onChange={(rights) => form.setFieldValue(rightsPath, rights)}
+                                    />
+                                </td>
+                                <td>
+                                    <button
+                                        type="button"
+                                        className="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-delete-line"
+                                        title={`Retirer l’utilisateur du groupe ${groupName}`}
+                                        disabled={!administered}
+                                        onClick={() => form.removeListItem('userUserGroups', index)}
+                                    >
+                                        {`Retirer l’utilisateur du groupe ${groupName}`}
+                                    </button>
+                                </td>
+                            </tr>
                         );
                     })}
 
                     {form.getValues().userUserGroups.length === 0 ? (
-                        <Table.Tr>
-                            <Table.Td className="empty-results-cell" colSpan={3}>
-                                Cet utilisateur n&apos;appartient à acucun groupe
-                            </Table.Td>
-                        </Table.Tr>
+                        <tr>
+                            <td className={clsx('empty-results-cell', classes.empty)} colSpan={3}>
+                                Cet utilisateur n&apos;appartient à aucun groupe
+                            </td>
+                        </tr>
                     ) : null}
-                </Table.Tbody>
+                </tbody>
             </Table>
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
+            <AdminFormActions>
+                <Link
+                    className="fr-btn fr-btn--secondary"
                     to={buildPath(BACK_URL)}
+                    aria-disabled={pending || undefined}
                 >
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
+                    disabled={pending}
+                    aria-busy={pending || undefined}
                     type="submit"
-                    leftSection={<IconUserPlus />}
+                    className={clsx('fr-btn fr-btn--icon-left', uuid ? 'fr-icon-save-line' : 'fr-icon-user-add-line')}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {pending ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -412,11 +462,15 @@ const ComponentInner: React.FC = () => {
     });
 
     if (isLoading || userGroupsIsLoading) {
-        return <Loader />;
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="L’utilisateur n’a pas pu être chargé" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return (

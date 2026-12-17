@@ -1,5 +1,36 @@
-.expiry-input {
-    max-width: 20rem;
+/* a form reads down one column, as the other admin forms (LayoutAdminForm) */
+.page {
+    max-width: 56rem;
+}
+
+.expiry {
+    display: flex;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    align-items: flex-start;
+}
+
+.expiry-input.expiry-input {
+    flex: 0 1 20rem;
+    margin-bottom: 0;
+}
+
+/* level with the input, under the label and its two-line hint */
+.expiry-clear.expiry-clear {
+    align-self: flex-end;
+    margin-bottom: 0.25rem;
+}
+
+/* label, link and the remove button on one row, the button level with the fields */
+.link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    align-items: flex-start;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    border: 0;
 }
 
 .link-label {
@@ -10,7 +41,6 @@
     flex: 2 1 20rem;
 }
 
-// level with the inputs, under their label
-.link-remove {
-    margin-top: 1.6rem;
+.link-remove.link-remove {
+    margin-top: 2rem;
 }

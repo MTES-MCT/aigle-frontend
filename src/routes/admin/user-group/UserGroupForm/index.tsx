@@ -1,13 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 
 import { customZoneEndpoints, objectTypeCategoryEndpoints, userGroupEndpoints, usersEndpoints } from '@/api/endpoints';
 import GeoCollectivitiesMultiSelects from '@/components/FormFields/GeoCollectivitiesMultiSelects';
+import AdminFormActions from '@/components/admin/AdminFormActions';
 import LayoutAdminForm from '@/components/admin/LayoutAdminForm';
 import UnsavedChangesGuard from '@/components/admin/UnsavedChangesGuard';
-import ErrorCard from '@/components/ui/ErrorCard';
-import InfoCard from '@/components/ui/InfoCard';
-import Loader from '@/components/ui/Loader';
-import SelectItem from '@/components/ui/SelectItem';
+import Alert from '@/components/dsfr/Alert';
+import Input from '@/components/dsfr/Input';
+import Loader from '@/components/dsfr/Loader';
+import MultiSelect from '@/components/dsfr/MultiSelect';
+import Select from '@/components/dsfr/Select';
+import ToggleSwitch from '@/components/dsfr/ToggleSwitch';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { CollectivityType } from '@/models/geo/_common';
 import { GeoCustomZone } from '@/models/geo/geo-custom-zone';
@@ -17,10 +20,9 @@ import { FeatureFlag, FeatureFlagOption, UserGroupDetail, UserGroupType, userGro
 import api, { ApiError } from '@/utils/api';
 import { USER_GROUP_TYPES_NAMES_MAP } from '@/utils/constants';
 import { GeoValues, geoZoneToGeoOption } from '@/utils/geojson';
-import { Button, MultiSelect, Select, Switch, TextInput } from '@mantine/core';
 import { UseFormReturnType, isNotEmpty, useForm } from '@mantine/form';
-import { IconUserPlus } from '@tabler/icons-react';
 import { UseMutationResult, useMutation, useQuery } from '@tanstack/react-query';
+import clsx from 'clsx';
 import { Link, useParams } from 'react-router-dom';
 
 const BACK_URL = '/admin/user-groups';
@@ -29,6 +31,8 @@ const BACK_URL = '/admin/user-groups';
 const COLLECTIVITY_TYPES_DISPLAYED = new Set<CollectivityType>(['department', 'epci', 'commune']);
 const SINGLE_LEVEL_MESSAGE =
     'Un groupe utilisateurs ne peut être assigné qu’à un seul niveau de collectivité : des départements, des EPCI OU des communes.';
+
+const COLLECTIVITY_ERROR_FIELDS = ['regionsUuids', 'departmentsUuids', 'epcisUuids', 'communesUuids'] as const;
 
 interface FormValues {
     name: string;
@@ -68,9 +72,6 @@ const Form: React.FC<FormProps> = ({
 }) => {
     const [error, setError] = useState<ApiError>();
     const { navigate, buildPath } = useFilterNavigation();
-
-    const [zonesSearch, setZonesSearch] = useState('');
-    const keepZonesSearchRef = useRef(false);
 
     // The form is uncontrolled (Mantine default), so mirror the geo selection here to react to it live.
     const [geoSelected, setGeoSelected] = useState<GeoValues>(
@@ -115,91 +116,74 @@ const Form: React.FC<FormProps> = ({
     };
 
     const label = uuid ? 'Modifier un groupe utilisateurs' : 'Ajouter un groupe utilisateurs';
+    const pending = mutation.status === 'pending';
+    const collectivityErrors = [
+        ...new Set(
+            COLLECTIVITY_ERROR_FIELDS.flatMap((field) => {
+                const fieldError = form.errors[field];
+                return fieldError ? [String(fieldError)] : [];
+            }),
+        ),
+    ];
 
     return (
-        <form onSubmit={form.onSubmit(handleSubmit)}>
+        <form noValidate onSubmit={form.onSubmit(handleSubmit)}>
             <UnsavedChangesGuard isDirty={form.isDirty} />
-            <h1>{label}</h1>
+            <h1 className="fr-h3 fr-mb-4w">{label}</h1>
 
             {error ? (
-                <ErrorCard>
-                    <p>Voir les indications ci-dessous pour plus d&apos;info</p>
-                </ErrorCard>
+                <Alert type="error" title="L’enregistrement a échoué" role="alert" className="fr-mb-3w">
+                    {/* the collectivity fields show no error of their own: their message is given here */}
+                    {collectivityErrors.map((message) => (
+                        <p key={message}>{message}</p>
+                    ))}
+                    <p>Corrigez les champs signalés ci-dessous.</p>
+                </Alert>
             ) : null}
-            <TextInput
-                mt="md"
-                withAsterisk
-                label="Nom du groupe"
-                placeholder="Mon groupe"
-                key={form.key('name')}
-                {...form.getInputProps('name')}
-            />
+            <Input withAsterisk label="Nom du groupe" {...form.getInputProps('name')} />
             <Select
-                allowDeselect={false}
                 label="Type"
                 withAsterisk
-                mt="md"
-                data={userGroupTypes.map((type) => ({
+                options={userGroupTypes.map((type) => ({
                     value: type,
                     label: USER_GROUP_TYPES_NAMES_MAP[type],
                 }))}
-                key={form.key('userGroupType')}
                 {...form.getInputProps('userGroupType')}
             />
 
             <MultiSelect
-                mt="md"
                 label="Thématiques"
-                placeholder="Déchets, constructions,..."
-                searchable
-                data={(categories || []).map(({ name, uuid }) => ({
+                placeholder="Rechercher une thématique"
+                options={(categories || []).map(({ name, uuid }) => ({
                     value: uuid,
                     label: name,
                 }))}
-                renderOption={(item) => <SelectItem item={item} />}
-                key={form.key('objectTypeCategoriesUuids')}
                 {...form.getInputProps('objectTypeCategoriesUuids')}
             />
             <MultiSelect
-                mt="md"
                 label="Zones"
-                placeholder="Zones à risque fort,..."
-                searchable
-                searchValue={zonesSearch}
-                onSearchChange={(value) => {
-                    // ponytail: Mantine clears the search on select; swallow that one clear so the query
-                    // stays put for adding several zones in a row. Upgrade path: a prop if Mantine adds one.
-                    if (keepZonesSearchRef.current) {
-                        keepZonesSearchRef.current = false;
-                        return;
-                    }
-                    setZonesSearch(value);
-                }}
-                onOptionSubmit={() => {
-                    keepZonesSearchRef.current = true;
-                }}
-                data={(geoCustomZones || []).map(({ name, uuid }) => ({
+                placeholder="Rechercher une zone"
+                // several zones of the same search in a row: the search stays after a pick
+                keepSearchOnSelect
+                options={(geoCustomZones || []).map(({ name, uuid }) => ({
                     value: uuid,
                     label: name,
                 }))}
-                renderOption={(item) => <SelectItem item={item} />}
-                key={form.key('geoCustomZonesUuids')}
                 {...form.getInputProps('geoCustomZonesUuids')}
             />
             {featureFlagOptions?.length ? (
                 <>
-                    <h2 className="form-sub-title">Fonctionnalités</h2>
+                    <h2 className="fr-h5 fr-mt-5w fr-mb-2w">Fonctionnalités</h2>
 
                     {featureFlagOptions.map(({ value, label }) => (
-                        <Switch
-                            mt="md"
+                        <ToggleSwitch
                             key={value}
                             label={label}
                             checked={form.values.featureFlags.includes(value)}
-                            onChange={(event) =>
+                            onChange={(checked) =>
                                 form.setFieldValue(
                                     'featureFlags',
-                                    event.currentTarget.checked
+                                    checked
                                         ? [...form.values.featureFlags, value]
                                         : form.values.featureFlags.filter((featureFlag) => featureFlag !== value),
                                 )
@@ -209,9 +193,9 @@ const Form: React.FC<FormProps> = ({
                 </>
             ) : null}
 
-            <h2 className="form-sub-title">Collectivités accessibles par le groupe</h2>
+            <h2 className="fr-h5 fr-mt-5w fr-mb-2w">Collectivités accessibles par le groupe</h2>
 
-            <InfoCard title="Droits d'accès">
+            <Alert type="info" title="Droits d'accès" titleAs="p" className="fr-mb-3w">
                 <p>
                     Un groupe peut être assigné à des départements, à des EPCI ou à des communes, mais à un seul de ces
                     niveaux à la fois.
@@ -224,7 +208,7 @@ const Form: React.FC<FormProps> = ({
                     Si le groupe ne doit accéder qu&apos;à certaines communes, sélectionnez uniquement ces communes sans
                     ajouter leur EPCI ni leur département.
                 </p>
-            </InfoCard>
+            </Alert>
 
             <GeoCollectivitiesMultiSelects
                 form={form}
@@ -235,26 +219,23 @@ const Form: React.FC<FormProps> = ({
                 onChange={setGeoSelected}
             />
 
-            <div className="form-actions">
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    type="button"
-                    variant="outline"
-                    component={Link}
+            <AdminFormActions>
+                <Link
+                    className="fr-btn fr-btn--secondary"
                     to={buildPath(BACK_URL)}
+                    aria-disabled={pending || undefined}
                 >
                     Annuler
-                </Button>
-
-                <Button
-                    disabled={mutation.status === 'pending'}
-                    loading={mutation.status === 'pending'}
+                </Link>
+                <button
+                    disabled={pending}
+                    aria-busy={pending || undefined}
                     type="submit"
-                    leftSection={<IconUserPlus />}
+                    className={clsx('fr-btn fr-btn--icon-left', uuid ? 'fr-icon-save-line' : 'fr-icon-add-line')}
                 >
-                    {label}
-                </Button>
-            </div>
+                    {pending ? 'Enregistrement…' : label}
+                </button>
+            </AdminFormActions>
         </form>
     );
 };
@@ -310,14 +291,14 @@ const ComponentInner: React.FC = () => {
 
     const fetchObjectTypeCategories = () => api<ObjectTypeCategory[]>(objectTypeCategoryEndpoints.list);
 
-    const { data: categories } = useQuery({
+    const { data: categories, isLoading: categoriesLoading } = useQuery({
         queryKey: [objectTypeCategoryEndpoints.list],
         queryFn: () => fetchObjectTypeCategories(),
     });
 
     const fetchGeoCustomZones = () => api<GeoCustomZone[]>(customZoneEndpoints.list);
 
-    const { data: geoCustomZones } = useQuery({
+    const { data: geoCustomZones, isLoading: geoCustomZonesLoading } = useQuery({
         queryKey: [customZoneEndpoints.list],
         queryFn: () => fetchGeoCustomZones(),
     });
@@ -327,12 +308,17 @@ const ComponentInner: React.FC = () => {
         queryFn: () => api<FeatureFlagOption[]>(userGroupEndpoints.featureFlags),
     });
 
-    if (isLoading) {
-        return <Loader />;
+    // the tags of the selected themes and zones need their names: without them they would show uuids
+    if (isLoading || categoriesLoading || geoCustomZonesLoading) {
+        return <Loader block />;
     }
 
     if (error) {
-        return <ErrorCard>{error.message}</ErrorCard>;
+        return (
+            <Alert type="error" title="Le groupe n’a pas pu être chargé" role="alert">
+                {error.message}
+            </Alert>
+        );
     }
 
     return (

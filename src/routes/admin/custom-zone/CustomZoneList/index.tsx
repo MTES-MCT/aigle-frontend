@@ -8,10 +8,7 @@ import { customZoneBulkConfig } from '@/routes/admin/custom-zone/CustomZoneList/
 import CustomZoneCategoryDataTable from '@/routes/admin/custom-zone/CustomZoneList/CustomZoneCategoryDataTable';
 import CustomZoneDataTable from '@/routes/admin/custom-zone/CustomZoneList/CustomZoneDataTable';
 import { useAuth } from '@/store/slices/auth';
-import { Button } from '@mantine/core';
-import { IconHexagonPlus2, IconHexagonalPrismPlus } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
-import classes from './index.module.scss';
 import { CUSTOM_ZONE_DATA_FILTER_INITIAL_VALUE, CustomZoneDataFilter } from './types';
 
 const CUSTOM_ZONES_TAB = 'custom-zones';
@@ -43,28 +40,25 @@ const Component: React.FC = () => {
         <LayoutAdminBase
             title={tabSelected.title}
             actions={
-                <div className={classes.actions}>
+                <>
                     {tabSelected.value === CUSTOM_ZONES_TAB ? (
                         <BulkImportExportButtons config={customZoneBulkConfig} exportParams={filter} />
                     ) : null}
                     {userMe?.userRole === 'SUPER_ADMIN' ? (
-                        <Button
-                            leftSection={<IconHexagonalPrismPlus />}
-                            variant="outline"
-                            mr="md"
-                            component={Link}
+                        <Link
+                            className="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-folder-2-line"
                             to="/admin/custom-zones/category-form"
                         >
                             Ajouter une catégorie
-                        </Button>
+                        </Link>
                     ) : null}
-                    <Button leftSection={<IconHexagonPlus2 />} component={Link} to="/admin/custom-zones/form">
+                    <Link className="fr-btn fr-btn--icon-left fr-icon-add-line" to="/admin/custom-zones/form">
                         Ajouter une zone
-                    </Button>
-                </div>
+                    </Link>
+                </>
             }
         >
-            <AdminTabs tabs={tabs} value={tab} onChange={(tab) => setTab({ tab })} />
+            <AdminTabs label="Zones à enjeux" tabs={tabs} value={tab} onChange={(tab) => setTab({ tab })} />
         </LayoutAdminBase>
     );
 };

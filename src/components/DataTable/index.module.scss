@@ -1,88 +1,105 @@
-$space-between-elements: 16px;
-
-.filters-section {
-    margin-bottom: $space-between-elements;
+/* an admin list spans the page: the DSFR table otherwise shrinks to its content */
+.table [class~='fr-table__content'] table {
+    width: 100%;
 }
 
-.error-card {
-    margin-bottom: $space-between-elements;
+.fixed [class~='fr-table__content'] table {
+    table-layout: fixed;
 }
 
-.table-container {
-    margin-bottom: $space-between-elements;
-
-    tbody {
-        position: relative;
+/* on a phone the columns keep their content's width and the table scrolls sideways (DSFR's container scrolls) */
+@media (max-width: 47.99em) {
+    .table [class~='fr-table__content'] table {
+        width: max-content;
+        min-width: 100%;
     }
 
-    .table {
-        td {
-            vertical-align: top;
-        }
-
-        tr {
-            transition: background 0.25s ease-in-out;
-        }
+    .fixed [class~='fr-table__content'] table {
+        table-layout: auto;
     }
 
-    .footer {
-        background-color: var(--mantine-color-gray-0);
+    .table [class~='fr-table__content'] :is(th, td) {
+        max-width: 18rem;
     }
 }
 
-.table-header {
+.table [class~='fr-table__content'] td {
+    vertical-align: top;
+}
+
+.tools {
+    order: 2;
     display: flex;
-    flex-direction: row;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
     align-items: flex-end;
-    margin-bottom: $space-between-elements;
+    margin-left: auto;
 }
 
-.table-infos {
-    font-style: italic;
-    color: var(--mantine-color-gray-text);
+/* selects of the header and footer: inline, label beside nothing else */
+.refetch-select,
+.limit-select {
+    min-width: 11rem;
+    margin-bottom: 0;
 }
 
-.pagination {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.limit-select {
+    min-width: 8rem;
 }
 
-.items-clickable {
-    tbody {
-        tr {
-            cursor: pointer;
-        }
+.spinning::before {
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
     }
 }
 
-.global-select {
-    margin-left: 10px; // var(--table-vertical-spacing)
-    margin-bottom: $space-between-elements;
+@media (prefers-reduced-motion: reduce) {
+    .spinning::before {
+        animation: none;
+    }
 }
 
-.table-row {
-    &.row-clickable {
+.copy-col {
+    width: 3.5rem;
+}
+
+.table [class~='fr-table__content'] {
+    .expanded > td {
+        background-color: var(--background-alt-grey);
+    }
+
+    .empty {
+        color: var(--text-mention-grey);
+        text-align: center;
+    }
+
+    .footer td {
+        background-color: var(--background-contrast-grey);
+        font-weight: 700;
+    }
+
+    .row-clickable {
         cursor: pointer;
+
+        > td {
+            transition: background-color 0.15s ease;
+        }
+
+        &:hover > td {
+            background-color: var(--background-default-grey-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid #0a76f6;
+            outline-offset: -2px;
+        }
     }
 }
 
-.loader {
-    margin-top: var(--mantine-spacing-md);
-    margin-bottom: var(--mantine-spacing-md);
-}
-
-.refetch-control {
-    align-items: flex-end;
-}
-
-.refetch-loader {
-    /* fixed width prevents the Select from shifting when the spinner appears/disappears */
-    width: 16px;
-    /* matches Mantine default Select input height */
-    height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.placeholder {
+    color: var(--text-mention-grey);
 }

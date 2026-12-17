@@ -1,16 +1,45 @@
-.container {
-    padding-bottom: var(--mantine-spacing-md);
+// DSFR pads list items: this list is a layout (doubled class: DSFR loads after the modules)
+.commands.commands {
+    margin: 0 0 2.5rem;
+    padding: 0;
+    list-style: none;
 }
 
-.command-parameters {
-    width: 100%;
+// the launch button sits before the accordion header, both on one line
+.command.command {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    padding-bottom: 0;
 
-    th {
-        text-align: left;
+    > section {
+        flex: 1 1 auto;
+        min-width: 0;
     }
 }
 
-.command-help,
-.param-info {
+.run.run {
+    flex-shrink: 0;
+    margin-top: 0.5rem;
+}
+
+.parameters.parameters {
+    margin-bottom: 0;
+
+    [class~='fr-table__content'] table {
+        width: 100%;
+    }
+}
+
+.command-help {
     font-style: italic;
+}
+
+.param-info {
+    color: var(--text-mention-grey);
+    font-style: italic;
+}
+
+.muted {
+    color: var(--text-mention-grey);
 }

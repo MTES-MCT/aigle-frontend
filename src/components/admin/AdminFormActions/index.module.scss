@@ -1,0 +1,16 @@
+/* DSFR pulls the group 0.5rem out on each side (room for the buttons' margins): the rule is drawn inset by as much,
+   so it lines up with the form's fields */
+.actions {
+    position: relative;
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0.5rem;
+        left: 0.5rem;
+        border-top: 1px solid var(--border-default-grey);
+    }
+}

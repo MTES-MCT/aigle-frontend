@@ -1,22 +1,22 @@
 import React from 'react';
 
 import { objectTypeCategoryEndpoints, objectTypeEndpoints } from '@/api/endpoints';
+import AdminFilters from '@/components/admin/AdminFilters';
+import DateCell from '@/components/admin/DateCell';
 import LayoutAdminBase from '@/components/admin/LayoutAdminBase';
 import PillsDataCell from '@/components/DataCells/PillsDataCell';
 import DataTable from '@/components/DataTable';
-import SoloAccordion from '@/components/SoloAccordion';
-import DateInfo from '@/components/ui/DateInfo';
-import SelectItem from '@/components/ui/SelectItem';
+import Input from '@/components/dsfr/Input';
+import MultiSelect from '@/components/dsfr/MultiSelect';
 import { useFilterNavigation } from '@/hooks/useFilterNavigation';
 import { useUrlFilter } from '@/hooks/useUrlFilter';
 import { ObjectType, ObjectTypeDetail } from '@/models/object-type';
 import { ObjectTypeCategory } from '@/models/object-type-category';
 import api from '@/utils/api';
-import { Button, ColorSwatch, Input, MultiSelect, Table } from '@mantine/core';
-import { IconCubePlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 import { Link } from 'react-router-dom';
+import classes from './index.module.scss';
 
 interface DataFilter {
     q: string;
@@ -43,22 +43,22 @@ const Component: React.FC = () => {
         <LayoutAdminBase
             title="Liste des types d'objets"
             actions={
-                <>
-                    <Button leftSection={<IconCubePlus />} component={Link} to={buildPath('/admin/object-types/form')}>
-                        Ajouter un type d&apos;objet
-                    </Button>
-                </>
+                <Link className="fr-btn fr-btn--icon-left fr-icon-add-line" to={buildPath('/admin/object-types/form')}>
+                    Ajouter un type d&apos;objet
+                </Link>
             }
         >
             <DataTable<ObjectTypeDetail, DataFilter>
                 endpoint={objectTypeEndpoints.list}
                 showCopyUuidCol
                 filter={filter}
-                SoloAccordion={
-                    <SoloAccordion indicatorShown={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
+                caption="Types d'objets"
+                filters={
+                    <AdminFilters active={!isEqual(filter, DATA_FILTER_INITIAL_VALUE)}>
                         <Input
-                            placeholder="Rechercher type d'objet"
-                            leftSection={<IconSearch size={16} />}
+                            label="Rechercher un type d'objet"
+                            type="search"
+                            placeholder="Nom du type"
                             value={filter.q}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -69,15 +69,12 @@ const Component: React.FC = () => {
                             }}
                         />
                         <MultiSelect
-                            mt="md"
                             label="Thématiques"
                             placeholder="Déchets, constructions,..."
-                            searchable
-                            data={(objectTypeCategories || []).map(({ name, uuid }) => ({
+                            options={(objectTypeCategories || []).map(({ name, uuid }) => ({
                                 value: uuid,
                                 label: name,
                             }))}
-                            renderOption={(item) => <SelectItem item={item} />}
                             value={filter.objectTypeCategoriesUuids}
                             onChange={(objectTypeCategoriesUuids: string[]) =>
                                 setFilter((prev) => ({
@@ -86,26 +83,44 @@ const Component: React.FC = () => {
                                 }))
                             }
                         />
-                    </SoloAccordion>
+                    </AdminFilters>
                 }
                 tableHeader={[
-                    <Table.Th key="createdAt">Date création</Table.Th>,
-                    <Table.Th key="color">Couleur</Table.Th>,
-                    <Table.Th key="name">Nom</Table.Th>,
-                    <Table.Th key="prescription">Prescription</Table.Th>,
-                    <Table.Th key="categories">Thématiques</Table.Th>,
+                    <th scope="col" key="createdAt">
+                        Date création
+                    </th>,
+                    <th scope="col" key="color">
+                        Couleur
+                    </th>,
+                    <th scope="col" key="name">
+                        Nom
+                    </th>,
+                    <th scope="col" key="prescription">
+                        Prescription
+                    </th>,
+                    <th scope="col" key="categories">
+                        Thématiques
+                    </th>,
                 ]}
                 tableBodyRenderFns={[
-                    (item: ObjectTypeDetail) => <DateInfo date={item.createdAt} />,
+                    (item: ObjectTypeDetail) => <DateCell date={item.createdAt} />,
                     (item: ObjectTypeDetail) => (
-                        <div className="color-cell">
-                            <ColorSwatch color={item.color} size={24} /> {item.color}
-                        </div>
+                        <span className={classes['color-cell']}>
+                            <span
+                                className={classes.swatch}
+                                style={{ backgroundColor: item.color }}
+                                aria-hidden="true"
+                            />
+                            <code>{item.color}</code>
+                        </span>
                     ),
                     (item: ObjectTypeDetail) => item.name,
-                    (item: ObjectTypeDetail) => (
-                        <>{item.prescriptionDurationYears ? `${item.prescriptionDurationYears} ans` : <IconX />}</>
-                    ),
+                    (item: ObjectTypeDetail) =>
+                        item.prescriptionDurationYears ? (
+                            `${item.prescriptionDurationYears} ans`
+                        ) : (
+                            <span className={classes.none}>Aucune</span>
+                        ),
                     (item: ObjectTypeDetail) => (
                         <PillsDataCell<ObjectTypeCategory>
                             items={item.categories}

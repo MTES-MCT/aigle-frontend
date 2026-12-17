@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { Tabs } from '@mantine/core';
+import Tabs from '@/components/dsfr/Tabs';
 
 export interface AdminTab {
     value: string;
@@ -12,30 +12,23 @@ interface ComponentProps {
     tabs: AdminTab[];
     value: string;
     onChange: (value: string) => void;
-    // Off by default: a tab body often owns URL filter params, and several mounted at once
-    // would overwrite each other's.
-    keepMounted?: boolean;
+    label?: string;
 }
 
-const Component: React.FC<ComponentProps> = ({ tabs, value, onChange, keepMounted = false }) => {
+// Only the selected panel is mounted: a tab body often owns URL filter params, and several mounted at once
+// would overwrite each other's.
+const Component: React.FC<ComponentProps> = ({ tabs, value, onChange, label = 'Sections' }) => {
     // a stale or hand-edited ?tab= would otherwise render no panel at all
-    const valueSelected = tabs.some((tab) => tab.value === value) ? value : tabs[0].value;
+    const selected = tabs.find((tab) => tab.value === value) ?? tabs[0];
 
     return (
-        <Tabs value={valueSelected} onChange={(value) => value && onChange(value)} keepMounted={keepMounted}>
-            <Tabs.List mb="md">
-                {tabs.map((tab) => (
-                    <Tabs.Tab key={tab.value} value={tab.value}>
-                        {tab.label}
-                    </Tabs.Tab>
-                ))}
-            </Tabs.List>
-
-            {tabs.map((tab) => (
-                <Tabs.Panel key={tab.value} value={tab.value}>
-                    {tab.content}
-                </Tabs.Panel>
-            ))}
+        <Tabs
+            label={label}
+            tabs={tabs.map(({ value, label }) => ({ value, label }))}
+            value={selected.value}
+            onChange={onChange}
+        >
+            {selected.content}
         </Tabs>
     );
 };
